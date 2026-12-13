@@ -72,7 +72,7 @@ async def login(body: LoginRequest, request: Request, response: Response, db: As
     if not user.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account disabled")
     reset_login_failures(request)
-    set_auth_cookie(response, create_access_token(user.username))
+    set_auth_cookie(response, create_access_token(user))
     return {"user": user_out(user)}
 
 
@@ -112,6 +112,7 @@ async def me(user: User = Depends(get_current_user)):
 @router.put("/password")
 async def change_password(
     body: ChangePasswordRequest,
+    response: Response,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -121,6 +122,7 @@ async def change_password(
     user.must_change_password = False
     await clear_default_login(db, user)
     await db.commit()
+    set_auth_cookie(response, create_access_token(user))  # other sessions are signed out
     return {"ok": True}
 
 

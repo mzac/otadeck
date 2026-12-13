@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import time
 from collections import defaultdict, deque
 from datetime import UTC, datetime, timedelta
@@ -39,9 +40,15 @@ def verify_password(plain: str, hashed: str) -> bool:
         return False
 
 
-def create_access_token(username: str) -> str:
+def password_version(hashed_password: str) -> str:
+    """Short fingerprint of the password hash; changing the password changes it."""
+    return hashlib.sha256(hashed_password.encode()).hexdigest()[:16]
+
+
+def create_access_token(user: User) -> str:
     payload: dict[str, Any] = {
-        "sub": username,
+        "sub": user.username,
+        "pv": password_version(user.hashed_password),
         "exp": datetime.now(UTC) + timedelta(hours=config.JWT_EXPIRE_HOURS),
     }
     return jwt.encode(payload, config.JWT_SECRET, algorithm=JWT_ALGORITHM)
@@ -111,13 +118,17 @@ async def get_current_user(
     if not td_session:
         raise unauthorized
     try:
-        username = decode_token(td_session).get("sub")
+        claims = decode_token(td_session)
     except jwt.PyJWTError:
         raise unauthorized
+    username = claims.get("sub")
     if not username:
         raise unauthorized
     user = (await db.execute(select(User).where(User.username == username))).scalar_one_or_none()
     if user is None or not user.is_active:
+        raise unauthorized
+    pv = claims.get("pv")  # tokens issued before this claim existed stay valid
+    if pv is not None and pv != password_version(user.hashed_password):
         raise unauthorized
     return user
 

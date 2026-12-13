@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api.auth import MIN_PASSWORD_LENGTH, clear_default_login
-from backend.auth import hash_password, require_admin
+from backend.auth import create_access_token, hash_password, require_admin, set_auth_cookie
 from backend.database import get_db
 from backend.deps import get_streams
 from backend.hdhomerun.streams import StreamManager
@@ -64,6 +64,7 @@ async def create_user(
 async def update_user(
     user_id: int,
     body: UpdateUserRequest,
+    response: Response,
     db: AsyncSession = Depends(get_db),
     admin: User = Depends(require_admin),
     manager: StreamManager = Depends(get_streams),
@@ -85,6 +86,8 @@ async def update_user(
         user.must_change_password = user.id != admin.id
         await clear_default_login(db, user)
     await db.commit()
+    if body.password and user.id == admin.id:
+        set_auth_cookie(response, create_access_token(user))
     if body.is_active is False:
         await manager.stop_user(user.username)
     return _out(user)
