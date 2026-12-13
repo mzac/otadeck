@@ -51,10 +51,10 @@ async def _effective_limit(settings: AppSettings, pool: DevicePool) -> int:
     return limit
 
 
-def _device_ref(manager: StreamManager, pool: DevicePool, viewer_public: dict) -> dict:
-    """Replace the viewer's device id by {id, name} (null when unknown)."""
+def _device_ref(pool: DevicePool, viewer_public: dict, admin: bool) -> dict:
+    """Replace the viewer's device id by {id, name} for admins; everyone else learns nothing about devices."""
     did = viewer_public.pop("device_id", None)
-    return {**viewer_public, "device": {"id": did, "name": pool.name_of(did)} if did else None}
+    return {**viewer_public, "device": {"id": did, "name": pool.name_of(did)} if did and admin else None}
 
 
 async def allocate(manager: StreamManager, pool: DevicePool, channel: dict) -> list[tuple[str, str]]:
@@ -88,7 +88,7 @@ async def list_streams(
     user: User = Depends(get_current_user),
 ):
     visible = [
-        _device_ref(manager, pool, manager.public(v))
+        _device_ref(pool, manager.public(v), user.is_admin)
         for v in manager.viewers.values()
         if user.is_admin or v.username == user.username
     ]
@@ -102,18 +102,22 @@ async def list_streams(
         "tuners_free": await pool.tuners_free(),
         "viewers": manager.viewer_count(),
         "active": in_use,  # compatibility: what "active" meant before tuner sharing
-        "devices": [
-            {
-                "id": d.id,
-                "name": d.name,
-                "host": d.host,
-                "online": d.online,
-                "tuners": d.tuners,
-                "in_use": usage.get(d.id, 0),
-                "free": d.free,
-            }
-            for d in states
-        ],
+        "devices": (
+            []
+            if not user.is_admin
+            else [
+                {
+                    "id": d.id,
+                    "name": d.name,
+                    "host": d.host,
+                    "online": d.online,
+                    "tuners": d.tuners,
+                    "in_use": usage.get(d.id, 0),
+                    "free": d.free,
+                }
+                for d in states
+            ]
+        ),
         "streams": visible,
     }
 
@@ -142,7 +146,7 @@ async def start_stream(
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
     except RuntimeError as exc:
         raise HTTPException(status_code=500, detail=str(exc))
-    return _device_ref(manager, pool, manager.public(viewer))
+    return _device_ref(pool, manager.public(viewer), user.is_admin)
 
 
 @router.post("/channel/{channel}/stop")

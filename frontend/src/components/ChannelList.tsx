@@ -11,7 +11,7 @@ const isAtsc3 = (c: { VideoCodec?: string; AudioCodec?: string }) =>
   c.VideoCodec?.toUpperCase() === 'HEVC' || c.AudioCodec?.toUpperCase() === 'AC4'
 
 /** Searchable channel list. Tap a row to tune the selected tile; tap + to
- *  open the channel in an extra tile (up to 4). */
+ *  open the channel in an extra tile (up to 4 per screen). */
 export function ChannelList({ onPicked }: { onPicked?: () => void }) {
   const channels = useTv((s) => s.channels)
   const guideMap = useTv((s) => s.guideMap)
@@ -96,7 +96,7 @@ export function ChannelList({ onPicked }: { onPicked?: () => void }) {
                 className="px-3 text-muted hover:text-accent disabled:opacity-30 disabled:hover:text-muted border-l border-surface-4/60"
                 disabled={full || !!c.DRM || isPlaying}
                 onClick={() => { add(c.GuideNumber); onPicked?.() }}
-                title={isPlaying ? 'Already on screen' : full ? `Up to ${MAX_TILES} streams at once` : 'Open in a new tile'}
+                title={isPlaying ? 'Already on screen' : full ? `${MAX_TILES} per screen is the most` : 'Open in a new tile'}
                 aria-label={`Open in a new tile: ${c.GuideName}`}
               >
                 <Plus className="w-5 h-5" />

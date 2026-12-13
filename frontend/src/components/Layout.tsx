@@ -43,7 +43,8 @@ export function Layout() {
   // Admins get a nudge when TunerDeck or the HDHomeRun firmware can be updated.
   const updates = [
     version?.update_available && version.latest ? `TunerDeck ${version.latest.version}` : null,
-    device?.firmware_update ? 'HDHomeRun firmware' : null,
+    // one entry per device with a firmware update waiting
+    ...(device?.devices ?? []).filter((d) => d.firmware_update).map((d) => `${d.FriendlyName ?? d.name} firmware`),
   ].filter(Boolean)
   const showUpdateBadge = !!user?.is_admin && updates.length > 0
 

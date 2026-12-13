@@ -26,8 +26,11 @@ class SettingsUpdate(BaseModel):
 
 
 @router.get("")
-async def read_settings(settings: AppSettings = Depends(get_settings), _user: User = Depends(get_current_user)):
-    return {**settings.as_dict(), "version": config.VERSION}
+async def read_settings(settings: AppSettings = Depends(get_settings), user: User = Depends(get_current_user)):
+    data = settings.as_dict()
+    if not user.is_admin:  # device addresses are for admins
+        data = {k: v for k, v in data.items() if not k.startswith("hdhomerun_")}
+    return {**data, "version": config.VERSION}
 
 
 @router.put("")

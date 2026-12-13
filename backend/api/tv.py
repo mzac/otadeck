@@ -69,8 +69,20 @@ def _client(pool: DevicePool, did: str | None) -> HDHomeRunClient:
     return client
 
 
+def viewer_view(status: dict) -> dict:
+    """What a non-admin may know about the HDHomeRun(s): whether TV is available, never addresses, ids or names."""
+    devices = [{"online": d["online"]} for d in status.get("devices", [])]
+    out = {"configured": status["configured"]}
+    if status["configured"]:
+        out["online"] = any(d["online"] for d in devices)
+        out["devices"] = devices
+        if not out["online"]:
+            out["error"] = "The HDHomeRun can't be reached right now"
+    return out
+
+
 @router.get("/device")
-async def device(pool: DevicePool = Depends(get_pool), _user: User = Depends(get_current_user)):
+async def device(pool: DevicePool = Depends(get_pool), user: User = Depends(get_current_user)):
     """Status of the pool: the first reachable device's fields at the top (as with a single device),
     `firmware_update` set when any device has one waiting, and `devices` with every device."""
     states = await pool.snapshot()
@@ -79,19 +91,21 @@ async def device(pool: DevicePool = Depends(get_pool), _user: User = Depends(get
     devices = [device_public(d) for d in states]
     first = next((d for d in devices if d["online"]), None)
     if first is None:
-        return {"configured": True, "online": False, "error": devices[0].get("error"), "host": devices[0]["host"],
-                "devices": devices}  # fmt: skip
-    update = next((d["firmware_update"] for d in devices if d.get("firmware_update")), None)
-    return {"configured": True, **first, "firmware_update": update, "devices": devices}
+        result = {"configured": True, "online": False, "error": devices[0].get("error"), "host": devices[0]["host"],
+                  "devices": devices}  # fmt: skip
+    else:
+        update = next((d["firmware_update"] for d in devices if d.get("firmware_update")), None)
+        result = {"configured": True, **first, "firmware_update": update, "devices": devices}
+    return result if user.is_admin else viewer_view(result)
 
 
 @router.get("/devices")
-async def devices(pool: DevicePool = Depends(get_pool), _user: User = Depends(get_current_user)):
+async def devices(pool: DevicePool = Depends(get_pool), _admin: User = Depends(require_admin)):
     return {"devices": [device_public(d) for d in await pool.snapshot()]}
 
 
 @router.get("/channels")
-async def channels(pool: DevicePool = Depends(get_pool), _user: User = Depends(get_current_user)):
+async def channels(pool: DevicePool = Depends(get_pool), user: User = Depends(get_current_user)):
     try:
         lineup = await pool.lineup()
     except DeviceError as exc:
@@ -99,7 +113,7 @@ async def channels(pool: DevicePool = Depends(get_pool), _user: User = Depends(g
     out = [
         {
             **{k: ch[k] for k in _CHANNEL_FIELDS if k in ch},
-            "devices": [src[0] for src in ch.get("_sources", [])],
+            **({"devices": [src[0] for src in ch.get("_sources", [])]} if user.is_admin else {}),
             "available": ch.get("_available", True),
         }
         for ch in lineup
@@ -109,11 +123,12 @@ async def channels(pool: DevicePool = Depends(get_pool), _user: User = Depends(g
 
 @router.get("/tuners")
 async def tuners(
-    device: str | None = None, pool: DevicePool = Depends(get_pool), _user: User = Depends(get_current_user)
+    device: str | None = None, pool: DevicePool = Depends(get_pool), user: User = Depends(get_current_user)
 ):
-    """Tuner status (signal etc.) of every device, each entry tagged with `device`; ?device=<id> for one."""
+    """Tuner status (signal etc.) of every device, each entry tagged with `device` (admins only); ?device=<id> for one."""
     try:
-        return {"tuners": await pool.tuners(device)}
+        found = await pool.tuners(device if user.is_admin else None)
+        return {"tuners": found if user.is_admin else [{k: v for k, v in t.items() if k != "device"} for t in found]}
     except DeviceError as exc:
         raise _bad_gateway(exc)
 

@@ -151,7 +151,7 @@ export function WatchPage() {
             <Tv className="w-12 h-12" />
             <div className="text-gray-200 font-medium">Pick a channel to start watching</div>
             <div className="text-sm max-w-sm">
-              Tap a channel to watch it. Use <b className="text-gray-200">+</b> to add up to 4 channels side by side.
+              Tap a channel to watch it. Use <b className="text-gray-200">+</b> to watch more channels side by side, as many as you have tuners (up to 4 on one screen).
             </div>
             <button className="btn-primary lg:hidden mt-2" onClick={() => setSheet(true)}>
               <ListVideo className="w-4 h-4" /> Browse channels

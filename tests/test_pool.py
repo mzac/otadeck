@@ -560,3 +560,33 @@ def test_migration_drops_old_default_stream_cap(tmp_path, stored, kept):
     _m2_device_list(Conn())
     row = con.execute("SELECT value FROM settings WHERE key='max_streams'").fetchone()
     assert (row[0] if row else None) == kept
+
+
+# ── viewers never learn about device addresses or ids ────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_viewer_sees_no_device_addresses_or_ids(client, routed_manager):
+    await login(client)
+    await client.post("/api/users", json={"username": "kid", "password": "cartoons"})
+    assert (await client.post("/api/streams", json={"channel": "5.1"})).json()["device"]["name"]  # admin sees it
+    client.cookies.clear()
+    await login(client, "kid", "cartoons")
+    r = await client.post("/api/streams", json={"channel": "2.1"})
+    assert r.status_code == 201 and r.json()["device"] is None
+    bodies = [
+        r.text,
+        (await client.get("/api/streams")).text,
+        (await client.get("/api/tv/device")).text,
+        (await client.get("/api/tv/channels")).text,
+        (await client.get("/api/tv/tuners")).text,
+        (await client.get("/api/settings")).text,
+    ]
+    for text in bodies:
+        for leak in ('"a"', '"b"', '"alpha"', '"beta"', "SECRET", "hdhomerun_host", '"host"', '"devices": ["'):
+            assert leak not in text.replace(": ", ":"), (leak, text[:200])
+    assert (await client.get("/api/tv/devices")).status_code == 403
+    assert (await client.get("/api/streams")).json()["devices"] == []
+    assert (await client.get("/api/tv/device")).json()["online"] is True
+    assert "device" not in (await client.get("/api/tv/tuners")).json()["tuners"][0]
+    assert "devices" not in (await client.get("/api/tv/channels")).json()["channels"][0]

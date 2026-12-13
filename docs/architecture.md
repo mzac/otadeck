@@ -191,7 +191,7 @@ flowchart LR
   SM[StreamManager<br/>one ChannelSource per channel] -- "candidates: [(B, url), (A, url)]" --> A & B
 ```
 
-`HDHOMERUN_HOST` (or Settings → HDHomeRun) holds a list of `host[:port]`. The
+`HDHOMERUN_HOST` (or Settings → HDHomeRun, where admins add, find and remove devices) holds a list of `host[:port]`. The
 **pool** (`DevicePool`) owns one `HDHomeRunClient` per device, each with its own
 cache, and is rebuilt only when the list changes (clients of unchanged devices
 are kept).
@@ -230,7 +230,7 @@ effective limit = min(MAX_STREAMS cap (default 32 = no cap), total TunerCount of
 The limit is global across all users, because tuners are a shared physical
 resource. Failed sessions don't count toward it. The cap is optional: by default
 every tuner of every reachable device may be used. (The Watch screen still shows
-at most 4 tiles; more tuners serve more people, M3U players and other browsers.)
+at most 4 tiles per screen; more tuners serve more people, M3U players and other browsers.)
 
 ### When the tuner refuses
 

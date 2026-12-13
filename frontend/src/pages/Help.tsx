@@ -12,6 +12,7 @@ import {
   Rocket,
   Search,
   Shield,
+  Tv,
 } from 'lucide-react'
 import { useAuth } from '../store/auth'
 import { useTv } from '../store/tv'
@@ -75,8 +76,8 @@ const TOPICS: Topic[] = [
       <div className="space-y-4">
         <Q q="Change channel">Tap another channel in the list. It replaces the highlighted tile.</Q>
         <Q q="Watch several channels at once">
-          Tap <Key>+</Key> next to a channel to open it in a new tile, up to 4. The highlighted tile is the one you hear: tap
-          any tile to switch the sound to it.
+          Tap <Key>+</Key> next to a channel to open it in a new tile: as many channels at once as you have tuners,
+          up to 4 on one screen. The highlighted tile is the one you hear: tap any tile to switch the sound to it.
         </Q>
         <Q q="Pause and resume">
           Tap ⏸ on a tile. When you press ▶ again you continue where you left off, up to about a minute back.
@@ -215,6 +216,37 @@ const TOPICS: Topic[] = [
     ),
   },
   {
+    id: 'devices',
+    title: 'Several HDHomeRuns',
+    icon: Tv,
+    keywords: 'several multiple more than one second two hdhomerun devices add remove unplugged offline tuners pool share total find discover address',
+    body: (
+      <div className="space-y-4">
+        <Q q="Add a second HDHomeRun">
+          Settings → Admin → <Key>HDHomeRun</Key>. Press <Key>Find devices</Key> and then <Key>Add</Key> next to the new one, or
+          type its IP address and press <Key>Add device</Key>. Its channels show up straight away, with no restart. Run{' '}
+          <Key>Scan channels</Key> on the new device if it has none yet. To stop using a device, press <Key>Remove</Key> on its
+          card: its channels go away, and the device itself isn't changed. If your devices are set with the{' '}
+          <code className="font-mono text-gray-200">HDHOMERUN_HOST</code> setting on the server, the list is locked here and has
+          to be changed there.
+        </Q>
+        <Q q="How the tuners are shared out">
+          TunerDeck treats all your tuners as one pool, so you can watch as many different channels at once as you have tuners
+          in total (up to 4 on one screen). The counter at the top (for example <i>5/8 tuners</i>) is the total across devices.
+          When someone opens a channel, TunerDeck uses the device with the most free tuners that carries it, and tries the next
+          one if that device is busy. People watching the same channel share one tuner. <Key>Active streams</Key> shows which
+          device each stream is on. <Key>Tuner limit</Key> is a total across devices: leave it at the total to use every tuner,
+          or lower it to keep some free for TVs.
+        </Q>
+        <Q q="What if one is unplugged?">
+          Everything on your other devices keeps working. Channels that are only on the missing device show as unavailable, and
+          the device is marked <i>Offline</i> in Settings. When it is plugged back in, TunerDeck notices by itself within a few
+          seconds; there is nothing to restart. Each device also has its own firmware update notice and its own channel scan.
+        </Q>
+      </div>
+    ),
+  },
+  {
     id: 'admin',
     title: 'For admins: tuner, users and limits',
     icon: Shield,
@@ -223,14 +255,11 @@ const TOPICS: Topic[] = [
     body: (
       <div className="space-y-4">
         <Q q="Connect the HDHomeRun">
-          Settings → Admin → <Key>HDHomeRun</Key> → <Key>Find my HDHomeRuns</Key>, add yours, then <Key>Save</Key>. Or type its IP
-          address (look in your router's device list). Fields greyed out are set by environment variables.
+          Settings → Admin → <Key>HDHomeRun</Key> → <Key>Find devices</Key>, then <Key>Add</Key> next to yours. Or type its IP
+          address (look in your router's device list) and press <Key>Add device</Key>. Fields greyed out are set by environment variables.
         </Q>
         <Q q="More than one HDHomeRun">
-          Add each one on the same page (<Key>Add another HDHomeRun</Key>). TunerDeck uses them all as one big set of tuners:
-          you see one channel list, and each channel you open is played from a device that has a free tuner. If a channel is
-          on both devices, TunerDeck picks the one with more tuners free. If one device is switched off, its channels show up
-          as unavailable and everything on the others keeps working.
+          See <a className="text-accent hover:underline" href="#devices">Several HDHomeRuns</a>.
         </Q>
         <Q q="Channels missing?">Run <Key>Scan channels</Key> on the same page (once per HDHomeRun). It takes a few minutes.</Q>
         <Q q="Users">
@@ -239,7 +268,7 @@ const TOPICS: Topic[] = [
           that person pick a new one at their next sign-in.
         </Q>
         <Q q="Stream limit">
-          <Key>Most tuners TunerDeck may use</Key> is shared by everyone. By default TunerDeck may use every tuner of every
+          <Key>Tuner limit</Key> is shared by everyone. By default TunerDeck may use every tuner of every
           HDHomeRun it can reach; pick a smaller number to leave some for TVs and other apps. People watching the same channel
           share one tuner. See who's watching under <Key>Active streams</Key>,
           and stop streams there; <Key>Stop channel</Key> frees the tuner straight away. The counter at the top shows the tuners

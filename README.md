@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Watch live TV from your HDHomeRun in any browser, on any device.</b><br>
-  Sign in, pick a channel, watch. Up to four channels at once, with a full program guide.
+  Sign in, pick a channel, watch. Watch as many channels at once as you have tuners (four fit on one screen), with a full program guide.
 </p>
 
 <p align="center">
@@ -24,7 +24,7 @@
 ## Features
 
 - **Live TV in the browser.** Chrome, Edge, Firefox, Opera and Safari on desktop, plus **iPhone, iPad and Android**. Nothing to install, no plugins.
-- **Up to 4 streams at once** in an automatic grid. Tap a tile to hear it.
+- **As many channels at once as you have tuners** (up to 4 on one screen) in an automatic grid. Tap a tile to hear it.
 - **Pause live TV** and pick up where you left off (about a minute of buffer), or jump back to live.
 - **Program guide.** What's on now and next, with a scrollable grid you can tap to watch.
 - **Accounts.** Every viewer signs in. *Admins* manage the tuners and users; *viewers* just watch.
@@ -33,7 +33,7 @@
 - **Use it in other apps.** Personal M3U playlists (all channels or favorites), an XMLTV guide and per-channel links for VLC, Kodi, TiviMate, Jellyfin and other IPTV players. Choose original quality (no CPU) or a smaller transcode.
 - **Update notices.** Admins see when a new TunerDeck release or HDHomeRun firmware is out, and can install the firmware from TunerDeck.
 - **Built-in help.** A searchable Help page covers everything from first steps to error messages.
-- **Shares the tuners fairly.** A global stream limit (by default every tuner you have), and streams nobody is watching stop automatically.
+- **Shares the tuners fairly.** A tuner limit across all devices (by default every tuner you have), and streams nobody is watching stop automatically.
 - **Several HDHomeRuns, one pool.** List more than one device and TunerDeck merges their channels and uses all their tuners, picking the device with the most free tuners and falling back to another when one is busy or switched off.
 - **One small container** for Docker or Kubernetes. Runs as non-root, stores its data in SQLite, and needs no external database.
 
@@ -64,8 +64,12 @@ your own password, and you're watching. The hint disappears once the password is
 <p align="center"><img src="docs/images/login.png" alt="First-run login page showing the default credentials" width="560"></p>
 
 > Don't know your HDHomeRun's IP? Leave out `HDHOMERUN_HOST`, sign in, go to
-> **Settings → Find my HDHomeRuns**. More than one device? Use a comma-separated list:
-> `HDHOMERUN_HOST=192.168.1.100,192.168.1.101`.
+> **Settings → HDHomeRun → Find devices**. More than one device? Use a comma-separated list:
+> `HDHOMERUN_HOST=192.168.1.100,192.168.1.101`, or add them in Settings (see below).
+
+### More than one HDHomeRun?
+
+Add each one under **Settings → HDHomeRun** (**Find devices**, or type its address, then **Add device**), or list them in `HDHOMERUN_HOST`. TunerDeck then treats all their tuners as one pool: one channel list, and each channel you open plays from the device with the most free tuners. The header shows the total (for example `5/8 tuners`), admins see which device each stream uses under **Active streams**, and if one device is unplugged only its channels go away until it is back. Viewers never see device addresses.
 
 <details>
 <summary><b>Docker Compose</b></summary>
@@ -108,7 +112,7 @@ Open http://localhost:8080 (admin / admin).
 |---|---|
 | Watch a channel | Tap it in the channel list (desktop: right side; phone: **Channels** button) |
 | Change channel | Tap another channel. It replaces the highlighted tile |
-| Watch several at once | Tap **+** next to a channel (up to 4) |
+| Watch several at once | Tap **+** next to a channel (up to 4 per screen, and as many as you have tuners) |
 | Choose which one you hear | Tap that tile. The highlighted tile has the sound |
 | Pause / resume | ⏸ on the tile. You resume where you paused (up to ~60 s back) |
 | Catch up to live | **Go live** (shown when you're behind; otherwise you'll see a red **LIVE**) |

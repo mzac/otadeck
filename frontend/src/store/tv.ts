@@ -62,6 +62,8 @@ export const useTv = create<TvState>((set, get) => ({
       if (device.configured && device.online) {
         const { channels } = await api.channels()
         set({ channels: [...channels].sort(sortChannels) })
+      } else if (!device.configured) {
+        set({ channels: [] })
       }
       set({ deviceLoadedAt: Date.now() })
     } catch (e) {

@@ -186,7 +186,7 @@ export interface StreamInfo {
   source: SourceInfo | null
   /** how many OTHER viewers are on the same channel (one tuner serves them all) */
   shared_with: number
-  /** the HDHomeRun serving this channel */
+  /** the HDHomeRun serving this channel; admins only (null for everyone else) */
   device?: { id: string; name: string } | null
 }
 
