@@ -44,6 +44,12 @@ export const useWatch = create<WatchState>()(
 
       tune: (channel) => {
         const { tiles, audioKey } = get()
+        // Already on screen → just select that tile (no duplicate stream).
+        const existing = tiles.find((t) => t.channel === channel)
+        if (existing) {
+          set({ audioKey: existing.key })
+          return
+        }
         const target = tiles.find((t) => t.key === audioKey) ?? tiles[0]
         if (!target) {
           get().add(channel)
@@ -57,6 +63,12 @@ export const useWatch = create<WatchState>()(
 
       add: (channel) => {
         const { tiles } = get()
+        // The same channel twice would only waste a tuner and server CPU.
+        const existing = tiles.find((t) => t.channel === channel)
+        if (existing) {
+          set({ audioKey: existing.key })
+          return false
+        }
         if (tiles.length >= MAX_TILES) return false
         const key = newKey()
         set({ tiles: [...tiles, { key, channel }], audioKey: key })
@@ -79,6 +91,14 @@ export const useWatch = create<WatchState>()(
     {
       name: 'td-watch',
       // Sound always starts off after a reload — autoplay rules require a tap.
+      // Drop duplicate tiles saved by older versions.
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<WatchState>
+        const seen = new Set<string>()
+        const tiles = (p.tiles ?? []).filter((t) => !seen.has(t.channel) && !!seen.add(t.channel))
+        const audioKey = tiles.some((t) => t.key === p.audioKey) ? p.audioKey ?? null : tiles[0]?.key ?? null
+        return { ...current, ...p, tiles, audioKey }
+      },
       partialize: (s) => ({ tiles: s.tiles, audioKey: s.audioKey, quality: s.quality, favoritesOnly: s.favoritesOnly }),
     },
   ),

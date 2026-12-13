@@ -88,9 +88,9 @@ export function ChannelList({ onPicked }: { onPicked?: () => void }) {
               </button>
               <button
                 className="px-3 text-muted hover:text-accent disabled:opacity-30 disabled:hover:text-muted border-l border-surface-4/60"
-                disabled={full || !!c.DRM}
+                disabled={full || !!c.DRM || isPlaying}
                 onClick={() => { add(c.GuideNumber); onPicked?.() }}
-                title={full ? `Up to ${MAX_TILES} streams at once` : 'Open in a new tile'}
+                title={isPlaying ? 'Already on screen' : full ? `Up to ${MAX_TILES} streams at once` : 'Open in a new tile'}
                 aria-label="Open in a new tile"
               >
                 <Plus className="w-5 h-5" />

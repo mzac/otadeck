@@ -234,7 +234,12 @@ export function GuidePage() {
                 <button className="btn-primary flex-1" onClick={() => watch(detail.channel)}>
                   <Play className="w-4 h-4" /> {detail.prog.StartTime <= now ? 'Watch now' : 'Watch channel'}
                 </button>
-                <button className="btn-ghost" disabled={tiles.length >= MAX_TILES} onClick={() => watch(detail.channel, true)} title="Open in a new tile">
+                <button
+                  className="btn-ghost"
+                  disabled={tiles.length >= MAX_TILES || tiles.some((t) => t.channel === detail.channel)}
+                  onClick={() => watch(detail.channel, true)}
+                  title={tiles.some((t) => t.channel === detail.channel) ? 'Already on screen' : 'Open in a new tile'}
+                >
                   <Plus className="w-4 h-4" /> Add tile
                 </button>
               </div>
