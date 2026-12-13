@@ -4,6 +4,9 @@ import { Quality } from '../api'
 
 export const MAX_TILES = 4
 
+/** Closed captions: never, always, or only on tiles you can't hear. */
+export type CaptionMode = 'off' | 'on' | 'muted'
+
 export interface Tile {
   /** Stable key so React keeps a tile's <video> when others are removed. */
   key: string
@@ -19,6 +22,7 @@ interface WatchState {
   quality: Quality | null
   /** Show only favourite channels (Watch list and Guide). */
   favoritesOnly: boolean
+  captions: CaptionMode
   /** Tune the selected tile (or open the first one). */
   tune: (channel: string) => void
   /** Open the channel in a new tile; returns false when the grid is full. */
@@ -29,6 +33,7 @@ interface WatchState {
   setSoundOn: (on: boolean) => void
   setQuality: (q: Quality | null) => void
   setFavoritesOnly: (on: boolean) => void
+  setCaptions: (c: CaptionMode) => void
 }
 
 const newKey = () => Math.random().toString(36).slice(2, 10)
@@ -80,6 +85,7 @@ export const useWatch = create<WatchState>()(
       soundOn: false,
       quality: null,
       favoritesOnly: false,
+      captions: 'off',
 
       tune: (channel) => {
         const { tiles, audioKey } = get()
@@ -126,6 +132,7 @@ export const useWatch = create<WatchState>()(
       setSoundOn: (soundOn) => set({ soundOn }),
       setQuality: (quality) => set({ quality }),
       setFavoritesOnly: (favoritesOnly) => set({ favoritesOnly }),
+      setCaptions: (captions) => set({ captions }),
     }),
     {
       name: 'td-watch',
@@ -139,7 +146,7 @@ export const useWatch = create<WatchState>()(
         const audioKey = tiles.some((t) => t.key === p.audioKey) ? p.audioKey ?? null : tiles[0]?.key ?? null
         return { ...current, ...p, tiles, audioKey }
       },
-      partialize: (s) => ({ tiles: s.tiles, audioKey: s.audioKey, quality: s.quality, favoritesOnly: s.favoritesOnly }),
+      partialize: (s) => ({ tiles: s.tiles, audioKey: s.audioKey, quality: s.quality, favoritesOnly: s.favoritesOnly, captions: s.captions }),
     },
   ),
 )

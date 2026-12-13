@@ -8,7 +8,7 @@ import { Player } from '../components/Player'
 import { ChannelList } from '../components/ChannelList'
 
 export function WatchPage() {
-  const { tiles, audioKey, soundOn, quality, focus, remove, removeAll, setSoundOn } = useWatch()
+  const { tiles, audioKey, soundOn, quality, captions, focus, remove, removeAll, setSoundOn } = useWatch()
   const { device, channels, guideMap, loading, error, refreshStreams } = useTv()
   const user = useAuth((s) => s.user)
   const [sheet, setSheet] = useState(false)
@@ -68,6 +68,7 @@ export function WatchPage() {
                 channelName={channels.find((c) => c.GuideNumber === t.channel)?.GuideName ?? ''}
                 guide={guideMap.get(t.channel)}
                 quality={quality ?? undefined}
+                captions={captions}
                 audible={t.key === audioKey}
                 soundOn={soundOn}
                 compact={compact}

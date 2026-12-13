@@ -32,7 +32,8 @@ import httpx
 
 logger = logging.getLogger(__name__)
 
-PLAYLIST_NAME = "index.m3u8"
+PLAYLIST_NAME = "index.m3u8"  # variant playlist (what ffmpeg rolls)
+MASTER_NAME = "master.m3u8"  # declares CLOSED-CAPTIONS for native HLS (iPhone); what clients load
 SEGMENT_SECONDS = 2
 # Segments kept on disk per stream: 30 × 2 s = 60 s, so a paused viewer can
 # resume where they left off. ~15 MB per stream at medium quality.
@@ -151,7 +152,15 @@ def build_ffmpeg_cmd(
         "mpegts",
         "-hls_segment_filename",
         str(out_dir / "seg_%05d.ts"),
-        str(out_dir / PLAYLIST_NAME),
+        # Master playlist declaring CEA-608 (CC1) so Safari/iOS native HLS offers captions.
+        # name:index makes %v expand to "index" → the variant stays index.m3u8.
+        "-master_pl_name",
+        MASTER_NAME,
+        "-var_stream_map",
+        "v:0,a:0,ccgroup:cc,name:index",
+        "-cc_stream_map",
+        "ccgroup:cc,instreamid:CC1,language:en",
+        str(out_dir / "%v.m3u8"),
     ]
 
 
@@ -247,6 +256,7 @@ class StreamSession:
 
     @property
     def playlist_path(self) -> Path:
+        # The variant appears after the master, so its existence means both are ready.
         return self.out_dir / PLAYLIST_NAME
 
     @property
@@ -267,7 +277,7 @@ class StreamSession:
             "running": self.running,
             "error": self.error,
             "kind": self.kind,
-            "playlist": f"/api/streams/{self.id}/{PLAYLIST_NAME}" if self.kind == "hls" else None,
+            "playlist": f"/api/streams/{self.id}/{MASTER_NAME}" if self.kind == "hls" else None,
         }
 
 
@@ -524,7 +534,7 @@ class StreamManager:
 
 
 def is_safe_segment_name(name: str) -> bool:
-    """Only serve files ffmpeg wrote: seg_00001.ts or index.m3u8."""
-    if name == PLAYLIST_NAME:
+    """Only serve files ffmpeg wrote: seg_00001.ts, master.m3u8 or index.m3u8."""
+    if name in (MASTER_NAME, PLAYLIST_NAME):
         return True
     return name.startswith("seg_") and name.endswith(".ts") and name[4:-3].isdigit() and os.sep not in name

@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import Hls from 'hls.js/light'
-import { AlertCircle, Loader2, Maximize, Pause, Play, RotateCw, Volume2, VolumeX, X } from 'lucide-react'
+import Hls from 'hls.js'
+import { AlertCircle, Loader2, Maximize, Pause, Play, RotateCw, Volume2, VolumeX, X, Captions } from 'lucide-react'
 import { api, ApiError, GuideChannel, Quality } from '../api'
+import { CaptionMode } from '../store/watch'
 import { currentProgram, fmtTime, isAppleMobile, progress } from '../lib/time'
 import { ChannelLogo } from './ChannelLogo'
 
@@ -22,6 +23,7 @@ interface Props {
   channelName: string
   guide?: GuideChannel
   quality?: Quality
+  captions: CaptionMode
   audible: boolean
   soundOn: boolean
   compact: boolean
@@ -31,7 +33,7 @@ interface Props {
   onClose: () => void
 }
 
-export function Player({ channel, channelName, guide, quality, audible, soundOn, compact, onSelect, onUnmute, onMuteToggle, onClose }: Props) {
+export function Player({ channel, channelName, guide, quality, captions, audible, soundOn, compact, onSelect, onUnmute, onMuteToggle, onClose }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<Status>('starting')
@@ -103,6 +105,8 @@ export function Player({ channel, channelName, guide, quality, audible, soundOn,
             manifestLoadingMaxRetry: 2,
             levelLoadingMaxRetry: 4,
             backBufferLength: 10,
+            enableCEA708Captions: true, // CEA-608 too; hls.js parses them from the H.264 SEI
+            renderTextTracksNatively: true,
             xhrSetup: (xhr) => { xhr.withCredentials = true },
           })
           hls.on(Hls.Events.ERROR, (_e, data) => {
@@ -140,6 +144,46 @@ export function Player({ channel, channelName, guide, quality, audible, soundOn,
       }
     }
   }, [channel, quality, attempt])
+
+  // ── Closed captions ───────────────────────────────────────────────────────
+  // null = follow the Settings preference; true/false = this tile's CC button.
+  const [ccOverride, setCcOverride] = useState<boolean | null>(null)
+  const [ccHint, setCcHint] = useState(false)
+  const isMuted = !(audible && soundOn)
+  const ccOn = ccOverride ?? (captions === 'on' || (captions === 'muted' && isMuted))
+
+  // Show/hide whatever caption tracks exist (hls.js adds them once cues appear).
+  useEffect(() => {
+    const v = videoRef.current
+    if (!v) return
+    const apply = () => {
+      for (const t of Array.from(v.textTracks)) {
+        if (t.kind === 'captions' || t.kind === 'subtitles') t.mode = ccOn ? 'showing' : 'hidden'
+      }
+    }
+    apply()
+    v.textTracks.addEventListener('addtrack', apply)
+    return () => v.textTracks.removeEventListener('addtrack', apply)
+  }, [ccOn, attempt, channel])
+
+  // Turned on but nothing arrives within 10 s → tell the viewer, once.
+  useEffect(() => {
+    const v = videoRef.current
+    if (!v || !ccOn || status !== 'playing') return
+    let hide: number | undefined
+    const timer = window.setTimeout(() => {
+      const any = Array.from(v.textTracks).some((t) => t.cues && t.cues.length > 0)
+      if (!any) {
+        setCcHint(true)
+        hide = window.setTimeout(() => setCcHint(false), 4000)
+      }
+    }, 10_000)
+    return () => {
+      window.clearTimeout(timer)
+      window.clearTimeout(hide)
+      setCcHint(false)
+    }
+  }, [ccOn, status, channel, attempt])
 
   // Mute in a layout effect so it runs inside the tap that caused it —
   // iOS pauses videos that are unmuted outside a user gesture.
@@ -301,6 +345,12 @@ export function Player({ channel, channelName, guide, quality, audible, soundOn,
         </button>
       )}
 
+      {ccHint && (
+        <div className="absolute left-1/2 bottom-14 -translate-x-1/2 px-3 py-1.5 rounded-full bg-black/80 text-white text-xs pointer-events-none" role="status">
+          No captions on this channel
+        </div>
+      )}
+
       {/* Bottom controls */}
       <div
         className={`absolute inset-x-0 bottom-0 p-2 flex items-center gap-1 bg-gradient-to-t from-black/70 to-transparent transition-opacity duration-300 ${
@@ -332,6 +382,9 @@ export function Player({ channel, channelName, guide, quality, audible, soundOn,
         {compact && audible && soundOn && (
           <span className="hidden sm:inline mr-1 text-[10px] uppercase tracking-wide font-semibold text-accent">Audio</span>
         )}
+        <CtrlButton label="Captions" pressed={ccOn} onClick={() => setCcOverride(!ccOn)}>
+          <Captions className="w-5 h-5" />
+        </CtrlButton>
         <CtrlButton
           label={muted ? 'Unmute' : 'Mute'}
           onClick={() => {
@@ -353,12 +406,15 @@ export function Player({ channel, channelName, guide, quality, audible, soundOn,
   )
 }
 
-function CtrlButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+function CtrlButton({ label, onClick, pressed, children }: { label: string; onClick: () => void; pressed?: boolean; children: React.ReactNode }) {
   return (
     <button
       title={label}
       aria-label={label}
-      className="w-10 h-10 inline-flex items-center justify-center rounded-full text-white hover:bg-white/15 active:bg-white/25"
+      aria-pressed={pressed}
+      className={`w-10 h-10 inline-flex items-center justify-center rounded-full text-white hover:bg-white/15 active:bg-white/25 ${
+        pressed ? 'bg-white/25 ring-1 ring-accent text-accent' : ''
+      }`}
       onClick={(e) => { e.stopPropagation(); onClick() }}
     >
       {children}
