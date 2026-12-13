@@ -108,6 +108,14 @@ async def stop_stream_beacon(
         await manager.stop(sid)
 
 
+@router.post("/{sid}/keepalive", status_code=status.HTTP_204_NO_CONTENT)
+async def keepalive_stream(
+    sid: str, manager: StreamManager = Depends(get_streams), user: User = Depends(get_current_user)
+):
+    """Keep a paused stream from being reaped (the player pings while paused)."""
+    _owned(manager, sid, user).touch()
+
+
 @router.get("/{sid}/{name}")
 async def stream_file(
     sid: str, name: str, manager: StreamManager = Depends(get_streams), user: User = Depends(get_current_user)

@@ -76,6 +76,7 @@ export function Player({ channel, channelName, guide, quality, captions, audible
   const frags = useRef<FragSample[]>([])
   const [usingHls, setUsingHls] = useState(false)
   const sidRef = useRef<string | null>(null)
+  const failRef = useRef<(fallback: string) => void>(() => {})
   const tryAutoRetry = useRef<() => boolean>(() => false)
   const retriedEpisode = useRef(-1)
   const pendingRetry = useRef(false)
@@ -156,6 +157,7 @@ export function Player({ channel, channelName, guide, quality, captions, audible
       }
     }
 
+    failRef.current = fail
     const onPlaying = () => !cancelled && setStatus('playing')
     video.addEventListener('playing', onPlaying)
 
@@ -321,6 +323,22 @@ export function Player({ channel, channelName, guide, quality, captions, audible
       window.clearInterval(id)
     }
   }, [])
+
+  // While paused, ping the server so the idle reaper keeps the session. Skipped
+  // when the page is hidden, so a locked phone is still reaped.
+  useEffect(() => {
+    if (!paused) return
+    const ping = () => {
+      const sid = sidRef.current
+      if (!sid || document.hidden) return
+      api.keepalive(sid).catch((e: unknown) => {
+        if (e instanceof ApiError && e.status === 404 && sidRef.current === sid) failRef.current('Stream stopped')
+      })
+    }
+    ping()
+    const id = window.setInterval(ping, 10_000)
+    return () => window.clearInterval(id)
+  }, [paused])
 
   function togglePause() {
     const v = videoRef.current

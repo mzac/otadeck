@@ -178,6 +178,7 @@ export const api = {
   startStream: (channel: string, quality?: Quality) =>
     request<StreamInfo & { kind: 'hls'; playlist: string }>('/api/streams', json('POST', { channel, quality })),
   stopStream: (id: string) => request(`/api/streams/${id}`, json('DELETE')),
+  keepalive: (id: string) => request(`/api/streams/${id}/keepalive`, json('POST')),
   /** Fire-and-forget stop that survives the page unloading. */
   stopStreamBeacon: (id: string) => {
     const url = `/api/streams/${id}/stop`
