@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ListVideo, Settings as SettingsIcon, Square, Tv, X } from 'lucide-react'
+import { ListVideo, Settings as SettingsIcon, Headphones, Square, Tv, X } from 'lucide-react'
 import { useAuth } from '../store/auth'
 import { useTv } from '../store/tv'
 import { useWatch } from '../store/watch'
@@ -8,7 +8,7 @@ import { Player } from '../components/Player'
 import { ChannelList } from '../components/ChannelList'
 
 export function WatchPage() {
-  const { tiles, audioKey, soundOn, quality, focus, remove, removeAll, setSoundOn } = useWatch()
+  const { tiles, audioKey, soundOn, quality, captions, focus, remove, removeAll, setSoundOn, hearAll: hearAllPref, setHearAll } = useWatch()
   const { device, channels, guideMap, loading, error, refreshStreams } = useTv()
   const user = useAuth((s) => s.user)
   const [sheet, setSheet] = useState(false)
@@ -24,6 +24,7 @@ export function WatchPage() {
   const offline = device?.configured && device.online === false
   const n = tiles.length
   const compact = n > 1
+  const hearAll = hearAllPref && n > 1
 
   // 1 tile: big. 2: side by side. 3–4: 2×2. Phones in portrait stack them.
   const grid = n <= 1 ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'
@@ -54,7 +55,15 @@ export function WatchPage() {
         ) : (
           <div className={`mx-auto ${fit}`}>
           {n > 1 && (
-            <div className="flex justify-end mb-2">
+            <div className="flex justify-end gap-2 mb-2">
+              <button
+                className={`btn-ghost py-1 px-2.5 text-xs ${hearAll ? 'ring-1 ring-accent text-accent' : ''}`}
+                aria-pressed={hearAll}
+                onClick={() => setHearAll(!hearAll)}
+                title="Hear every tile at once"
+              >
+                <Headphones className="w-3.5 h-3.5" /> Hear all
+              </button>
               <button className="btn-ghost py-1 px-2.5 text-xs" onClick={removeAll} title="Stop every stream on this screen">
                 <Square className="w-3.5 h-3.5" /> Stop all
               </button>
@@ -68,7 +77,8 @@ export function WatchPage() {
                 channelName={channels.find((c) => c.GuideNumber === t.channel)?.GuideName ?? ''}
                 guide={guideMap.get(t.channel)}
                 quality={quality ?? undefined}
-                audible={t.key === audioKey}
+                captions={captions}
+                audible={hearAll || t.key === audioKey}
                 soundOn={soundOn}
                 compact={compact}
                 onSelect={() => focus(t.key)}

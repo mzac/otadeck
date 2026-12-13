@@ -22,7 +22,7 @@ import {
 import { api, LineupStatus, ManagedUser, Program, Quality, Role, Settings, StreamInfo, Tuner } from '../api'
 import { useAuth } from '../store/auth'
 import { useTv } from '../store/tv'
-import { useWatch } from '../store/watch'
+import { CaptionMode, useWatch } from '../store/watch'
 import { ChangePasswordModal } from '../components/ChangePasswordModal'
 import { ExternalAppsSection } from '../components/ExternalApps'
 import { UpdatesSection } from '../components/Updates'
@@ -145,7 +145,7 @@ function AccountSection() {
 }
 
 function PlaybackSection() {
-  const { quality, setQuality } = useWatch()
+  const { quality, setQuality, captions, setCaptions } = useWatch()
   return (
     <Section title="Playback on this device">
       <div>
@@ -155,6 +155,15 @@ function PlaybackSection() {
           {(Object.keys(QUALITY_LABEL) as Quality[]).map((q) => <option key={q} value={q}>{QUALITY_LABEL[q]}</option>)}
         </select>
         <p className="text-xs text-muted mt-1">Lower quality uses less data on mobile and less CPU on the server. Applies to newly started streams.</p>
+      </div>
+      <div>
+        <label className="label" htmlFor="cc">Closed captions</label>
+        <select id="cc" className="input" value={captions} onChange={(e) => setCaptions(e.target.value as CaptionMode)}>
+          <option value="off">Off</option>
+          <option value="on">On</option>
+          <option value="muted">Only on muted tiles</option>
+        </select>
+        <p className="text-xs text-muted mt-1">Shows the broadcast's captions when the channel has them. The CC button on each tile overrides this for that tile.</p>
       </div>
     </Section>
   )

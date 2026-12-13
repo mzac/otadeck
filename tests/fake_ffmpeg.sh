@@ -10,6 +10,7 @@ if [ "$last" = "pipe:1" ]; then
   exit 0
 fi
 dir=$(dirname "$last")
+case "$last" in *%v.m3u8) last="$dir/index.m3u8"; printf '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nindex.m3u8\n' > "$dir/master.m3u8";; esac
 for arg; do case "$arg" in
   *busy*) echo "Error opening input files: Server returned 5XX Server Error reply" >&2; exit 1;;
   *flaky*) if [ ! -f "$dir/.tried" ]; then touch "$dir/.tried"; echo "Server returned 5XX Server Error reply" >&2; exit 1; fi;;

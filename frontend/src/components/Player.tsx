@@ -1,15 +1,41 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import Hls from 'hls.js/light'
-import { AlertCircle, Loader2, Maximize, Pause, Play, RotateCw, Volume2, VolumeX, X } from 'lucide-react'
-import { api, ApiError, GuideChannel, Quality } from '../api'
-import { currentProgram, fmtTime, isAppleMobile, progress } from '../lib/time'
+import Hls from 'hls.js'
+import { AlertCircle, Loader2, Maximize, Pause, Play, RotateCw, Volume2, VolumeX, X, Captions, Info } from 'lucide-react'
+import { api, ApiError, GuideChannel, Quality, SourceInfo } from '../api'
+import { CaptionMode } from '../store/watch'
+import { currentProgram, fmtTime, nextProgram, isAppleMobile, progress } from '../lib/time'
 import { ChannelLogo } from './ChannelLogo'
+import { FragSample, StatsOverlay } from './StatsOverlay'
 
 // Streams this tab owns — stopped with sendBeacon if the tab is closed so
 // tuners are freed immediately instead of after the idle timeout.
 const liveSessions = new Set<string>()
 if (typeof window !== 'undefined') {
   window.addEventListener('pagehide', () => liveSessions.forEach((id) => api.stopStreamBeacon(id)))
+}
+
+// Phone lock / tab sleep: a stream that dies while the page is hidden (or just
+// came back) is restarted once per hidden episode. After AUTO_RETRY_WINDOW of
+// being visible an ended stream stays an error, so an admin Stop stays meaningful.
+const AUTO_RETRY_WINDOW = 15_000
+let hiddenEpisode = 0
+let visibleSince = -Infinity
+const onVisibleListeners = new Set<() => void>()
+const restartListeners = new Set<() => void>()
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      hiddenEpisode += 1
+      visibleSince = -Infinity
+    } else {
+      visibleSince = Date.now()
+      onVisibleListeners.forEach((f) => f())
+    }
+  })
+  // Back-forward cache restore: the beacon stopped our sessions, restart every tile.
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) restartListeners.forEach((f) => f())
+  })
 }
 
 type Status = 'starting' | 'playing' | 'error'
@@ -22,6 +48,7 @@ interface Props {
   channelName: string
   guide?: GuideChannel
   quality?: Quality
+  captions: CaptionMode
   audible: boolean
   soundOn: boolean
   compact: boolean
@@ -31,7 +58,7 @@ interface Props {
   onClose: () => void
 }
 
-export function Player({ channel, channelName, guide, quality, audible, soundOn, compact, onSelect, onUnmute, onMuteToggle, onClose }: Props) {
+export function Player({ channel, channelName, guide, quality, captions, audible, soundOn, compact, onSelect, onUnmute, onMuteToggle, onClose }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<Status>('starting')
@@ -44,6 +71,49 @@ export function Player({ channel, channelName, guide, quality, audible, soundOn,
   const userPaused = useRef(false)
   const [paused, setPaused] = useState(false)
   const [behind, setBehind] = useState(0)
+  const [source, setSource] = useState<SourceInfo | null>(null)
+  const [stats, setStats] = useState(false) // per tile, off by default, not persisted
+  const frags = useRef<FragSample[]>([])
+  const [usingHls, setUsingHls] = useState(false)
+  const sidRef = useRef<string | null>(null)
+  const tryAutoRetry = useRef<() => boolean>(() => false)
+  const retriedEpisode = useRef(-1)
+  const pendingRetry = useRef(false)
+
+  // ── Auto-resume after the page was hidden (see AUTO_RETRY_WINDOW) ─────────
+  useEffect(() => {
+    const canAutoRetry = () =>
+      retriedEpisode.current !== hiddenEpisode && (document.hidden || Date.now() - visibleSince < AUTO_RETRY_WINDOW)
+    const onVisible = async () => {
+      if (pendingRetry.current) {
+        pendingRetry.current = false
+        setAttempt((a) => a + 1)
+        return
+      }
+      const sid = sidRef.current
+      if (!sid || !canAutoRetry()) return
+      try {
+        const alive = (await api.streams()).streams.some((x) => x.id === sid && !x.error)
+        if (alive || sidRef.current !== sid || !canAutoRetry()) return
+      } catch { return }
+      retriedEpisode.current = hiddenEpisode
+      setAttempt((a) => a + 1)
+    }
+    const restart = () => setAttempt((a) => a + 1)
+    tryAutoRetry.current = () => {
+      if (!canAutoRetry()) return false
+      retriedEpisode.current = hiddenEpisode
+      if (document.hidden) pendingRetry.current = true
+      else setAttempt((a) => a + 1)
+      return true
+    }
+    onVisibleListeners.add(onVisible)
+    restartListeners.add(restart)
+    return () => {
+      onVisibleListeners.delete(onVisible)
+      restartListeners.delete(restart)
+    }
+  }, [])
 
   // ── Stream session + playback ─────────────────────────────────────────────
   useEffect(() => {
@@ -52,12 +122,18 @@ export function Player({ channel, channelName, guide, quality, audible, soundOn,
     let cancelled = false
     let sid: string | null = null
     let hls: Hls | null = null
+    let sourceTimer: number | undefined
 
+    setSource(null)
+    setUsingHls(false)
+    frags.current = []
     setStatus('starting')
     setError(null)
     userPaused.current = false
     setPaused(false)
     setBehind(0)
+    pendingRetry.current = false
+    sidRef.current = null
 
     const fail = async (fallback: string) => {
       if (cancelled) return
@@ -67,12 +143,16 @@ export function Player({ channel, channelName, guide, quality, audible, soundOn,
         if (s?.error) msg = s.error
       } catch { /* ignore */ }
       if (cancelled) return
-      setError(msg)
-      setStatus('error')
+      const retry = tryAutoRetry.current()
+      if (!retry) {
+        setError(msg)
+        setStatus('error')
+      } else setStatus('starting')
       if (sid) {
         liveSessions.delete(sid)
         api.stopStream(sid).catch(() => {})
         sid = null
+        sidRef.current = null
       }
     }
 
@@ -87,7 +167,23 @@ export function Player({ channel, channelName, guide, quality, audible, soundOn,
           return
         }
         sid = s.id
+        sidRef.current = s.id
         liveSessions.add(s.id)
+
+        // Learn the source format (480i/1080i/…); poll only until it is known.
+        if (s.source) setSource(s.source)
+        else {
+          let tries = 0
+          sourceTimer = window.setInterval(async () => {
+            tries += 1
+            try {
+              const mine = (await api.streams()).streams.find((x) => x.id === s.id)
+              if (cancelled) return
+              if (mine?.source) setSource(mine.source)
+              if (mine?.source || !mine || mine.error || tries >= 40) window.clearInterval(sourceTimer)
+            } catch { /* keep trying */ }
+          }, 1500)
+        }
 
         // iOS/iPadOS: native HLS (AirPlay, battery, fullscreen all just work).
         // Everything else: hls.js on Media Source Extensions.
@@ -103,6 +199,8 @@ export function Player({ channel, channelName, guide, quality, audible, soundOn,
             manifestLoadingMaxRetry: 2,
             levelLoadingMaxRetry: 4,
             backBufferLength: 10,
+            enableCEA708Captions: true, // CEA-608 too; hls.js parses them from the H.264 SEI
+            renderTextTracksNatively: true,
             xhrSetup: (xhr) => { xhr.withCredentials = true },
           })
           hls.on(Hls.Events.ERROR, (_e, data) => {
@@ -110,6 +208,13 @@ export function Player({ channel, channelName, guide, quality, audible, soundOn,
             if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls?.recoverMediaError()
             else fail('Stream stopped')
           })
+          hls.on(Hls.Events.FRAG_LOADED, (_e, data) => {
+            const now = performance.now()
+            const list = frags.current
+            list.push({ t: now, bytes: data.frag.stats.total })
+            while (list.length && now - list[0].t > 30_000) list.shift()
+          })
+          setUsingHls(true)
           hls.loadSource(s.playlist)
           hls.attachMedia(video)
           hlsRef.current = hls
@@ -129,6 +234,7 @@ export function Player({ channel, channelName, guide, quality, audible, soundOn,
 
     return () => {
       cancelled = true
+      window.clearInterval(sourceTimer)
       video.removeEventListener('playing', onPlaying)
       hls?.destroy()
       hlsRef.current = null
@@ -140,6 +246,46 @@ export function Player({ channel, channelName, guide, quality, audible, soundOn,
       }
     }
   }, [channel, quality, attempt])
+
+  // ── Closed captions ───────────────────────────────────────────────────────
+  // null = follow the Settings preference; true/false = this tile's CC button.
+  const [ccOverride, setCcOverride] = useState<boolean | null>(null)
+  const [ccHint, setCcHint] = useState(false)
+  const isMuted = !(audible && soundOn)
+  const ccOn = ccOverride ?? (captions === 'on' || (captions === 'muted' && isMuted))
+
+  // Show/hide whatever caption tracks exist (hls.js adds them once cues appear).
+  useEffect(() => {
+    const v = videoRef.current
+    if (!v) return
+    const apply = () => {
+      for (const t of Array.from(v.textTracks)) {
+        if (t.kind === 'captions' || t.kind === 'subtitles') t.mode = ccOn ? 'showing' : 'hidden'
+      }
+    }
+    apply()
+    v.textTracks.addEventListener('addtrack', apply)
+    return () => v.textTracks.removeEventListener('addtrack', apply)
+  }, [ccOn, attempt, channel])
+
+  // Turned on but nothing arrives within 10 s → tell the viewer, once.
+  useEffect(() => {
+    const v = videoRef.current
+    if (!v || !ccOn || status !== 'playing') return
+    let hide: number | undefined
+    const timer = window.setTimeout(() => {
+      const any = Array.from(v.textTracks).some((t) => t.cues && t.cues.length > 0)
+      if (!any) {
+        setCcHint(true)
+        hide = window.setTimeout(() => setCcHint(false), 4000)
+      }
+    }, 10_000)
+    return () => {
+      window.clearTimeout(timer)
+      window.clearTimeout(hide)
+      setCcHint(false)
+    }
+  }, [ccOn, status, channel, attempt])
 
   // Mute in a layout effect so it runs inside the tap that caused it —
   // iOS pauses videos that are unmuted outside a user gesture.
@@ -223,7 +369,8 @@ export function Player({ channel, channelName, guide, quality, audible, soundOn,
   }
 
   const prog = currentProgram(guide)
-  const muted = !(audible && soundOn)
+  const next = compact ? undefined : nextProgram(guide)
+  const muted = isMuted
   const show = controls || status !== 'playing' || paused
   const isBehind = paused || behind > BEHIND_THRESHOLD
 
@@ -266,6 +413,16 @@ export function Player({ channel, channelName, guide, quality, audible, soundOn,
           <ChannelLogo src={guide?.ImageURL} size="sm" />
           <span className="font-mono text-xs text-white/70">{channel}</span>
           <span className="text-sm font-semibold truncate">{channelName}</span>
+          {source && (
+            <span
+              data-testid="source-badge"
+              title={`${source.codec_label} ${source.width}x${source.height}${source.fps ? ` @ ${Math.round(source.fps)} fps` : ''}`}
+              className="shrink-0 inline-flex items-center gap-1 rounded border border-white/30 bg-black/40 px-1.5 py-px text-[10px] font-semibold leading-tight text-white/90"
+            >
+              <span>{source.label}</span>
+              <span className="font-normal text-white/70">{source.codec_label}</span>
+            </span>
+          )}
         </div>
         {prog && (
           <div className="mt-1 max-w-md">
@@ -276,6 +433,14 @@ export function Player({ channel, channelName, guide, quality, audible, soundOn,
               </div>
               <span className="text-[10px] text-white/70 tabular-nums">{fmtTime(prog.StartTime)}–{fmtTime(prog.EndTime)}</span>
             </div>
+            {!compact && prog.Synopsis && (
+              <p data-testid="synopsis" className="mt-1 text-xs text-white/80 line-clamp-2">{prog.Synopsis}</p>
+            )}
+            {next && (
+              <div data-testid="next-program" className="mt-0.5 text-xs text-white/70 truncate">
+                Next: {next.Title} · {fmtTime(next.StartTime)}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -299,6 +464,16 @@ export function Player({ channel, channelName, guide, quality, audible, soundOn,
         >
           <VolumeX className="w-5 h-5" /> Tap to unmute
         </button>
+      )}
+
+      {stats && status === 'playing' && (
+        <StatsOverlay channel={channel} videoRef={videoRef} frags={frags} hasHls={usingHls} source={source} quality={quality} behind={behind} />
+      )}
+
+      {ccHint && (
+        <div className="absolute left-1/2 bottom-14 -translate-x-1/2 px-3 py-1.5 rounded-full bg-black/80 text-white text-xs pointer-events-none" role="status">
+          No captions on this channel
+        </div>
       )}
 
       {/* Bottom controls */}
@@ -332,6 +507,12 @@ export function Player({ channel, channelName, guide, quality, audible, soundOn,
         {compact && audible && soundOn && (
           <span className="hidden sm:inline mr-1 text-[10px] uppercase tracking-wide font-semibold text-accent">Audio</span>
         )}
+        <CtrlButton label="Stats" pressed={stats} onClick={() => setStats(!stats)}>
+          <Info className="w-5 h-5" />
+        </CtrlButton>
+        <CtrlButton label="Captions" pressed={ccOn} onClick={() => setCcOverride(!ccOn)}>
+          <Captions className="w-5 h-5" />
+        </CtrlButton>
         <CtrlButton
           label={muted ? 'Unmute' : 'Mute'}
           onClick={() => {
@@ -353,12 +534,15 @@ export function Player({ channel, channelName, guide, quality, audible, soundOn,
   )
 }
 
-function CtrlButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+function CtrlButton({ label, onClick, pressed, children }: { label: string; onClick: () => void; pressed?: boolean; children: React.ReactNode }) {
   return (
     <button
       title={label}
       aria-label={label}
-      className="w-10 h-10 inline-flex items-center justify-center rounded-full text-white hover:bg-white/15 active:bg-white/25"
+      aria-pressed={pressed}
+      className={`w-10 h-10 inline-flex items-center justify-center rounded-full text-white hover:bg-white/15 active:bg-white/25 ${
+        pressed ? 'bg-white/25 ring-1 ring-accent text-accent' : ''
+      }`}
       onClick={(e) => { e.stopPropagation(); onClick() }}
     >
       {children}
