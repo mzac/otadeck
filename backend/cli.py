@@ -3,6 +3,8 @@
     python -m backend.cli create-user alice s3cretpw --role viewer
     python -m backend.cli reset-password admin newpassword
     python -m backend.cli list-users
+    python -m backend.cli backup [PATH]
+    python -m backend.cli restore BACKUP.zip
 
 Inside Docker:  docker compose exec tunerdeck python -m backend.cli list-users
 """
@@ -11,6 +13,8 @@ from __future__ import annotations
 
 import asyncio
 import os
+import urllib.request
+from pathlib import Path
 
 import typer
 from rich.console import Console
@@ -106,6 +110,55 @@ def reset_password(username: str, password: str):
 def list_users():
     """List users."""
     asyncio.run(_list())
+
+
+def _server_running() -> bool:
+    port = os.getenv("PORT", "8000")
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=2) as r:
+            return r.status == 200
+    except Exception:  # noqa: BLE001
+        return False
+
+
+@app.command()
+def backup(path: Path = typer.Argument(None, help="File or folder (default: DATA_DIR/backups/)")):
+    """Save the database and login secret to a zip."""
+    from backend import backup as backup_mod
+
+    if path is None:
+        path = Path(config.DATA_DIR) / "backups" / backup_mod.default_name()
+    elif path.is_dir() or str(path).endswith(("/", os.sep)):
+        path = path / backup_mod.default_name()
+    if not Path(config.DATABASE_PATH).exists():
+        console.print("[red]No database found - nothing to back up[/red]")
+        raise typer.Exit(1)
+    backup_mod.create_backup(path)
+    console.print(f"[green]Backup saved to {path}[/green] (contains the login secret: keep it private)")
+
+
+@app.command()
+def restore(
+    zip_file: Path = typer.Argument(..., exists=True, dir_okay=False, help="Backup zip"),
+    force: bool = typer.Option(False, "--force", help="Restore even if the server seems to be running"),
+):
+    """Restore the database and login secret from a backup zip. Stop TunerDeck first."""
+    from backend import backup as backup_mod
+
+    if _server_running() and not force:
+        console.print("[red]TunerDeck seems to be running. Stop it first (docker compose stop), or use --force.[/red]")
+        raise typer.Exit(1)
+    try:
+        safety = backup_mod.restore_backup(zip_file)
+    except (ValueError, OSError) as exc:
+        console.print(f"[red]Restore failed: {exc}[/red]")
+        raise typer.Exit(1)
+    except Exception as exc:  # noqa: BLE001 - bad zip etc.
+        console.print(f"[red]Restore failed: {exc}[/red]")
+        raise typer.Exit(1)
+    if safety:
+        console.print(f"Your previous data was saved to {safety}")
+    console.print("[green]Restored. Start TunerDeck again.[/green]")
 
 
 if __name__ == "__main__":

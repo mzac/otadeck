@@ -5,6 +5,7 @@ All notable changes are documented here. This project follows [Semantic Versioni
 ## [Unreleased]
 
 ### Added
+- **Backups and safe upgrades**: the database has a schema version; before any migration TunerDeck copies the database and login secret to `/data/backups/pre-upgrade-*/` (newest 5 kept). `python -m backend.cli backup` / `restore`, and Settings → Backup → Download backup (admins). Upgrading from v0.1.0 is covered by a test.
 - **Use with other apps** ([#6](https://github.com/mzac/tunerdeck/issues/6)): personal M3U playlists (all channels / favorites), XMLTV guide and per-channel stream links for VLC, Kodi, TiviMate, Jellyfin… Original quality (passthrough, no CPU) or transcoded. Streams count toward the limit and show in Active streams. The per-user key can be regenerated or turned off, and is redacted from logs.
 - Favorites in the Guide: a ☆ on every channel, in the show details, and a ★ Favorites filter shared with the channel list ([#6](https://github.com/mzac/tunerdeck/issues/6)).
 - Update notices for admins: new TunerDeck release on GitHub (`UPDATE_CHECK`), and HDHomeRun firmware waiting, with **Install and reboot**.

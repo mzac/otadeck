@@ -43,7 +43,7 @@ flowchart LR
 | API | Python 3.15, FastAPI, Pydantic v2, async throughout | `backend/api` |
 | Device client | httpx with small in-memory TTL caches | `backend/hdhomerun/client.py` |
 | Streaming | ffmpeg subprocesses, HLS output | `backend/hdhomerun/streams.py` |
-| Storage | SQLite via SQLAlchemy async + aiosqlite | `backend/models.py` |
+| Storage | SQLite via SQLAlchemy async + aiosqlite. Schema version in `PRAGMA user_version`; ordered `MIGRATIONS` in `backend/database.py`; a pre-upgrade backup (SQLite backup API) is taken before any pending migration; zip backup/restore in `backend/backup.py` | `backend/models.py` |
 | Auth | bcrypt + JWT in an httpOnly cookie | `backend/auth.py` |
 | Admin CLI | Typer | `backend/cli.py` |
 

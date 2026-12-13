@@ -175,7 +175,7 @@ const TOPICS: Topic[] = [
     title: 'For admins: tuner, users and limits',
     icon: Shield,
     adminOnly: true,
-    keywords: 'admin administrator settings hdhomerun ip address find discover scan users accounts viewer role password reset limit streams public_url environment',
+    keywords: 'backup restore upgrade download admin administrator settings hdhomerun ip address find discover scan users accounts viewer role password reset limit streams public_url environment',
     body: (
       <div className="space-y-4">
         <Q q="Connect the HDHomeRun">
@@ -191,6 +191,13 @@ const TOPICS: Topic[] = [
         <Q q="Stream limit">
           <Key>Max simultaneous streams</Key> is shared by everyone, including other apps, and can never be more than your tuner
           count. See who's watching under <Key>Active streams</Key>, and stop streams there.
+        </Q>
+        <Q q="Backups and upgrades">
+          Settings → Admin → <Key>Backup</Key> → <Key>Download backup</Key> saves a zip with your users, favorites, settings and
+          sign-in secret. Keep it private. Before an upgrade that changes the database, TunerDeck also saves a copy by itself in the{' '}
+          <code className="font-mono text-gray-200">backups</code> folder of its data. To restore, stop TunerDeck and run{' '}
+          <code className="font-mono text-gray-200">python -m backend.cli restore FILE.zip</code> on the server (see the
+          deployment guide). Going back to an older version is not supported.
         </Q>
         <Q q="Locked out?">
           On the server: <code className="font-mono text-gray-200">docker exec tunerdeck python -m backend.cli reset-password admin NEWPASS</code>

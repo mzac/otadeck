@@ -3,6 +3,8 @@ import { Link, Navigate, NavLink, useParams } from 'react-router-dom'
 import {
   Activity,
   ArrowUpCircle,
+  Archive,
+  Download,
   Check,
   ChevronRight,
   KeyRound,
@@ -30,7 +32,7 @@ import { UpdatesSection } from '../components/Updates'
 
 const QUALITY_LABEL: Record<Quality, string> = { low: 'Low · 360p', medium: 'Medium · 540p', high: 'High · 720p' }
 
-type SectionId = 'account' | 'playback' | 'apps' | 'updates' | 'device' | 'streams' | 'users'
+type SectionId = 'account' | 'playback' | 'apps' | 'updates' | 'backup' | 'device' | 'streams' | 'users'
 
 interface MenuItem {
   id: SectionId
@@ -50,6 +52,7 @@ const MENU: MenuItem[] = [
   { id: 'playback', group: 'general', label: 'Playback', description: 'Quality and captions on this device', icon: MonitorPlay, render: () => <PlaybackSection /> },
   { id: 'apps', group: 'general', label: 'Other apps', description: 'Links for VLC, Kodi, TiviMate…', icon: ListVideo, render: () => <ExternalAppsSection /> },
   { id: 'updates', group: 'general', label: 'Updates', description: 'TunerDeck version and tuner firmware', icon: ArrowUpCircle, render: () => <UpdatesSection /> },
+  { id: 'backup', group: 'admin', label: 'Backup', description: 'Download your data, restore', icon: Archive, adminOnly: true, render: () => <BackupSection /> },
   { id: 'device', group: 'admin', label: 'HDHomeRun', description: 'Tuner, channels, signal', icon: Tv, adminOnly: true, render: () => <DeviceSection /> },
   { id: 'streams', group: 'admin', label: 'My streams', adminLabel: 'Active streams', description: 'What is playing right now', icon: Activity, render: () => <StreamsSection /> },
   { id: 'users', group: 'admin', label: 'Users', description: 'Accounts and roles', icon: Users, adminOnly: true, render: () => <UsersSection /> },
@@ -547,6 +550,27 @@ function StreamsSection() {
           ))}
         </ul>
       )}
+    </Section>
+  )
+}
+
+function BackupSection() {
+  return (
+    <Section title="Backup">
+      <p className="text-sm text-muted">
+        A backup is a zip with your users, favorites, settings and the sign-in secret (so people stay signed in after a restore).
+        Keep it private. TunerDeck also saves a copy by itself before every upgrade that changes the database.
+      </p>
+      <a className="btn-primary inline-flex items-center gap-2" href="/api/system/backup" download>
+        <Download className="w-4 h-4" /> Download backup
+      </a>
+      <div className="text-sm space-y-2">
+        <div className="font-medium">Restore</div>
+        <p className="text-muted">Restoring is done on the server with TunerDeck stopped:</p>
+        <pre className="text-xs bg-surface-2 rounded-lg p-3 overflow-x-auto font-mono">{`docker compose stop
+docker compose run --rm -v "$PWD:/in" tunerdeck python -m backend.cli restore /in/tunerdeck-backup.zip
+docker compose start`}</pre>
+      </div>
     </Section>
   )
 }

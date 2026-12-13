@@ -109,14 +109,26 @@ throttling) come from `X-Forwarded-For`.
 - Change the default password (you're forced to on first login) or set `ADMIN_PASSWORD`.
 - Give family members **viewer** accounts.
 - Exposing it to the internet is reasonable behind HTTPS, but a VPN is better: anyone with an account can use your tuners and your server's CPU.
-- Back up `/data/tunerdeck.db` if you have many users. Otherwise there's nothing to lose.
+- Back up your data now and then (see [Backup and reset](#backup-and-reset)), especially if you have many users.
 
 ## Backup and reset
 
-```bash
-# backup
-docker cp tunerdeck:/data/tunerdeck.db ./tunerdeck-backup.db
+Everything TunerDeck stores lives in `/data`: `tunerdeck.db` (users, favorites, settings) and `.jwt_secret` (keeps people signed in). A backup is a zip with both.
 
+```bash
+# backup: Settings -> Admin -> Backup -> Download backup, or on the server:
+docker exec tunerdeck python -m backend.cli backup                 # -> /data/backups/tunerdeck-backup-<time>.zip
+docker exec tunerdeck python -m backend.cli backup /data/my.zip    # or choose a file
+
+# restore (stop TunerDeck first; the command refuses if it is still running, unless --force)
+docker compose stop
+docker compose run --rm -v "$PWD:/in" tunerdeck python -m backend.cli restore /in/tunerdeck-backup.zip
+docker compose start
+```
+
+Restore replaces the database and secret, after saving what was there to `/data/backups/pre-restore-<time>.zip`. The zip contains the login secret: keep it private.
+
+```bash
 # reset a password
 docker exec tunerdeck python -m backend.cli reset-password admin 'new-password'
 
@@ -124,3 +136,10 @@ docker exec tunerdeck python -m backend.cli reset-password admin 'new-password'
 docker exec tunerdeck python -m backend.cli list-users
 docker exec tunerdeck python -m backend.cli create-user alice 'pass123' --role viewer
 ```
+
+## Upgrading
+
+Pull the new image and recreate the container (`docker compose pull && docker compose up -d`). Your data is kept.
+
+- The database has a schema version. When a new version changes it, TunerDeck first copies the database and secret to `/data/backups/pre-upgrade-<old version>-<UTC time>/` (using SQLite's backup, so it is consistent), then migrates. The newest 5 such folders are kept. Nothing happens, and no backup is made, when no change is pending.
+- **Downgrading is not supported.** An older TunerDeck does not understand a newer database. To go back, stop it, restore the matching `pre-upgrade-*` folder (copy `tunerdeck.db` and `.jwt_secret` back into `/data`), and start the older image.

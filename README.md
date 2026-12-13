@@ -207,6 +207,7 @@ less at `low` or with `FFMPEG_PRESET=ultrafast`. Bandwidth to each viewer is abo
 | No guide | The guide comes from SiliconDust's cloud and needs internet access plus a device with current firmware |
 | Signed out after restart | Make sure `/data` is a persistent volume |
 | Permission error on `/data` | With a bind mount like `-v ./data:/data`, set `PUID`/`PGID` to the folder owner's ids (`id -u`, `id -g`). TunerDeck fixes ownership at startup |
+| Backup / restore | Settings → Backup → Download backup; restore with `python -m backend.cli restore FILE.zip` ([details](docs/deployment.md#backup-and-reset)). TunerDeck also backs up by itself before upgrades that change the database |
 | Forgot admin password | `docker exec tunerdeck python -m backend.cli reset-password admin NEWPASS` |
 
 ## Documentation

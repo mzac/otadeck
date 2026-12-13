@@ -111,6 +111,12 @@ def main() -> None:
         time.sleep(6)  # tuner status poll
         page.screenshot(path=out / "settings.png")
 
+        # Backup (admin): the download is a zip
+        page.locator("aside >> text=Backup").click()
+        with page.expect_download() as dl:
+            page.click("text=Download backup")
+        assert dl.value.suggested_filename.endswith(".zip"), dl.value.suggested_filename
+
         # Other apps: create links, show the M3U/XMLTV section
         page.locator("aside >> text=Other apps").click()
         page.click("button:has-text('Create my links')")

@@ -7,3 +7,4 @@ static/
 data/
 .env
 *.db
+!tests/fixtures/*.db

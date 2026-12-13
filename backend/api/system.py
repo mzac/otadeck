@@ -7,7 +7,10 @@ import time
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Request
+from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 
+from backend import backup as backup_mod
 from backend import config
 from backend.api.streams import _effective_limit
 from backend.auth import get_current_user, require_admin
@@ -133,3 +136,18 @@ async def diagnostics(
         "public_url_set": bool(config.PUBLIC_URL),
         "cookie_secure": config.COOKIE_SECURE,
     }
+
+
+@router.get("/backup")
+async def download_backup(_admin: User = Depends(require_admin)):
+    """Zip with the database and the login secret (admin only)."""
+    tmp = Path(tempfile.mkdtemp(prefix="tunerdeck-backup-"))
+    name = backup_mod.default_name()
+    await asyncio.to_thread(backup_mod.create_backup, tmp / name)
+    return FileResponse(
+        tmp / name,
+        media_type="application/zip",
+        filename=name,
+        headers={"Cache-Control": "no-store"},
+        background=BackgroundTask(shutil.rmtree, tmp, ignore_errors=True),
+    )
