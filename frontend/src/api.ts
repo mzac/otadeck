@@ -131,6 +131,15 @@ export interface SourceInfo {
   audio_channels: number | null
 }
 
+export interface LineupStatus {
+  ScanInProgress?: number
+  ScanPossible?: number
+  Progress?: number
+  Found?: number
+  Source?: string
+  SourceList?: string[]
+}
+
 export interface StreamInfo {
   id: string
   username: string
@@ -179,6 +188,7 @@ export const api = {
   tuners: () => request<{ tuners: Tuner[] }>('/api/tv/tuners'),
   guide: (start?: number) =>
     request<{ guide: GuideChannel[]; unavailable?: boolean; reason?: string }>(`/api/tv/guide${start ? `?start=${start}` : ''}`),
+  lineupStatus: () => request<LineupStatus>('/api/tv/lineup_status'),
   scan: () => request('/api/tv/scan', json('POST')),
   installFirmware: () => request<{ ok: boolean }>('/api/tv/firmware/install', json('POST')),
   version: () => request<VersionInfo>('/api/system/version'),

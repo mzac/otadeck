@@ -76,3 +76,24 @@ async def test_scan_uses_device_source():
 
     await make(handler).start_scan()
     assert seen["params"] == {"scan": "start", "source": "Cable"}
+
+
+async def test_lineup_refetched_during_and_after_scan():
+    state = {"scan": 1, "lineup_calls": 0}
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/lineup_status.json":
+            return httpx.Response(200, json={"ScanInProgress": state["scan"]})
+        state["lineup_calls"] += 1
+        return httpx.Response(200, json=[{"GuideNumber": str(state["lineup_calls"])}])
+
+    c = make(handler)
+    assert (await c.lineup())[0]["GuideNumber"] == "1"
+    assert (await c.lineup())[0]["GuideNumber"] == "1"  # cached
+    await c.lineup_status()  # scan running -> cache dropped
+    assert (await c.lineup())[0]["GuideNumber"] == "2"
+    state["scan"] = 0
+    await c.lineup_status()  # scan finished -> dropped once more
+    assert (await c.lineup())[0]["GuideNumber"] == "3"
+    await c.lineup_status()  # idle: cache kept
+    assert (await c.lineup())[0]["GuideNumber"] == "3"

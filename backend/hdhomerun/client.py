@@ -42,6 +42,7 @@ class HDHomeRunClient:
     # Injected in tests (httpx.MockTransport).
     transport: httpx.AsyncBaseTransport | None = None
     _cache: dict[str, _CacheEntry] = field(default_factory=dict)
+    _was_scanning: bool = False
 
     @property
     def base_url(self) -> str:
@@ -97,7 +98,14 @@ class HDHomeRunClient:
 
     async def lineup_status(self) -> dict:
         data = await self._get_json("/lineup_status.json")
-        return data if isinstance(data, dict) else {}
+        status = data if isinstance(data, dict) else {}
+        # The channel list changes during a scan: drop the cached lineup while it
+        # runs, and once more when it finishes so the final list is fetched.
+        scanning = bool(status.get("ScanInProgress"))
+        if scanning or self._was_scanning:
+            self._cache.pop("lineup", None)
+        self._was_scanning = scanning
+        return status
 
     async def tuners(self) -> list[dict]:
         data = await self._get_json("/status.json")
