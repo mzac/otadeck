@@ -118,7 +118,8 @@ const TOPICS: Topic[] = [
         <Q q="Favorites">
           Tap ☆ next to a channel, in the Guide or the channel list, to make it a favorite. Turn on the{' '}
           <Key>★ Favorites</Key> filter to show only those channels; it applies to both the Guide and the channel list.
-          Favorites belong to your account, so they follow you to every device.
+          Favorites belong to your account, so they follow you to every device. Other choices, such as video quality, captions, the
+          ★ Favorites filter and the theme, are remembered separately on each device.
         </Q>
         <Q q="Search">The channel list's search box finds channel numbers, names and shows that are on now.</Q>
       </div>

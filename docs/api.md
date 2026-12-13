@@ -16,7 +16,7 @@ Errors are `{"detail": "message"}` with a meaningful HTTP status.
 | POST | `/api/auth/logout` | anyone | Clears the cookie |
 | GET | `/api/auth/me` | user | `{id, username, role, is_admin, must_change_password, favorites}` |
 | PUT | `/api/auth/password` | user | `{current_password, new_password}` (min 6) |
-| PUT | `/api/auth/preferences` | user | `{favorites: ["5.1", …]}` |
+| PUT | `/api/auth/preferences` | user | `{favorites: ["5.1", …]}` (partial update: only keys sent change; unknown keys → 422; ≤ 500 favorites) |
 
 ## TV
 

@@ -13,6 +13,7 @@ All notable changes are documented here. This project follows [Semantic Versioni
 - `PUBLIC_URL` for the address written into playlist links.
 
 ### Changed
+- Saving account preferences is now a partial update: only the settings sent change, unknown settings are rejected, so future account-level preferences can't be wiped by saving favorites.
 - Closed captions are drawn by TunerDeck: large (about 5% of the tile height), bottom-centred, Netflix-style white text with a soft shadow and no box, in screen order, each held long enough to read. iPhone's native fullscreen uses the system captions. The CC list entry is named "English".
 - Settings on phones is an iOS-style list of sections; each opens full-screen with "‹ Settings". Sections are in alphabetical order within each group.
 - A browser reload restores your tiles, but a new tab or a later visit starts on the empty Watch page instead of re-tuning last time's channels.

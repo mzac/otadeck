@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -42,16 +42,33 @@ class ChangePasswordRequest(BaseModel):
 
 
 class PreferencesRequest(BaseModel):
-    favorites: list[str] = Field(default_factory=list, max_length=500)
+    """Account-level preferences (stored on the server, follow the user to every device).
+
+    Partial update: only keys present in the request change. To add a preference, add an optional
+    field here (default None) and document it in docs/architecture.md. Unknown keys are rejected."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    favorites: list[str] | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def no_explicit_null(self):
+        for key in self.model_fields_set:
+            if getattr(self, key) is None:
+                raise ValueError(f"{key} must not be null")
+        return self
+
+
+def load_preferences(user: User) -> dict:
+    try:
+        prefs = json.loads(user.preferences) if user.preferences else {}
+    except ValueError:
+        return {}
+    return prefs if isinstance(prefs, dict) else {}
 
 
 def user_out(user: User) -> dict:
-    prefs = {}
-    if user.preferences:
-        try:
-            prefs = json.loads(user.preferences)
-        except ValueError:
-            prefs = {}
+    prefs = load_preferences(user)
     return {
         "id": user.id,
         "username": user.username,
@@ -132,6 +149,8 @@ async def save_preferences(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    user.preferences = json.dumps({"favorites": body.favorites})
+    prefs = load_preferences(user)
+    prefs.update(body.model_dump(exclude_unset=True))
+    user.preferences = json.dumps(prefs)
     await db.commit()
     return user_out(user)

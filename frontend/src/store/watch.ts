@@ -51,6 +51,8 @@ const newKey = () => Math.random().toString(36).slice(2, 10)
  *  - open tiles → sessionStorage: a reload brings them back, but a new tab or
  *    tomorrow's visit starts empty instead of silently grabbing tuners;
  *  - preferences (quality, favourites filter) → localStorage: kept for good.
+ *  Which preferences are device-level (here) vs account-level (server): see
+ *  "Preferences" in docs/architecture.md.
  *  Every access is guarded — storage can be blocked (private mode etc.). */
 const SESSION_KEYS = ['tiles', 'audioKey', 'hearAll'] as const
 

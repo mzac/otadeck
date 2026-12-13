@@ -166,3 +166,47 @@ async def test_logout_clears_both_cookie_names(client):
     r = await client.post("/api/auth/logout")
     cleared = " ".join(r.headers.get_list("set-cookie"))
     assert cookie_name() in cleared and "td_session=" in cleared
+
+
+async def _seed_prefs(value: str):
+    from sqlalchemy import select
+
+    from backend.database import AsyncSessionLocal
+    from backend.models import User
+
+    async with AsyncSessionLocal() as db:
+        user = (await db.execute(select(User).where(User.username == "admin"))).scalar_one()
+        user.preferences = value
+        await db.commit()
+
+
+async def _stored_prefs() -> dict:
+    import json
+
+    from sqlalchemy import select
+
+    from backend.database import AsyncSessionLocal
+    from backend.models import User
+
+    async with AsyncSessionLocal() as db:
+        user = (await db.execute(select(User).where(User.username == "admin"))).scalar_one()
+        return json.loads(user.preferences)
+
+
+async def test_preferences_partial_update(client):
+    await login(client)
+    await _seed_prefs('{"favorites": ["5.1"], "other": 1}')
+    r = await client.put("/api/auth/preferences", json={"favorites": ["2.1"]})
+    assert r.status_code == 200 and r.json()["favorites"] == ["2.1"]
+    assert await _stored_prefs() == {"favorites": ["2.1"], "other": 1}
+    r = await client.put("/api/auth/preferences", json={})
+    assert r.status_code == 200 and r.json()["favorites"] == ["2.1"]
+    assert await _stored_prefs() == {"favorites": ["2.1"], "other": 1}
+
+
+async def test_preferences_validation(client):
+    await login(client)
+    assert (await client.put("/api/auth/preferences", json={"bogus": 1})).status_code == 422
+    assert (await client.put("/api/auth/preferences", json={"favorites": None})).status_code == 422
+    assert (await client.put("/api/auth/preferences", json={"favorites": ["1.1"] * 501})).status_code == 422
+    assert (await client.put("/api/auth/preferences", json={"favorites": ["1.1"] * 500})).status_code == 200
