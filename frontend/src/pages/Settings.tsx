@@ -1,27 +1,108 @@
 import { FormEvent, useEffect, useState } from 'react'
-import { Check, KeyRound, Loader2, LogOut, Radar, RefreshCw, Scan, Square, Trash2, UserPlus } from 'lucide-react'
+import { Navigate, NavLink, useParams } from 'react-router-dom'
+import {
+  Activity,
+  ArrowUpCircle,
+  Check,
+  KeyRound,
+  ListVideo,
+  Loader2,
+  LogOut,
+  MonitorPlay,
+  Radar,
+  RefreshCw,
+  Scan,
+  Square,
+  Trash2,
+  Tv,
+  UserPlus,
+  UserRound,
+  Users,
+} from 'lucide-react'
 import { api, ManagedUser, Quality, Role, Settings, StreamInfo, Tuner } from '../api'
 import { useAuth } from '../store/auth'
 import { useTv } from '../store/tv'
 import { useWatch } from '../store/watch'
 import { ChangePasswordModal } from '../components/ChangePasswordModal'
+import { ExternalAppsSection } from '../components/ExternalApps'
+import { UpdatesSection } from '../components/Updates'
 
 const QUALITY_LABEL: Record<Quality, string> = { low: 'Low · 360p', medium: 'Medium · 540p', high: 'High · 720p' }
 
+type SectionId = 'account' | 'playback' | 'apps' | 'updates' | 'device' | 'streams' | 'users'
+
+interface MenuItem {
+  id: SectionId
+  label: string
+  icon: typeof UserRound
+  adminOnly?: boolean
+  render: () => React.ReactNode
+}
+
+const MENU: MenuItem[] = [
+  { id: 'account', label: 'Account', icon: UserRound, render: () => <AccountSection /> },
+  { id: 'playback', label: 'Playback', icon: MonitorPlay, render: () => <PlaybackSection /> },
+  { id: 'apps', label: 'Other apps', icon: ListVideo, render: () => <ExternalAppsSection /> },
+  { id: 'updates', label: 'Updates', icon: ArrowUpCircle, render: () => <UpdatesSection /> },
+  { id: 'device', label: 'HDHomeRun', icon: Tv, adminOnly: true, render: () => <DeviceSection /> },
+  { id: 'streams', label: 'Active streams', icon: Activity, adminOnly: true, render: () => <StreamsSection /> },
+  { id: 'users', label: 'Users', icon: Users, adminOnly: true, render: () => <UsersSection /> },
+]
+
+/** Settings, one section at a time: a menu on the left (a row of tabs on
+ *  phones), each section at its own address — /settings/apps, /settings/updates… */
 export function SettingsPage() {
   const user = useAuth((s) => s.user)
+  const { section } = useParams()
+  const { version, device } = useTv()
+  const items = MENU.filter((m) => !m.adminOnly || user?.is_admin)
+  const current = items.find((m) => m.id === section)
+  if (!current) return <Navigate to="/settings/account" replace />
+
+  // Dot on the menu entries that have something waiting.
+  const attention: Partial<Record<SectionId, boolean>> = {
+    updates: !!(version?.update_available || (user?.is_admin && device?.firmware_update)),
+  }
+
+  const link = (m: MenuItem, mobile: boolean) => (
+    <NavLink
+      key={m.id}
+      to={`/settings/${m.id}`}
+      className={({ isActive }) =>
+        mobile
+          ? `flex-shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm border transition-colors ${
+              isActive ? 'border-accent bg-accent/10 text-gray-100' : 'border-surface-4 text-muted'
+            }`
+          : `flex items-center gap-2.5 px-3 py-2 rounded-md text-sm transition-colors ${
+              isActive ? 'bg-surface-3 text-gray-100 font-medium' : 'text-muted hover:text-gray-100 hover:bg-surface-3/50'
+            }`
+      }
+    >
+      <m.icon className="w-4 h-4" />
+      {m.label}
+      {attention[m.id] && <span className="w-2 h-2 rounded-full bg-warning ml-auto" aria-label="needs attention" />}
+    </NavLink>
+  )
+
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="max-w-3xl mx-auto p-3 sm:p-6 space-y-6 pb-10">
-        <AccountSection />
-        <PlaybackSection />
+    <div className="h-full flex flex-col md:flex-row min-h-0">
+      {/* Phone/tablet: scrollable tab row */}
+      <nav className="md:hidden flex-shrink-0 flex gap-2 overflow-x-auto px-3 py-2 border-b border-surface-4 bg-surface-1" aria-label="Settings sections">
+        {items.map((m) => link(m, true))}
+      </nav>
+      {/* Desktop: left menu */}
+      <aside className="hidden md:flex flex-col w-56 flex-shrink-0 border-r border-surface-4 bg-surface-1 p-3 gap-1 overflow-y-auto" aria-label="Settings sections">
+        <div className="px-3 pt-1 pb-2 text-xs font-semibold uppercase tracking-wider text-muted">Settings</div>
+        {items.slice(0, 4).map((m) => link(m, false))}
         {user?.is_admin && (
           <>
-            <DeviceSection />
-            <StreamsSection />
-            <UsersSection />
+            <div className="px-3 pt-4 pb-2 text-xs font-semibold uppercase tracking-wider text-muted">Admin</div>
+            {items.slice(4).map((m) => link(m, false))}
           </>
         )}
+      </aside>
+      <div className="flex-1 min-h-0 overflow-y-auto">
+        <div className="max-w-3xl p-3 sm:p-6 pb-10">{current.render()}</div>
       </div>
     </div>
   )
@@ -261,7 +342,7 @@ function StreamsSection() {
               <span className={`w-2 h-2 rounded-full ${s.error ? 'bg-danger' : 'bg-success'}`} />
               <div className="flex-1 min-w-0">
                 <div className="truncate"><span className="font-mono text-muted">{s.channel}</span> {s.channel_name}</div>
-                <div className="text-xs text-muted">{s.username} · {s.quality} · since {new Date(s.started_at * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</div>
+                <div className="text-xs text-muted">{s.username} · {s.kind === 'direct' ? 'external app · ' : ''}{s.quality === 'source' ? 'original' : s.quality} · since {new Date(s.started_at * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</div>
               </div>
               <button className="btn-danger px-2 py-1 text-xs" onClick={async () => { await api.stopStream(s.id).catch(() => {}); refresh(); refreshCounter() }}>
                 <Square className="w-3 h-3" /> Stop

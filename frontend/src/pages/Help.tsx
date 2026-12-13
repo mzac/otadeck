@@ -1,0 +1,323 @@
+import { ReactNode, useEffect, useMemo, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import {
+  AlertTriangle,
+  ArrowUpCircle,
+  CalendarDays,
+  ExternalLink,
+  Info,
+  ListVideo,
+  MonitorPlay,
+  Rocket,
+  Search,
+  Shield,
+} from 'lucide-react'
+import { useAuth } from '../store/auth'
+import { useTv } from '../store/tv'
+
+const REPO = 'https://github.com/mzac/tunerdeck'
+
+interface Topic {
+  id: string
+  title: string
+  icon: typeof Info
+  /** Extra words people might search for. */
+  keywords: string
+  adminOnly?: boolean
+  body: ReactNode
+}
+
+function Steps({ children }: { children: ReactNode }) {
+  return <ol className="list-decimal pl-5 space-y-1.5">{children}</ol>
+}
+
+function Q({ q, children }: { q: string; children: ReactNode }) {
+  return (
+    <div className="space-y-1">
+      <div className="font-medium text-gray-100">{q}</div>
+      <div className="text-muted">{children}</div>
+    </div>
+  )
+}
+
+function Key({ children }: { children: ReactNode }) {
+  return <b className="text-gray-100 font-medium">{children}</b>
+}
+
+const TOPICS: Topic[] = [
+  {
+    id: 'start',
+    title: 'Getting started',
+    icon: Rocket,
+    keywords: 'first time begin setup install home screen app phone',
+    body: (
+      <div className="space-y-3">
+        <p>TunerDeck plays live TV from your HDHomeRun in any web browser: computer, phone or tablet. Nothing to install.</p>
+        <Steps>
+          <li>Open <Key>Watch</Key> and tap a channel in the list (on a phone, tap <Key>Channels</Key> first).</li>
+          <li>Streams start muted because browsers require it. Tap <Key>Tap to unmute</Key> once.</li>
+          <li>Use <Key>Guide</Key> to see what's on now and later.</li>
+        </Steps>
+        <p>
+          <Key>Tip:</Key> add TunerDeck to your phone's home screen to use it like an app. On iPhone: Share →{' '}
+          <i>Add to Home Screen</i>. On Android: ⋮ → <i>Add to Home screen</i>.
+        </p>
+      </div>
+    ),
+  },
+  {
+    id: 'watch',
+    title: 'Watching TV',
+    icon: MonitorPlay,
+    keywords: 'play tile multi four 4 grid sound audio mute unmute pause resume live go live stop fullscreen quality data',
+    body: (
+      <div className="space-y-4">
+        <Q q="Change channel">Tap another channel in the list. It replaces the highlighted tile.</Q>
+        <Q q="Watch several channels at once">
+          Tap <Key>+</Key> next to a channel to open it in a new tile, up to 4. The highlighted tile is the one you hear: tap
+          any tile to switch the sound to it.
+        </Q>
+        <Q q="Pause and resume">
+          Tap ⏸ on a tile. When you press ▶ again you continue where you left off, up to about a minute back.
+        </Q>
+        <Q q="Catch up to live">
+          A red <Key>● LIVE</Key> means you're watching live. When you're behind, it turns into <Key>Go live · -20s</Key>; tap
+          it to jump to the live picture.
+        </Q>
+        <Q q="Stop">
+          Tap ✕ on a tile to stop it and free the tuner for someone else. With several tiles open, <Key>Stop all</Key> closes
+          them all. Leaving the Watch page also stops your streams; they start again when you come back.
+        </Q>
+        <Q q="Fullscreen">Double-click the picture, or tap ⛶.</Q>
+        <Q q="Use less data on mobile">
+          <Link className="text-accent hover:underline" to="/settings/playback">Settings → Playback</Link> →{' '}
+          <i>Low · 360p</i>.
+        </Q>
+      </div>
+    ),
+  },
+  {
+    id: 'guide',
+    title: 'Guide and favorites',
+    icon: CalendarDays,
+    keywords: 'epg schedule program show listings star favourite favorite filter',
+    body: (
+      <div className="space-y-4">
+        <Q q="See what's on">
+          Open <Key>Guide</Key>. The red line is now. Scroll sideways for later; more is loaded as you go. Tap a show for
+          details, then <Key>Watch now</Key> or <Key>Add tile</Key>.
+        </Q>
+        <Q q="Favorites">
+          Tap ☆ next to a channel, in the Guide or the channel list, to make it a favorite. Turn on the{' '}
+          <Key>★ Favorites</Key> filter to show only those channels; it applies to both the Guide and the channel list.
+          Favorites belong to your account, so they follow you to every device.
+        </Q>
+        <Q q="Search">The channel list's search box finds channel numbers, names and shows that are on now.</Q>
+      </div>
+    ),
+  },
+  {
+    id: 'apps',
+    title: 'Use with other apps (VLC, TiviMate, Kodi…)',
+    icon: ListVideo,
+    keywords: 'm3u m3u8 playlist iptv xmltv epg vlc kodi tivimate jellyfin plex channels emby link url stream external',
+    body: (
+      <div className="space-y-4">
+        <p>
+          Go to <Link className="text-accent hover:underline" to="/settings/apps">Settings → Other apps</Link> →{' '}
+          <Key>Create my links</Key>. You get:
+        </p>
+        <ul className="list-disc pl-5 space-y-1">
+          <li><Key>All channels</Key> and <Key>Favorites</Key>: M3U playlists for IPTV apps.</li>
+          <li><Key>TV guide (XMLTV)</Key>: the program guide for those apps.</li>
+          <li><Key>Link for a single channel</Key>: open one channel in VLC or any player.</li>
+        </ul>
+        <Q q="VLC">
+          <i>Media → Open Network Stream</i>, paste a single-channel link or a playlist link.
+        </Q>
+        <Q q="TiviMate, IPTV Smarters, Kodi (PVR IPTV Simple Client)">
+          Add a playlist, choose <i>M3U URL</i>, and paste the <Key>All channels</Key> or <Key>Favorites</Key> link. The guide
+          is usually picked up automatically; if not, paste the <Key>TV guide</Key> link as the EPG/XMLTV source.
+        </Q>
+        <Q q="Jellyfin / Emby">
+          Live TV → Tuner devices → add <i>M3U Tuner</i> with the playlist link; then TV guide data providers → <i>XMLTV</i>{' '}
+          with the guide link.
+        </Q>
+        <Q q="Plex or Channels DVR">
+          These talk to your HDHomeRun directly and don't need TunerDeck. Add the HDHomeRun itself in their settings.
+        </Q>
+        <Q q="Which quality should I pick?">
+          <Key>Original</Key> sends the broadcast untouched. It uses no CPU on the server, but about 8–19 Mbit/s, so it's best for
+          TVs at home. <Key>Low/Medium/High</Key> converts it to a smaller stream for phones or watching away from home.
+        </Q>
+        <div className="flex gap-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-gray-200">
+          <Shield className="w-4 h-4 text-warning flex-shrink-0 mt-0.5" />
+          <div>
+            The links contain a private key: anyone who has them can watch through your account. Share them like a password.{' '}
+            <Key>New key</Key> stops all old links, and <Key>Turn off</Key> disables them. Streams from other apps count toward the
+            stream limit like any other.
+          </div>
+        </div>
+      </div>
+    ),
+  },
+  {
+    id: 'admin',
+    title: 'For admins: tuner, users and limits',
+    icon: Shield,
+    adminOnly: true,
+    keywords: 'admin administrator settings hdhomerun ip address find discover scan users accounts viewer role password reset limit streams public_url environment',
+    body: (
+      <div className="space-y-4">
+        <Q q="Connect the HDHomeRun">
+          Settings → Admin → <Key>HDHomeRun</Key> → <Key>Find my HDHomeRun</Key>, pick it, then <Key>Save</Key>. Or type its IP
+          address (look in your router's device list). Fields greyed out are set by environment variables.
+        </Q>
+        <Q q="Channels missing?">Run <Key>Scan channels</Key> on the same page. It takes a few minutes.</Q>
+        <Q q="Users">
+          Settings → Admin → <Key>Users</Key>. <i>Viewers</i> can watch, use the guide, favorites and their own app links.{' '}
+          <i>Admins</i> can also change device settings, stop anyone's stream and manage users. <Key>Reset password</Key> makes
+          that person pick a new one at their next sign-in.
+        </Q>
+        <Q q="Stream limit">
+          <Key>Max simultaneous streams</Key> is shared by everyone, including other apps, and can never be more than your tuner
+          count. See who's watching under <Key>Active streams</Key>, and stop streams there.
+        </Q>
+        <Q q="Locked out?">
+          On the server: <code className="font-mono text-gray-200">docker exec tunerdeck python -m backend.cli reset-password admin NEWPASS</code>
+        </Q>
+        <Q q="App links show the wrong address">
+          Set the <code className="font-mono text-gray-200">PUBLIC_URL</code> environment variable, for example{' '}
+          <code className="font-mono text-gray-200">https://tv.example.com</code>.
+        </Q>
+      </div>
+    ),
+  },
+  {
+    id: 'updates',
+    title: 'Updates',
+    icon: ArrowUpCircle,
+    keywords: 'update upgrade new version release firmware hdhomerun github docker pull',
+    body: (
+      <div className="space-y-4">
+        <p>
+          Admins see an <Key>Update available</Key> badge at the top when there's something new. Details are in{' '}
+          <Link className="text-accent hover:underline" to="/settings/updates">Settings → Updates</Link>.
+        </p>
+        <Q q="Update TunerDeck">
+          On the server: <code className="font-mono text-gray-200">docker compose pull &amp;&amp; docker compose up -d</code>{' '}
+          (or pull the new image tag in Kubernetes). Your users, settings and favorites are kept.
+        </Q>
+        <Q q="Update the HDHomeRun firmware">
+          Press <Key>Install and reboot</Key>. The tuner restarts, and every stream, including on TVs and other apps, stops for
+          about a minute.
+        </Q>
+      </div>
+    ),
+  },
+  {
+    id: 'trouble',
+    title: 'Troubleshooting',
+    icon: AlertTriangle,
+    keywords: 'error problem not working busy tuners in use refused weak signal no video lock drm copy protected stutter buffering black screen guide missing sound',
+    body: (
+      <div className="space-y-4">
+        <Q q="“All tuners are in use”">
+          Every tuner is busy, maybe with a TV, the HDHomeRun app or another program. Stop a stream (✕) and try again. Admins
+          can see what each tuner is doing in Settings → HDHomeRun.
+        </Q>
+        <Q q="“Stream limit reached”">The household limit is reached. Close a tile, or ask an admin to raise the limit.</Q>
+        <Q q="“Couldn't lock onto this channel” / “no video”">
+          The signal on that channel is too weak right now. Try again later, or check the antenna.
+        </Q>
+        <Q q="“Copy-protected (DRM)”">Some cable channels are encrypted, and no third-party app can play them.</Q>
+        <Q q="No sound">Tap <Key>Tap to unmute</Key>, or tap the tile you want to hear. Only the highlighted tile plays sound.</Q>
+        <Q q="Video stutters or buffers">
+          Lower the quality in Settings → <Key>Playback</Key>. With 4 tiles, the server works hardest.
+        </Q>
+        <Q q="Guide is empty">The guide comes from SiliconDust over the internet; it needs your server to be online.</Q>
+        <Q q="Still stuck?">
+          Check the{' '}
+          <a className="text-accent hover:underline" href={`${REPO}/issues`} target="_blank" rel="noreferrer">GitHub issues</a>, or
+          open a new one.
+        </Q>
+      </div>
+    ),
+  },
+]
+
+export function HelpPage() {
+  const user = useAuth((s) => s.user)
+  const version = useTv((s) => s.version)
+  const { hash } = useLocation()
+  const [q, setQ] = useState('')
+
+  const topics = useMemo(() => {
+    const s = q.trim().toLowerCase()
+    return TOPICS.filter((t) => (!t.adminOnly || user?.is_admin) && (!s || `${t.title} ${t.keywords}`.toLowerCase().includes(s)))
+  }, [q, user])
+
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' })
+  }, [hash])
+
+  return (
+    <div className="h-full overflow-y-auto">
+      <div className="max-w-3xl mx-auto p-3 sm:p-6 space-y-6 pb-12">
+        <div className="space-y-3">
+          <h1 className="text-xl font-semibold">Help</h1>
+          <div className="relative">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted pointer-events-none" />
+            <input className="input pl-8" placeholder="Search help, e.g. “pause”, “VLC”, “busy”" value={q} onChange={(e) => setQ(e.target.value)} />
+          </div>
+          {!q && (
+            <nav className="flex flex-wrap gap-2" aria-label="Help topics">
+              {topics.map((t) => (
+                <a key={t.id} href={`#${t.id}`} className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border border-surface-4 text-muted hover:text-gray-100">
+                  <t.icon className="w-3.5 h-3.5" /> {t.title}
+                </a>
+              ))}
+            </nav>
+          )}
+        </div>
+
+        {topics.map((t) => (
+          <section key={t.id} id={t.id} className="scroll-mt-4">
+            <h2 className="flex items-center gap-2 font-semibold mb-2">
+              <t.icon className="w-4 h-4 text-accent" /> {t.title}
+            </h2>
+            <div className="card p-4 text-sm leading-relaxed text-gray-300">{t.body}</div>
+          </section>
+        ))}
+        {topics.length === 0 && <div className="text-sm text-muted text-center py-8">Nothing matches “{q}”.</div>}
+
+        <section id="about" className="scroll-mt-4">
+          <h2 className="flex items-center gap-2 font-semibold mb-2"><Info className="w-4 h-4 text-accent" /> About</h2>
+          <div className="card p-4 text-sm space-y-2 text-gray-300">
+            <div>
+              <Key>TunerDeck</Key> <span className="font-mono">{version?.version ?? ''}</span>
+              {version?.update_available && version.latest && (
+                <span className="ml-2 text-warning">· {version.latest.version} available</span>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-x-4 gap-y-1">
+              {[
+                ['Project on GitHub', REPO],
+                ['Release notes', `${REPO}/releases`],
+                ['Report a problem', `${REPO}/issues`],
+                ['Documentation', `${REPO}#readme`],
+              ].map(([label, href]) => (
+                <a key={href} className="inline-flex items-center gap-1 text-accent hover:underline" href={href} target="_blank" rel="noreferrer">
+                  {label} <ExternalLink className="w-3 h-3" />
+                </a>
+              ))}
+            </div>
+            <div className="text-xs text-muted">
+              MIT licensed. HDHomeRun is a trademark of SiliconDust USA Inc. TunerDeck is not affiliated with SiliconDust.
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  )
+}

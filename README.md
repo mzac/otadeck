@@ -28,7 +28,10 @@
 - **Pause live TV** and pick up where you left off (about a minute of buffer), or jump back to live.
 - **Program guide.** What's on now and next, with a scrollable grid you can tap to watch.
 - **Accounts.** Every viewer signs in. *Admins* manage the tuner and users; *viewers* just watch.
-- **Favorites, search, dark/light theme**, and "Add to Home Screen" on phones.
+- **Favorites, search, dark/light theme**, and "Add to Home Screen" on phones. Star channels in the list or the guide.
+- **Use it in other apps.** Personal M3U playlists (all channels or favorites), an XMLTV guide and per-channel links for VLC, Kodi, TiviMate, Jellyfin and other IPTV players. Choose original quality (no CPU) or a smaller transcode.
+- **Update notices.** Admins see when a new TunerDeck release or HDHomeRun firmware is out, and can install the firmware from TunerDeck.
+- **Built-in help.** A searchable Help page covers everything from first steps to error messages.
 - **Shares the tuners fairly.** A global stream limit (≤ tuner count), and streams nobody is watching stop automatically.
 - **One small container** for Docker or Kubernetes. Runs as non-root, stores its data in SQLite, and needs no external database.
 
@@ -110,8 +113,22 @@ Open http://localhost:8080 (admin / admin).
 | Fullscreen | Double-click / the ⛶ button |
 | See what's on later | **Guide** tab. Tap a show for details or to watch |
 | Save data on mobile | **Settings → Playback → Low · 360p** |
+| Favorites | ☆ next to a channel (list or guide); **★ Favorites** filters both |
+| Watch in VLC / TiviMate / Kodi / Jellyfin | **Settings → Other apps → Create my links**, then copy a playlist or channel link |
+| Anything else | **Help** at the top |
 
 Browsers block autoplay with sound, so streams start muted. Tap **Tap to unmute** once.
+
+<table>
+  <tr>
+    <td><img src="docs/images/guide.png" alt="Program guide with favorites" width="420"></td>
+    <td><img src="docs/images/settings-apps.png" alt="M3U and XMLTV links for other apps" width="420"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/settings.png" alt="Settings with the section menu" width="420"></td>
+    <td><img src="docs/images/help.png" alt="Built-in help" width="420"></td>
+  </tr>
+</table>
 
 ## Configuration
 
@@ -131,6 +148,9 @@ Everything is optional. Settings marked ⚙️ can also be changed from the admi
 | `FFMPEG_PRESET` | `veryfast` | x264 preset. `ultrafast` uses less CPU, `faster` looks better |
 | `JWT_SECRET` | auto | Session signing key. Generated and saved in `/data` if unset |
 | `LOG_LEVEL` | `INFO` | `DEBUG` shows ffmpeg output |
+| `PUID` / `PGID` | `1000` | User/group the app runs as. Set them to your user's ids when bind-mounting a folder for `/data` |
+| `PUBLIC_URL` | — | Address written into M3U/XMLTV links, e.g. `https://tv.example.com`, if players reach TunerDeck differently from your browser |
+| `UPDATE_CHECK` | `true` | Check GitHub for new TunerDeck releases (admins see a notice). `false` turns it off |
 
 Full reference: [docs/configuration.md](docs/configuration.md).
 
@@ -185,6 +205,7 @@ less at `low` or with `FFMPEG_PRESET=ultrafast`. Bandwidth to each viewer is abo
 | Video stutters | Lower the quality, or set `FFMPEG_PRESET=ultrafast`. Check the CPU with `docker stats` |
 | No guide | The guide comes from SiliconDust's cloud and needs internet access plus a device with current firmware |
 | Signed out after restart | Make sure `/data` is a persistent volume |
+| Permission error on `/data` | With a bind mount like `-v ./data:/data`, set `PUID`/`PGID` to the folder owner's ids (`id -u`, `id -g`). TunerDeck fixes ownership at startup |
 | Forgot admin password | `docker exec tunerdeck python -m backend.cli reset-password admin NEWPASS` |
 
 ## Documentation

@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { api, Channel, Device, GuideChannel } from '../api'
+import { api, Channel, Device, GuideChannel, VersionInfo } from '../api'
 
 interface TvState {
   device: Device | null
@@ -11,6 +11,8 @@ interface TvState {
   error: string | null
   streamLimit: number
   activeStreams: number
+  version: VersionInfo | null
+  loadVersion: () => Promise<void>
   load: () => Promise<void>
   loadGuide: () => Promise<void>
   mergeGuide: (more: GuideChannel[]) => void
@@ -33,6 +35,13 @@ export const useTv = create<TvState>((set, get) => ({
   error: null,
   streamLimit: 4,
   activeStreams: 0,
+  version: null,
+
+  loadVersion: async () => {
+    try {
+      set({ version: await api.version() })
+    } catch { /* offline or not signed in */ }
+  },
 
   load: async () => {
     set({ loading: true, error: null })

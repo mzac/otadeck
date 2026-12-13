@@ -1,0 +1,358 @@
+"""M3U playlists, XMLTV guide and stream links for external players.
+
+VLC, Kodi, TiviMate, Jellyfin, Channels… can't sign in with a cookie, so each
+user can create a personal *playlist key*. It appears in the URLs:
+
+    /m3u/{key}/channels.m3u          every watchable channel
+    /m3u/{key}/favorites.m3u         the user's favourites
+    /m3u/{key}/guide.xml             XMLTV guide (referenced from the M3U)
+    /m3u/{key}/stream/{channel}.ts   one live channel as MPEG-TS
+
+Streams go through TunerDeck, so they count toward the stream limit, show up
+under Active streams, work through a reverse proxy, and stop when the key is
+revoked. `?quality=source` (default) passes the original broadcast through with
+no CPU cost; `low|medium|high` transcodes to H.264/AAC for phones or remote use.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import secrets
+import shutil
+from collections.abc import AsyncIterator
+from datetime import UTC, datetime
+from xml.etree import ElementTree as ET
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import Response, StreamingResponse
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from backend import config
+from backend.api.streams import _effective_limit
+from backend.auth import get_current_user
+from backend.database import get_db
+from backend.deps import get_device, get_settings, get_streams
+from backend.hdhomerun.client import DeviceError, HDHomeRunClient
+from backend.hdhomerun.streams import (
+    QUALITY_PROFILES,
+    StreamLimitError,
+    StreamManager,
+    StreamSession,
+    build_ffmpeg_cmd,
+    explain_ffmpeg_error,
+    is_device_refusal,
+    probe_device_error,
+)
+from backend.models import User
+from backend.settings_store import AppSettings
+
+logger = logging.getLogger(__name__)
+
+api_router = APIRouter(prefix="/api/playlists", tags=["playlists"])
+public_router = APIRouter(prefix="/m3u", tags=["playlists"])
+
+STREAM_QUALITIES = ("source", *QUALITY_PROFILES.keys())
+_CHUNK = 188 * 1024  # whole MPEG-TS packets
+_FIRST_BYTES_TIMEOUT = 25.0
+
+
+# ── helpers ──────────────────────────────────────────────────────────────────
+
+
+def base_url(request: Request) -> str:
+    return config.PUBLIC_URL or str(request.base_url).rstrip("/")
+
+
+def _favorites(user: User) -> list[str]:
+    try:
+        return list(json.loads(user.preferences or "{}").get("favorites", []))
+    except ValueError:
+        return []
+
+
+def _links(request: Request, key: str) -> dict:
+    root = f"{base_url(request)}/m3u/{key}"
+    return {
+        "channels": f"{root}/channels.m3u",
+        "favorites": f"{root}/favorites.m3u",
+        "guide": f"{root}/guide.xml",
+        "stream_base": f"{root}/stream",
+    }
+
+
+async def user_for_key(key: str, db: AsyncSession = Depends(get_db)) -> User:
+    # Keys are 32 random bytes; anything else can't match, so skip the query.
+    if len(key) < 32:
+        raise HTTPException(status_code=404, detail="Not found")
+    user = (await db.execute(select(User).where(User.playlist_key == key))).scalar_one_or_none()
+    if user is None or not user.is_active:
+        raise HTTPException(status_code=404, detail="Not found")
+    return user
+
+
+# ── key management (signed-in user) ──────────────────────────────────────────
+
+
+@api_router.get("")
+async def playlist_info(request: Request, user: User = Depends(get_current_user)):
+    if not user.playlist_key:
+        return {"enabled": False}
+    return {"enabled": True, "key": user.playlist_key, "links": _links(request, user.playlist_key)}
+
+
+@api_router.post("/key")
+async def create_key(request: Request, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    """Create or regenerate the key. Regenerating revokes every old link."""
+    user.playlist_key = secrets.token_urlsafe(32)
+    await db.commit()
+    return {"enabled": True, "key": user.playlist_key, "links": _links(request, user.playlist_key)}
+
+
+@api_router.delete("/key")
+async def delete_key(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    user.playlist_key = None
+    await db.commit()
+    return {"enabled": False}
+
+
+# ── M3U ──────────────────────────────────────────────────────────────────────
+
+
+def _m3u_attr(value: str) -> str:
+    return value.replace('"', "'").replace("\n", " ")
+
+
+async def _m3u(
+    request: Request, key: str, user: User, dev: HDHomeRunClient, quality: str, favorites_only: bool
+) -> Response:
+    if quality not in STREAM_QUALITIES:
+        raise HTTPException(status_code=422, detail=f"quality must be one of {', '.join(STREAM_QUALITIES)}")
+    try:
+        lineup = await dev.lineup()
+    except DeviceError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+    logos = {g.get("GuideNumber"): g.get("ImageURL") for g in (await dev.guide()).get("guide", [])}
+    favs = _favorites(user)
+    channels = [c for c in lineup if c.get("URL") and not c.get("DRM")]
+    if favorites_only:
+        order = {num: i for i, num in enumerate(favs)}
+        channels = sorted(
+            (c for c in channels if str(c.get("GuideNumber")) in order), key=lambda c: order[str(c["GuideNumber"])]
+        )
+
+    links = _links(request, key)
+    suffix = "" if quality == "source" else f"?quality={quality}"
+    lines = [f'#EXTM3U url-tvg="{links["guide"]}" x-tvg-url="{links["guide"]}"']
+    for ch in channels:
+        num = str(ch["GuideNumber"])
+        name = _m3u_attr(str(ch.get("GuideName") or num))
+        attrs = [f'tvg-id="{num}"', f'tvg-chno="{num}"', f'tvg-name="{name}"']
+        if logos.get(num):
+            attrs.append(f'tvg-logo="{_m3u_attr(logos[num])}"')
+        attrs.append(f'group-title="{"Favorites" if num in favs else "TunerDeck"}"')
+        lines.append(f"#EXTINF:-1 {' '.join(attrs)},{name}")
+        lines.append(f"{links['stream_base']}/{num}.ts{suffix}")
+    filename = "tunerdeck-favorites.m3u" if favorites_only else "tunerdeck.m3u"
+    return Response(
+        "\n".join(lines) + "\n",
+        media_type="audio/x-mpegurl",
+        headers={"Content-Disposition": f'inline; filename="{filename}"', "Cache-Control": "no-store"},
+    )
+
+
+@public_router.get("/{key}/channels.m3u", include_in_schema=False)
+async def m3u_all(
+    request: Request,
+    key: str,
+    quality: str = "source",
+    user: User = Depends(user_for_key),
+    dev: HDHomeRunClient = Depends(get_device),
+):
+    return await _m3u(request, key, user, dev, quality, favorites_only=False)
+
+
+@public_router.get("/{key}/favorites.m3u", include_in_schema=False)
+async def m3u_favorites(
+    request: Request,
+    key: str,
+    quality: str = "source",
+    user: User = Depends(user_for_key),
+    dev: HDHomeRunClient = Depends(get_device),
+):
+    return await _m3u(request, key, user, dev, quality, favorites_only=True)
+
+
+# ── XMLTV ────────────────────────────────────────────────────────────────────
+
+
+def _xmltv_time(unix: int) -> str:
+    return datetime.fromtimestamp(unix, UTC).strftime("%Y%m%d%H%M%S +0000")
+
+
+def build_xmltv(guide: list[dict]) -> bytes:
+    """SiliconDust guide JSON → XMLTV. Channel ids match the M3U tvg-id."""
+    tv = ET.Element("tv", {"generator-info-name": "TunerDeck"})
+    for ch in guide:
+        num = str(ch.get("GuideNumber", ""))
+        el = ET.SubElement(tv, "channel", {"id": num})
+        ET.SubElement(el, "display-name").text = str(ch.get("GuideName") or num)
+        ET.SubElement(el, "display-name").text = num
+        if ch.get("ImageURL"):
+            ET.SubElement(el, "icon", {"src": ch["ImageURL"]})
+    for ch in guide:
+        num = str(ch.get("GuideNumber", ""))
+        for p in ch.get("Guide") or []:
+            if not p.get("StartTime") or not p.get("EndTime"):
+                continue
+            prog = ET.SubElement(
+                tv,
+                "programme",
+                {"start": _xmltv_time(p["StartTime"]), "stop": _xmltv_time(p["EndTime"]), "channel": num},
+            )
+            ET.SubElement(prog, "title").text = str(p.get("Title") or "")
+            if p.get("EpisodeTitle"):
+                ET.SubElement(prog, "sub-title").text = str(p["EpisodeTitle"])
+            if p.get("Synopsis"):
+                ET.SubElement(prog, "desc").text = str(p["Synopsis"])
+            if p.get("ImageURL"):
+                ET.SubElement(prog, "icon", {"src": p["ImageURL"]})
+            if p.get("OriginalAirdate"):
+                ET.SubElement(prog, "date").text = datetime.fromtimestamp(p["OriginalAirdate"], UTC).strftime("%Y%m%d")
+            if "New" in (p.get("Filter") or []):
+                ET.SubElement(prog, "new")
+    return ET.tostring(tv, encoding="UTF-8", xml_declaration=True)
+
+
+@public_router.get("/{key}/guide.xml", include_in_schema=False)
+async def xmltv(key: str, _user: User = Depends(user_for_key), dev: HDHomeRunClient = Depends(get_device)):
+    guide = await dev.guide_range(hours=24)
+    return Response(build_xmltv(guide), media_type="application/xml", headers={"Cache-Control": "max-age=600"})
+
+
+# ── stream ───────────────────────────────────────────────────────────────────
+
+
+async def _passthrough(session: StreamSession) -> AsyncIterator[bytes]:
+    """Original broadcast straight from the tuner — no ffmpeg, no CPU."""
+    async with httpx.AsyncClient(timeout=httpx.Timeout(15.0, connect=5.0)) as client:
+        async with client.stream("GET", session.source_url) as resp:
+            if resp.status_code >= 400:
+                session.error = (await probe_device_error(session.source_url)).message or (
+                    f"The HDHomeRun refused the stream (HTTP {resp.status_code})."
+                )
+                return
+            async for chunk in resp.aiter_bytes(_CHUNK):
+                if session.cancel.is_set():
+                    return
+                session.touch()
+                yield chunk
+
+
+async def _transcoded(session: StreamSession, ffmpeg: str, preset: str) -> AsyncIterator[bytes]:
+    """H.264/AAC MPEG-TS from ffmpeg's stdout — smaller, plays on anything."""
+    cmd = build_ffmpeg_cmd(ffmpeg, session.source_url, None, session.quality, preset, output="mpegts")
+    proc = await asyncio.create_subprocess_exec(
+        *cmd, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+    )
+    session.proc = proc  # lets stop() kill it
+    tail: list[str] = []
+
+    async def drain_stderr() -> None:
+        assert proc.stderr is not None
+        async for line in proc.stderr:
+            tail.append(line.decode(errors="replace").strip())
+            del tail[:-10]
+
+    drain = asyncio.create_task(drain_stderr())
+    try:
+        assert proc.stdout is not None
+        while not session.cancel.is_set():
+            chunk = await proc.stdout.read(_CHUNK)
+            if not chunk:
+                break
+            session.touch()
+            yield chunk
+        # stdout ended without a stop request: ffmpeg failed or the tuner went away.
+        if not session.cancel.is_set():
+            rc = await proc.wait()
+            if rc not in (0, -15):
+                message = explain_ffmpeg_error(tail, rc)
+                if is_device_refusal(tail):
+                    message = (await probe_device_error(session.source_url)).message or message
+                session.error = message
+    finally:
+        drain.cancel()
+        if proc.returncode is None:
+            try:
+                proc.kill()
+            except ProcessLookupError:
+                pass
+            await proc.wait()
+
+
+@public_router.get("/{key}/stream/{channel}.ts", include_in_schema=False)
+async def stream_channel(
+    key: str,
+    channel: str,
+    quality: str = "source",
+    user: User = Depends(user_for_key),
+    manager: StreamManager = Depends(get_streams),
+    settings: AppSettings = Depends(get_settings),
+    dev: HDHomeRunClient = Depends(get_device),
+):
+    if quality not in STREAM_QUALITIES:
+        raise HTTPException(status_code=422, detail=f"quality must be one of {', '.join(STREAM_QUALITIES)}")
+    try:
+        ch = await dev.find_channel(channel)
+    except DeviceError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+    if ch is None or not ch.get("URL"):
+        raise HTTPException(status_code=404, detail=f"Channel {channel} not found")
+    if ch.get("DRM"):
+        raise HTTPException(status_code=422, detail="This channel is copy-protected (DRM) and can't be streamed")
+
+    try:
+        session = await manager.start_direct(
+            username=user.username,
+            channel=str(ch["GuideNumber"]),
+            channel_name=str(ch.get("GuideName", "")),
+            source_url=str(ch["URL"]),
+            quality=quality,
+            limit=await _effective_limit(settings, dev),
+        )
+    except StreamLimitError as exc:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
+
+    if quality == "source":
+        source = _passthrough(session)
+    else:
+        ffmpeg = shutil.which(manager.ffmpeg) or manager.ffmpeg
+        source = _transcoded(session, ffmpeg, manager.preset)
+
+    # Wait for the first bytes before answering, so a refused tuner becomes a
+    # proper HTTP error instead of an empty 200 the player can't explain.
+    try:
+        first = await asyncio.wait_for(anext(source), timeout=_FIRST_BYTES_TIMEOUT)
+    except (StopAsyncIteration, asyncio.TimeoutError, httpx.HTTPError, OSError) as exc:
+        await source.aclose()
+        timed_out = isinstance(exc, asyncio.TimeoutError)
+        detail = session.error or (
+            "The tuner didn't send any video in time." if timed_out else "Could not start the stream."
+        )
+        await manager.stop(session.id)
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=detail)
+
+    async def body() -> AsyncIterator[bytes]:
+        try:
+            yield first
+            async for chunk in source:
+                yield chunk
+        finally:
+            await source.aclose()
+            await manager.stop(session.id)
+
+    return StreamingResponse(body(), media_type="video/mp2t", headers={"Cache-Control": "no-store"})

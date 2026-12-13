@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { CalendarX, Loader2, Play, Plus, X } from 'lucide-react'
+import { CalendarX, Loader2, Play, Plus, Star, X } from 'lucide-react'
 import { api, Program } from '../api'
 import { useTv } from '../store/tv'
 import { MAX_TILES, useWatch } from '../store/watch'
 import { fmtDuration, fmtTime, nowUnix } from '../lib/time'
 import { ChannelLogo } from '../components/ChannelLogo'
+import { useFavorites } from '../lib/favorites'
 
 const ROW_H = 60
 const HEADER_H = 32
@@ -25,7 +26,8 @@ interface Detail { prog: Program; channel: string; channelName: string; logo?: s
 
 export function GuidePage() {
   const { guide, channels, guideUnavailable, mergeGuide } = useTv()
-  const { tune, add, tiles } = useWatch()
+  const { tune, add, tiles, favoritesOnly, setFavoritesOnly } = useWatch()
+  const { favorites, toggle: toggleFav } = useFavorites()
   const navigate = useNavigate()
   const narrow = useNarrow()
   const PX_PER_MIN = narrow ? 4 : 5
@@ -83,6 +85,8 @@ export function GuidePage() {
     navigate('/')
   }
 
+  const rows = favoritesOnly ? guide.filter((g) => favorites.has(g.GuideNumber)) : guide
+
   if (!hasData) {
     return (
       <div className="h-full flex flex-col items-center justify-center gap-3 text-center text-muted p-6">
@@ -94,7 +98,26 @@ export function GuidePage() {
   }
 
   return (
-    <div className="h-full relative">
+    <div className="h-full flex flex-col">
+      <div className="flex-shrink-0 flex items-center gap-2 px-3 py-2 border-b border-surface-4 bg-surface-1 text-xs">
+        <button
+          onClick={() => setFavoritesOnly(!favoritesOnly)}
+          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border transition-colors ${
+            favoritesOnly ? 'border-warning text-warning bg-warning/10' : 'border-surface-4 text-muted hover:text-gray-200'
+          }`}
+        >
+          <Star className={`w-3.5 h-3.5 ${favoritesOnly ? 'fill-current' : ''}`} /> Favorites
+        </button>
+        <span className="text-muted ml-auto">{rows.length} channels</span>
+      </div>
+    <div className="flex-1 min-h-0 relative">
+      {favoritesOnly && rows.length === 0 && (
+        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-2 text-center text-muted p-6">
+          <Star className="w-9 h-9" />
+          <div className="text-gray-200 font-medium">No favorites yet</div>
+          <div className="text-sm max-w-xs">Turn off the Favorites filter and tap ☆ next to a channel to add it.</div>
+        </div>
+      )}
       {loadingMore && (
         <div className="absolute top-2 right-2 z-30 flex items-center gap-1.5 text-xs text-muted bg-surface-2 border border-surface-4 rounded px-2 py-1">
           <Loader2 className="w-3 h-3 animate-spin" /> Loading more…
@@ -124,23 +147,33 @@ export function GuidePage() {
           {/* Now line */}
           <div className="absolute z-10 pointer-events-none bg-danger/80" style={{ left: CH_W + x(now), top: 0, bottom: 0, width: 2 }} />
 
-          {guide.map((g) => {
+          {rows.map((g) => {
             const canWatch = watchable.has(g.GuideNumber)
+            const fav = favorites.has(g.GuideNumber)
             return (
               <div key={g.GuideNumber} className="flex border-b border-surface-4" style={{ height: ROW_H }}>
-                <button
-                  className="sticky left-0 z-10 flex-shrink-0 bg-surface-1 border-r border-surface-4 flex items-center gap-2 px-2 text-left hover:bg-surface-3 disabled:hover:bg-surface-1"
-                  style={{ width: CH_W }}
-                  onClick={() => canWatch && watch(g.GuideNumber)}
-                  disabled={!canWatch}
-                  title={canWatch ? `Watch ${g.GuideName}` : undefined}
-                >
-                  {!narrow && <ChannelLogo src={g.ImageURL} />}
-                  <div className="min-w-0">
-                    <div className="font-mono text-[10px] text-muted">{g.GuideNumber}</div>
-                    <div className="text-xs font-medium truncate">{g.GuideName}</div>
-                  </div>
-                </button>
+                <div className="sticky left-0 z-10 flex-shrink-0 flex bg-surface-1 border-r border-surface-4" style={{ width: CH_W }}>
+                  <button
+                    className="flex-1 min-w-0 flex items-center gap-2 pl-2 text-left hover:bg-surface-3 disabled:hover:bg-surface-1"
+                    onClick={() => canWatch && watch(g.GuideNumber)}
+                    disabled={!canWatch}
+                    title={canWatch ? `Watch ${g.GuideName}` : undefined}
+                  >
+                    {!narrow && <ChannelLogo src={g.ImageURL} />}
+                    <div className="min-w-0">
+                      <div className="font-mono text-[10px] text-muted">{g.GuideNumber}</div>
+                      <div className="text-xs font-medium truncate">{g.GuideName}</div>
+                    </div>
+                  </button>
+                  <button
+                    className={`flex-shrink-0 w-7 flex items-center justify-center hover:text-warning ${fav ? 'text-warning' : 'text-muted/60'}`}
+                    onClick={() => toggleFav(g.GuideNumber)}
+                    aria-label={fav ? `Remove ${g.GuideName} from favorites` : `Add ${g.GuideName} to favorites`}
+                    title={fav ? 'Remove from favorites' : 'Add to favorites'}
+                  >
+                    <Star className={`w-3.5 h-3.5 ${fav ? 'fill-current' : ''}`} />
+                  </button>
+                </div>
                 <div className="relative flex-1">
                   {g.Guide.filter((p) => p.EndTime > windowStart && p.StartTime < windowEnd).map((p) => {
                     const left = Math.max(0, x(p.StartTime))
@@ -185,6 +218,14 @@ export function GuidePage() {
                   {detail.channelName} · {fmtTime(detail.prog.StartTime)}–{fmtTime(detail.prog.EndTime)} · {fmtDuration(detail.prog.StartTime, detail.prog.EndTime)}
                 </div>
               </div>
+              <button
+                className={`icon-btn -mt-1 ${favorites.has(detail.channel) ? 'text-warning' : ''}`}
+                onClick={() => toggleFav(detail.channel)}
+                aria-label={favorites.has(detail.channel) ? 'Remove channel from favorites' : 'Add channel to favorites'}
+                title={favorites.has(detail.channel) ? 'Remove channel from favorites' : 'Add channel to favorites'}
+              >
+                <Star className={`w-5 h-5 ${favorites.has(detail.channel) ? 'fill-current' : ''}`} />
+              </button>
               <button className="icon-btn -mt-1 -mr-1" onClick={() => setDetail(null)} aria-label="Close"><X className="w-5 h-5" /></button>
             </div>
             {detail.prog.Synopsis && <p className="text-sm text-muted leading-relaxed">{detail.prog.Synopsis}</p>}
@@ -201,6 +242,7 @@ export function GuidePage() {
           </div>
         </div>
       )}
+    </div>
     </div>
   )
 }

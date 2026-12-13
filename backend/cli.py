@@ -10,16 +10,35 @@ Inside Docker:  docker compose exec tunerdeck python -m backend.cli list-users
 from __future__ import annotations
 
 import asyncio
+import os
 
 import typer
 from rich.console import Console
 from rich.table import Table
 from sqlalchemy import select
 
+from backend import config
 from backend.auth import hash_password
 from backend.database import AsyncSessionLocal, init_db
 from backend.models import Setting, User
 from backend.api.auth import DEFAULT_LOGIN_KEY
+
+
+def _drop_root() -> None:
+    """`docker exec` runs as root; act as the owner of the data folder instead,
+    so the database never ends up with root-owned files the app can't write."""
+    if os.geteuid() != 0:
+        return
+    try:
+        st = os.stat(config.DATA_DIR)
+    except OSError:
+        return
+    if st.st_uid != 0:
+        os.setgid(st.st_gid)
+        os.setuid(st.st_uid)
+
+
+_drop_root()
 
 app = typer.Typer(help="TunerDeck admin CLI", no_args_is_help=True)
 console = Console()

@@ -106,9 +106,23 @@ def main() -> None:
         page.screenshot(path=out / "guide.png")
 
         page.click("nav:visible >> text=Settings")
-        page.locator("text=Active streams").wait_for()
+        page.locator("aside >> text=HDHomeRun").click()  # Settings → Admin → HDHomeRun
+        page.locator("text=IP address or hostname").wait_for()
         time.sleep(6)  # tuner status poll
-        page.screenshot(path=out / "settings.png", full_page=True)
+        page.screenshot(path=out / "settings.png")
+
+        # Other apps: create links, show the M3U/XMLTV section
+        page.locator("aside >> text=Other apps").click()
+        page.click("button:has-text('Create my links')")
+        page.locator("text=All channels (M3U playlist)").wait_for()
+        page.click("text=Link for a single channel")
+        time.sleep(0.5)
+        page.screenshot(path=out / "settings-apps.png")
+
+        # Help
+        page.click("nav:visible >> text=Help")
+        page.locator("text=Getting started").first.wait_for()
+        page.screenshot(path=out / "help.png")
 
         # Light theme
         page.click("nav:visible >> text=Watch")

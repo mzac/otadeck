@@ -26,6 +26,15 @@ _DEVICE_FIELDS = (
 _CHANNEL_FIELDS = ("GuideNumber", "GuideName", "HD", "Favorite", "DRM", "VideoCodec", "AudioCodec")
 
 
+def firmware_update(info: dict) -> str | None:
+    """UpgradeAvailable is a version string ("20261212") on current firmware,
+    1/0 on some older models. Normalise to the new version, or None."""
+    value = info.get("UpgradeAvailable")
+    if value in (None, "", 0, "0", False):
+        return None
+    return "available" if value in (1, "1", True) else str(value)
+
+
 def _bad_gateway(exc: DeviceError) -> HTTPException:
     return HTTPException(status_code=502, detail=str(exc))
 
@@ -38,7 +47,13 @@ async def device(dev: HDHomeRunClient = Depends(get_device), _user: User = Depen
         info = await dev.discover()
     except DeviceError as exc:
         return {"configured": True, "online": False, "error": str(exc), "host": dev.host}
-    return {"configured": True, "online": True, "host": dev.host, **{k: info[k] for k in _DEVICE_FIELDS if k in info}}
+    return {
+        "configured": True,
+        "online": True,
+        "host": dev.host,
+        "firmware_update": firmware_update(info),
+        **{k: info[k] for k in _DEVICE_FIELDS if k in info},
+    }
 
 
 @router.get("/channels")
@@ -74,6 +89,22 @@ async def lineup_status(dev: HDHomeRunClient = Depends(get_device), _admin: User
         return await dev.lineup_status()
     except DeviceError as exc:
         raise _bad_gateway(exc)
+
+
+@router.post("/firmware/install")
+async def install_firmware(dev: HDHomeRunClient = Depends(get_device), _admin: User = Depends(require_admin)):
+    """Install the waiting firmware update; the tuner reboots."""
+    try:
+        info = await dev.discover(use_cache=False)
+    except DeviceError as exc:
+        raise _bad_gateway(exc)
+    if not firmware_update(info):
+        raise HTTPException(status_code=409, detail="No firmware update is waiting")
+    try:
+        await dev.install_firmware()
+    except DeviceError as exc:
+        raise _bad_gateway(exc)
+    return {"ok": True}
 
 
 @router.post("/scan")

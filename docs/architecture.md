@@ -132,6 +132,22 @@ composited mosaic as in UHLD. Each tile can be resized, fullscreened, swapped,
 closed or given audio on its own, and with nothing composited, each stream can
 use full quality.
 
+## External players (M3U / XMLTV)
+
+`backend/api/playlists.py`. Players can't use the cookie, so each user can
+create a random 256-bit **playlist key** (`users.playlist_key`) that appears in
+the URLs and is redacted from the access log. A stream request reserves a
+*direct* session in the same `StreamManager`, so it shares the global limit,
+appears under Active streams, and can be stopped by an admin or the reaper:
+
+- `quality=source` proxies the tuner's MPEG-TS byte for byte (no CPU).
+- `low|medium|high` runs ffmpeg with the same encoder settings as the browser player, but writes one continuous MPEG-TS to stdout instead of HLS.
+
+TunerDeck waits for the first bytes before sending headers, so a refused tuner
+becomes a real `503` with the HDHomeRun's reason rather than an empty stream.
+The XMLTV is the SiliconDust guide, fetched forward in steps to cover about
+24 hours. Channel ids match the M3U's `tvg-id`.
+
 ## Stream limit
 
 ```

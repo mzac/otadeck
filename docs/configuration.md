@@ -32,6 +32,25 @@ The guide uses the device's `DeviceAuth` token from `/discover.json`. It works
 with any current HDHomeRun firmware, and doesn't need an HDHomeRun DVR
 subscription for the basic listings.
 
+## Other apps (M3U / XMLTV)
+
+| Variable | Default | Description |
+|---|---|---|
+| `PUBLIC_URL` | — | Base URL written into playlists and guide links, e.g. `https://tv.example.com`. Defaults to the address the request came in on |
+
+Each user turns their links on in **Settings → Use with other apps**. Links
+contain a per-user key, and a user can replace it (which revokes the old links)
+or turn it off. The key is redacted from the access log.
+
+## Updates
+
+| Variable | Default | Description |
+|---|---|---|
+| `UPDATE_CHECK` | `true` | Ask GitHub (`api.github.com`) for the latest release every 6 h and show admins a notice. `false` = never contact GitHub |
+| `UPDATE_CHECK_REPO` | `mzac/tunerdeck` | Repository to check (for forks) |
+
+HDHomeRun firmware status comes from the device itself and needs no setting.
+
 ## Accounts and sessions
 
 | Variable | Default | Description |
@@ -47,6 +66,7 @@ subscription for the basic listings.
 | Variable | Default | Description |
 |---|---|---|
 | `DATA_DIR` | `/data` | Persistent data directory |
+| `PUID` / `PGID` | `1000` | Container only: the app drops to this user/group after making `/data` and the HLS folder writable. Ignored when the container is started as non-root (Kubernetes `runAsUser`, `docker --user`) |
 | `DATABASE_PATH` | `$DATA_DIR/tunerdeck.db` | SQLite database file |
 | `LOG_LEVEL` | `INFO` | `DEBUG` also logs ffmpeg's messages per stream |
 | `TZ` | UTC | Container time zone (log timestamps only; the guide uses the browser's time zone) |

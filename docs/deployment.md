@@ -26,7 +26,8 @@ docker run -d --name tunerdeck --restart unless-stopped \
 ```
 
 - `--tmpfs` keeps video segments in RAM, which saves SD-card and SSD writes. It's optional, but recommended.
-- The container runs as UID 1000. With a **named volume** (above), permissions are handled for you. With a **bind mount**, `chown 1000:1000` the host directory first.
+- The app runs as UID/GID 1000 by default. At startup the container makes `/data` writable for that user, so named volumes **and** bind mounts (`-v ./data:/data`) work without a manual `chown`. To match your own user instead, add `-e PUID=$(id -u) -e PGID=$(id -g)`.
+- When the container is started as non-root (`docker --user`, Kubernetes `runAsUser`), it skips that step. `/data` must then already be writable, and if it isn't, TunerDeck stops with a clear message.
 
 ## Docker Compose
 

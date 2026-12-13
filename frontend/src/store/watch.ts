@@ -17,6 +17,8 @@ interface WatchState {
   /** Browsers block autoplay with sound — false until the user taps unmute. */
   soundOn: boolean
   quality: Quality | null
+  /** Show only favourite channels (Watch list and Guide). */
+  favoritesOnly: boolean
   /** Tune the selected tile (or open the first one). */
   tune: (channel: string) => void
   /** Open the channel in a new tile; returns false when the grid is full. */
@@ -26,6 +28,7 @@ interface WatchState {
   focus: (key: string) => void
   setSoundOn: (on: boolean) => void
   setQuality: (q: Quality | null) => void
+  setFavoritesOnly: (on: boolean) => void
 }
 
 const newKey = () => Math.random().toString(36).slice(2, 10)
@@ -37,6 +40,7 @@ export const useWatch = create<WatchState>()(
       audioKey: null,
       soundOn: false,
       quality: null,
+      favoritesOnly: false,
 
       tune: (channel) => {
         const { tiles, audioKey } = get()
@@ -70,11 +74,12 @@ export const useWatch = create<WatchState>()(
       focus: (key) => set({ audioKey: key }),
       setSoundOn: (soundOn) => set({ soundOn }),
       setQuality: (quality) => set({ quality }),
+      setFavoritesOnly: (favoritesOnly) => set({ favoritesOnly }),
     }),
     {
       name: 'td-watch',
       // Sound always starts off after a reload — autoplay rules require a tap.
-      partialize: (s) => ({ tiles: s.tiles, audioKey: s.audioKey, quality: s.quality }),
+      partialize: (s) => ({ tiles: s.tiles, audioKey: s.audioKey, quality: s.quality, favoritesOnly: s.favoritesOnly }),
     },
   ),
 )

@@ -19,6 +19,9 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     # Forces a password change on next login (first-run admin/admin).
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # Secret key in this user's M3U/XMLTV/stream URLs for external players.
+    # NULL = playlists turned off. Regenerating it revokes every old link.
+    playlist_key: Mapped[str | None] = mapped_column(String(64), unique=True, index=True, nullable=True)
     # JSON blob of per-user preferences (favourites, etc.)
     preferences: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False)

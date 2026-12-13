@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import shutil
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -14,9 +15,11 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend import config
 from backend.api import auth as auth_api
+from backend.api import playlists as playlists_api
 from backend.api.auth import DEFAULT_LOGIN_KEY
 from backend.api import settings as settings_api
 from backend.api import streams as streams_api
+from backend.api import system as system_api
 from backend.api import tv as tv_api
 from backend.api import users as users_api
 from backend.auth import hash_password
@@ -26,6 +29,20 @@ from backend.models import Setting, User
 
 logging.basicConfig(level=config.LOG_LEVEL, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("tunerdeck")
+
+
+class _RedactPlaylistKeys(logging.Filter):
+    """Keep playlist keys (they grant access) out of the access log."""
+
+    _pattern = re.compile(r"(/m3u/)[^/\s?]+")
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(self._pattern.sub(r"\1***", a) if isinstance(a, str) else a for a in record.args)
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(_RedactPlaylistKeys())
 
 STATIC_DIR = Path(os.getenv("STATIC_DIR", Path(__file__).parent.parent / "static"))
 
@@ -83,7 +100,16 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-for r in (auth_api.router, users_api.router, settings_api.router, tv_api.router, streams_api.router):
+for r in (
+    auth_api.router,
+    users_api.router,
+    settings_api.router,
+    tv_api.router,
+    streams_api.router,
+    playlists_api.api_router,
+    playlists_api.public_router,
+    system_api.router,
+):
     app.include_router(r)
 
 
@@ -100,7 +126,7 @@ if (STATIC_DIR / "assets").exists():
 @app.exception_handler(StarletteHTTPException)
 async def spa_fallback(request: Request, exc: StarletteHTTPException):
     """Serve the React app for unknown non-API paths; JSON errors for the API."""
-    if exc.status_code == 404 and not request.url.path.startswith("/api/"):
+    if exc.status_code == 404 and not request.url.path.startswith(("/api/", "/m3u/")):
         candidate = (STATIC_DIR / request.url.path.lstrip("/")).resolve()
         if candidate.is_file() and STATIC_DIR.resolve() in candidate.parents:
             return FileResponse(candidate)

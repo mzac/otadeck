@@ -122,7 +122,7 @@ function Notice({ title, body, admin }: { title: string; body: string; admin: bo
         <div className="font-semibold">{title}</div>
         <div className="text-sm text-muted break-words">{body}</div>
         {admin ? (
-          <Link to="/settings" className="btn-primary">
+          <Link to="/settings/device" className="btn-primary">
             <SettingsIcon className="w-4 h-4" /> Open settings
           </Link>
         ) : (

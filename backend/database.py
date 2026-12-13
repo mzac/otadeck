@@ -26,6 +26,15 @@ async def init_db() -> None:
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await conn.run_sync(_migrate)
+
+
+def _migrate(conn) -> None:
+    """Add columns introduced after a database was first created (idempotent)."""
+    cols = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(users)").fetchall()}
+    if "playlist_key" not in cols:
+        conn.exec_driver_sql("ALTER TABLE users ADD COLUMN playlist_key VARCHAR(64)")
+        conn.exec_driver_sql("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_playlist_key ON users (playlist_key)")
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:

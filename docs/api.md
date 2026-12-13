@@ -58,6 +58,27 @@ Errors are `{"detail": "message"}` with a meaningful HTTP status.
 Any playlist or segment request keeps the stream alive. After
 `STREAM_IDLE_TIMEOUT` seconds without one, it's stopped.
 
+## Playlists for other apps
+
+| Method | Path | Who | Description |
+|---|---|---|---|
+| GET | `/api/playlists` | user | `{enabled, key?, links?: {channels, favorites, guide, stream_base}}` |
+| POST | `/api/playlists/key` | user | Create or regenerate your key (old links stop working) |
+| DELETE | `/api/playlists/key` | user | Turn links off |
+| GET | `/m3u/{key}/channels.m3u?quality=` | key | M3U of all watchable channels (`tvg-id` = channel number, logos, `url-tvg`) |
+| GET | `/m3u/{key}/favorites.m3u?quality=` | key | M3U of your favorites, in your order |
+| GET | `/m3u/{key}/guide.xml` | key | XMLTV for about the next 24 h |
+| GET | `/m3u/{key}/stream/{channel}.ts?quality=` | key | Live MPEG-TS. `source` (default) passes the broadcast through. `low`/`medium`/`high` transcode to H.264/AAC. Counts toward the stream limit. 503 with the tuner's reason if it refuses, 429 at the limit |
+
+## System
+
+| Method | Path | Who | Description |
+|---|---|---|---|
+| GET | `/api/system/version` | user | `{version, release_build, check_enabled, latest: {version, url, published_at} \| null, update_available}` |
+| POST | `/api/tv/firmware/install` | admin | Install the HDHomeRun firmware update that's waiting (the tuner reboots). 409 if there's none |
+
+`GET /api/tv/device` also returns `firmware_update`: the waiting version, `"available"` on older models, or `null`.
+
 ## Settings (admin, except GET)
 
 | Method | Path | Description |

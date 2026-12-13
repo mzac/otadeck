@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { CalendarDays, Moon, MonitorPlay, Settings, Sun } from 'lucide-react'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { ArrowUpCircle, CalendarDays, CircleHelp, Moon, MonitorPlay, Settings, Sun } from 'lucide-react'
 import { useTheme } from '../store/theme'
 import { useTv } from '../store/tv'
 import { useAuth } from '../store/auth'
@@ -11,16 +11,25 @@ const NAV = [
   { to: '/', label: 'Watch', icon: MonitorPlay, end: true },
   { to: '/guide', label: 'Guide', icon: CalendarDays, end: false },
   { to: '/settings', label: 'Settings', icon: Settings, end: false },
+  { to: '/help', label: 'Help', icon: CircleHelp, end: false },
 ]
 
 export function Layout() {
   const { theme, toggle } = useTheme()
   const load = useTv((s) => s.load)
-  const { activeStreams, streamLimit, refreshStreams } = useTv()
+  const { activeStreams, streamLimit, refreshStreams, device, version, loadVersion } = useTv()
   const user = useAuth((s) => s.user)
   const { pathname } = useLocation()
 
   useEffect(() => { load() }, [load])
+  useEffect(() => { loadVersion() }, [loadVersion])
+
+  // Admins get a nudge when TunerDeck or the HDHomeRun firmware can be updated.
+  const updates = [
+    version?.update_available && version.latest ? `TunerDeck ${version.latest.version}` : null,
+    device?.firmware_update ? 'HDHomeRun firmware' : null,
+  ].filter(Boolean)
+  const showUpdateBadge = !!user?.is_admin && updates.length > 0
 
   // Leaving Watch stops its players (frees tuners); re-count once they've stopped.
   useEffect(() => {
@@ -51,6 +60,16 @@ export function Layout() {
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-2">
+            {showUpdateBadge && (
+              <Link
+                to="/settings/updates"
+                className="inline-flex items-center gap-1.5 text-xs px-2 py-1 rounded-full border border-warning/50 text-warning hover:bg-warning/10"
+                title={`Update available: ${updates.join(', ')}`}
+              >
+                <ArrowUpCircle className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Update available</span>
+              </Link>
+            )}
             <span
               className={`text-xs px-2 py-1 rounded-full border tabular-nums ${
                 activeStreams >= streamLimit ? 'border-warning/50 text-warning' : 'border-surface-4 text-muted'
@@ -71,7 +90,7 @@ export function Layout() {
       </main>
 
       {/* Phone tab bar */}
-      <nav className="sm:hidden flex-shrink-0 border-t border-surface-4 bg-surface-1 pb-safe grid grid-cols-3">
+      <nav className="sm:hidden flex-shrink-0 border-t border-surface-4 bg-surface-1 pb-safe grid grid-cols-4">
         {NAV.map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}

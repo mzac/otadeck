@@ -84,6 +84,15 @@ STREAM_IDLE_TIMEOUT = _int("STREAM_IDLE_TIMEOUT", 30)
 
 FFMPEG_PATH = os.getenv("FFMPEG_PATH", "ffmpeg")
 
+# Base URL written into M3U playlists, e.g. https://tv.example.com — needed only
+# when the address players use differs from the one you open TunerDeck on.
+PUBLIC_URL = os.getenv("PUBLIC_URL", "").rstrip("/")
+
 # SiliconDust cloud guide endpoint — overridable for testing / the fake device.
 GUIDE_URL = os.getenv("GUIDE_URL", "https://api.hdhomerun.com/api/guide")
 GUIDE_CACHE_SECONDS = _int("GUIDE_CACHE_SECONDS", 900)
+
+# Check GitHub for a newer TunerDeck release (shown to admins). Set to false
+# to keep the server from contacting GitHub.
+UPDATE_CHECK = _bool("UPDATE_CHECK", True)
+UPDATE_CHECK_REPO = os.getenv("UPDATE_CHECK_REPO", "mzac/tunerdeck")

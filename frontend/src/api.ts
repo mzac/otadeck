@@ -82,7 +82,19 @@ export interface Device {
   FirmwareVersion?: string
   DeviceID?: string
   TunerCount?: number
-  UpgradeAvailable?: number
+  UpgradeAvailable?: number | string
+  /** Firmware version waiting to be installed, "available" on older models, or null. */
+  firmware_update?: string | null
+  BaseURL?: string
+}
+
+export interface VersionInfo {
+  version: string
+  /** false for "dev" builds, which can't be compared with releases */
+  release_build: boolean
+  check_enabled: boolean
+  latest: { version: string; name?: string; url?: string; published_at?: string } | null
+  update_available: boolean
 }
 
 export interface Tuner {
@@ -101,11 +113,20 @@ export interface StreamInfo {
   username: string
   channel: string
   channel_name: string
-  quality: Quality
+  /** "source" = original broadcast passed through to an external app */
+  quality: Quality | 'source'
   started_at: number
   running: boolean
   error: string | null
-  playlist: string
+  /** "hls" = a browser tile, "direct" = an external player via an M3U link */
+  kind: 'hls' | 'direct'
+  playlist: string | null
+}
+
+export interface PlaylistInfo {
+  enabled: boolean
+  key?: string
+  links?: { channels: string; favorites: string; guide: string; stream_base: string }
 }
 
 export interface Settings {
@@ -135,9 +156,13 @@ export const api = {
   guide: (start?: number) =>
     request<{ guide: GuideChannel[]; unavailable?: boolean; reason?: string }>(`/api/tv/guide${start ? `?start=${start}` : ''}`),
   scan: () => request('/api/tv/scan', json('POST')),
+  installFirmware: () => request<{ ok: boolean }>('/api/tv/firmware/install', json('POST')),
+  version: () => request<VersionInfo>('/api/system/version'),
 
   streams: () => request<{ active: number; limit: number; streams: StreamInfo[] }>('/api/streams'),
-  startStream: (channel: string, quality?: Quality) => request<StreamInfo>('/api/streams', json('POST', { channel, quality })),
+  /** Browser tiles always get an HLS playlist. */
+  startStream: (channel: string, quality?: Quality) =>
+    request<StreamInfo & { kind: 'hls'; playlist: string }>('/api/streams', json('POST', { channel, quality })),
   stopStream: (id: string) => request(`/api/streams/${id}`, json('DELETE')),
   /** Fire-and-forget stop that survives the page unloading. */
   stopStreamBeacon: (id: string) => {
@@ -148,6 +173,10 @@ export const api = {
   settings: () => request<Settings>('/api/settings'),
   saveSettings: (s: Partial<Settings>) => request<Settings>('/api/settings', json('PUT', s)),
   discoverDevices: () => request<{ devices: { DeviceID: string; LocalIP: string }[] }>('/api/settings/discover'),
+
+  playlists: () => request<PlaylistInfo>('/api/playlists'),
+  createPlaylistKey: () => request<PlaylistInfo>('/api/playlists/key', json('POST')),
+  deletePlaylistKey: () => request<PlaylistInfo>('/api/playlists/key', json('DELETE')),
 
   users: () => request<{ users: ManagedUser[] }>('/api/users'),
   createUser: (username: string, password: string, role: Role) => request<ManagedUser>('/api/users', json('POST', { username, password, role })),

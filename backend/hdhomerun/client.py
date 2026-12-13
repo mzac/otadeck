@@ -128,6 +128,19 @@ class HDHomeRunClient:
             raise DeviceError(f"Scan failed: {exc}") from exc
         self._cache.pop("lineup", None)
 
+    async def install_firmware(self) -> None:
+        """Same as the device page's "Install and Reboot" button. The tuner
+        reboots: every stream, including other apps', stops for about a minute."""
+        if not self.host:
+            raise DeviceError("No HDHomeRun configured")
+        try:
+            async with self._client() as client:
+                resp = await client.post(f"{self.base_url}/system.post", params={"upgrade": "install"})
+                resp.raise_for_status()
+        except httpx.HTTPError as exc:
+            raise DeviceError(f"Firmware install failed: {exc}") from exc
+        self._cache.clear()
+
     # ── Guide ─────────────────────────────────────────────────────────────────
 
     async def guide(self, start: int | None = None) -> dict:
@@ -165,6 +178,38 @@ class HDHomeRunClient:
         result = {"guide": data if isinstance(data, list) else []}
         self._store(key, result, config.GUIDE_CACHE_SECONDS)
         return result
+
+    async def guide_range(self, hours: int = 24, max_requests: int = 8) -> list[dict]:
+        """Guide covering roughly the next `hours`, merged from several calls.
+
+        SiliconDust returns a few hours per request; follow it forward from the
+        latest end time. Used for the XMLTV export. Never raises.
+        """
+        first = await self.guide()
+        channels: dict[str, dict] = {}
+        for ch in first.get("guide", []):
+            channels[str(ch.get("GuideNumber"))] = {**ch, "Guide": list(ch.get("Guide") or [])}
+        target = int(time.time()) + hours * 3600
+        for _ in range(max_requests - 1):
+            ends = [p.get("EndTime", 0) for ch in channels.values() for p in ch["Guide"]]
+            latest = max(ends, default=0)
+            if not latest or latest >= target:
+                break
+            more = await self.guide(start=latest - 1800)
+            added = 0
+            for ch in more.get("guide", []):
+                existing = channels.get(str(ch.get("GuideNumber")))
+                if existing is None:
+                    continue
+                seen = {p.get("StartTime") for p in existing["Guide"]}
+                fresh = [p for p in ch.get("Guide") or [] if p.get("StartTime") not in seen]
+                existing["Guide"].extend(fresh)
+                added += len(fresh)
+            if not added:
+                break
+        for ch in channels.values():
+            ch["Guide"].sort(key=lambda p: p.get("StartTime", 0))
+        return list(channels.values())
 
 
 async def cloud_discover(transport: httpx.AsyncBaseTransport | None = None) -> list[dict]:

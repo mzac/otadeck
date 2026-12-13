@@ -58,8 +58,19 @@ class StreamLimitError(Exception):
     """All stream slots (or tuners) are in use."""
 
 
-def build_ffmpeg_cmd(ffmpeg: str, source_url: str, out_dir: Path, quality: str, preset: str = "veryfast") -> list[str]:
-    """Build the ffmpeg argv for one HLS session. Pure function — unit tested."""
+def build_ffmpeg_cmd(
+    ffmpeg: str,
+    source_url: str,
+    out_dir: Path | None,
+    quality: str,
+    preset: str = "veryfast",
+    output: str = "hls",
+) -> list[str]:
+    """Build the ffmpeg argv for one session. Pure function — unit tested.
+
+    output="hls"    → HLS playlist + segments in out_dir (browser player)
+    output="mpegts" → one continuous MPEG-TS on stdout (external players)
+    """
     q = QUALITY_PROFILES.get(quality, QUALITY_PROFILES["medium"])
     bitrate_k = int(q.video_bitrate.rstrip("k"))
     gop = q.max_fps * SEGMENT_SECONDS
@@ -73,7 +84,7 @@ def build_ffmpeg_cmd(ffmpeg: str, source_url: str, out_dir: Path, quality: str, 
             "format=yuv420p",
         ]
     )
-    return [
+    encode = [
         ffmpeg,
         "-hide_banner",
         "-loglevel",
@@ -123,12 +134,17 @@ def build_ffmpeg_cmd(ffmpeg: str, source_url: str, out_dir: Path, quality: str, 
         "2",
         "-ar",
         "48000",
+    ]
+    if output == "mpegts":
+        return encode + ["-f", "mpegts", "-muxdelay", "0", "pipe:1"]
+    assert out_dir is not None
+    return encode + [
         "-f",
         "hls",
         "-hls_time",
         str(SEGMENT_SECONDS),
         "-hls_list_size",
-        "6",
+        str(HLS_WINDOW_SEGMENTS),
         "-hls_flags",
         "delete_segments+independent_segments+omit_endlist+temp_file",
         "-hls_segment_type",
@@ -215,6 +231,8 @@ class StreamSession:
     quality: str
     source_url: str
     out_dir: Path
+    # "hls" = browser tile; "direct" = external player via an M3U link
+    kind: str = "hls"
     started_at: float = field(default_factory=time.time)
     last_access: float = field(default_factory=time.monotonic)
     proc: asyncio.subprocess.Process | None = None
@@ -224,6 +242,8 @@ class StreamSession:
     bonus_retry_used: bool = False
     stderr_tail: deque[str] = field(default_factory=lambda: deque(maxlen=20))
     _tasks: list[asyncio.Task] = field(default_factory=list)
+    # Set when a direct stream is stopped (admin Stop, reaper, shutdown).
+    cancel: asyncio.Event = field(default_factory=asyncio.Event)
 
     @property
     def playlist_path(self) -> Path:
@@ -246,7 +266,8 @@ class StreamSession:
             "started_at": int(self.started_at),
             "running": self.running,
             "error": self.error,
-            "playlist": f"/api/streams/{self.id}/{PLAYLIST_NAME}",
+            "kind": self.kind,
+            "playlist": f"/api/streams/{self.id}/{PLAYLIST_NAME}" if self.kind == "hls" else None,
         }
 
 
@@ -336,6 +357,43 @@ class StreamManager:
             session._tasks.append(asyncio.create_task(self._watch(session)))
             self.sessions[sid] = session
             logger.info("Started stream %s: %s ch %s (%s)", sid, username, channel, session.quality)
+            return session
+
+    async def start_direct(
+        self,
+        *,
+        username: str,
+        channel: str,
+        channel_name: str,
+        source_url: str,
+        quality: str,
+        limit: int,
+    ) -> StreamSession:
+        """Reserve a stream slot for an external player (M3U link).
+
+        The caller pumps the bytes and calls stop() when the player goes away;
+        it must touch() the session as data flows so the reaper leaves it be.
+        quality "source" = passthrough (no ffmpeg); otherwise the caller
+        attaches an ffmpeg process to session.proc so stop() can kill it.
+        """
+        async with self._lock:
+            for s in [s for s in self.sessions.values() if s.error is not None]:
+                await self._stop_locked(s.id)
+            if self.active_count() >= limit:
+                raise StreamLimitError(f"Stream limit reached ({limit}). Close a stream to start another.")
+            sid = uuid.uuid4().hex
+            session = StreamSession(
+                id=sid,
+                username=username,
+                channel=channel,
+                channel_name=channel_name,
+                quality=quality,
+                source_url=source_url,
+                out_dir=self.hls_root / sid,  # never created for direct streams
+                kind="direct",
+            )
+            self.sessions[sid] = session
+            logger.info("Started direct stream %s: %s ch %s (%s)", sid, username, channel, quality)
             return session
 
     async def stop(self, sid: str) -> bool:
@@ -447,6 +505,7 @@ class StreamManager:
         session = self.sessions.pop(sid, None)
         if session is None:
             return False
+        session.cancel.set()
         proc = session.proc
         if proc and proc.returncode is None:
             try:

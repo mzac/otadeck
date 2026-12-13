@@ -7,6 +7,7 @@ import { LoginPage } from './pages/Login'
 import { WatchPage } from './pages/Watch'
 import { GuidePage } from './pages/Guide'
 import { SettingsPage } from './pages/Settings'
+import { HelpPage } from './pages/Help'
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const { user, initialized } = useAuth()
@@ -28,6 +29,8 @@ export default function App() {
           <Route index element={<WatchPage />} />
           <Route path="guide" element={<GuidePage />} />
           <Route path="settings" element={<SettingsPage />} />
+          <Route path="settings/:section" element={<SettingsPage />} />
+          <Route path="help" element={<HelpPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

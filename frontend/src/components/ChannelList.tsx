@@ -1,7 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Plus, Search, Star } from 'lucide-react'
-import { api } from '../api'
-import { useAuth } from '../store/auth'
+import { useFavorites } from '../lib/favorites'
 import { useTv } from '../store/tv'
 import { MAX_TILES, useWatch } from '../store/watch'
 import { currentProgram, progress } from '../lib/time'
@@ -13,12 +12,10 @@ export function ChannelList({ onPicked }: { onPicked?: () => void }) {
   const channels = useTv((s) => s.channels)
   const guideMap = useTv((s) => s.guideMap)
   const { tiles, audioKey, tune, add } = useWatch()
-  const user = useAuth((s) => s.user)
-  const setUser = useAuth((s) => s.setUser)
+  const { favorites, toggle: toggleFav } = useFavorites()
+  const favOnly = useWatch((s) => s.favoritesOnly)
+  const setFavOnly = useWatch((s) => s.setFavoritesOnly)
   const [q, setQ] = useState('')
-  const [favOnly, setFavOnly] = useState(false)
-
-  const favorites = useMemo(() => new Set(user?.favorites ?? []), [user])
   const playing = new Set(tiles.map((t) => t.channel))
   const selected = tiles.find((t) => t.key === audioKey)?.channel
   const full = tiles.length >= MAX_TILES
@@ -31,13 +28,6 @@ export function ChannelList({ onPicked }: { onPicked?: () => void }) {
     return c.GuideNumber.includes(s) || c.GuideName.toLowerCase().includes(s) || !!prog?.Title.toLowerCase().includes(s)
   })
 
-  async function toggleFav(num: string) {
-    if (!user) return
-    const next = favorites.has(num) ? [...favorites].filter((n) => n !== num) : [...favorites, num]
-    setUser({ ...user, favorites: next })
-    try { setUser(await api.saveFavorites(next)) } catch { /* keep optimistic */ }
-  }
-
   return (
     <div className="flex flex-col min-h-0 h-full">
       <div className="p-3 space-y-2 border-b border-surface-4">
@@ -47,7 +37,7 @@ export function ChannelList({ onPicked }: { onPicked?: () => void }) {
         </div>
         <div className="flex items-center gap-2 text-xs">
           <button
-            onClick={() => setFavOnly((f) => !f)}
+            onClick={() => setFavOnly(!favOnly)}
             className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border transition-colors ${
               favOnly ? 'border-warning text-warning bg-warning/10' : 'border-surface-4 text-muted hover:text-gray-200'
             }`}
