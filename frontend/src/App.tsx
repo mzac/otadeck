@@ -10,9 +10,14 @@ import { SettingsPage } from './pages/Settings'
 import { HelpPage } from './pages/Help'
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
-  const { user, initialized } = useAuth()
+  const { user, initialized, offline } = useAuth()
   if (!initialized) {
-    return <div className="h-[100dvh] flex items-center justify-center text-muted"><Loader2 className="w-6 h-6 animate-spin" /></div>
+    return (
+      <div className="h-[100dvh] flex flex-col items-center justify-center gap-3 text-muted text-sm">
+        <Loader2 className="w-6 h-6 animate-spin" />
+        {offline && <div>Reconnecting to TunerDeck…</div>}
+      </div>
+    )
   }
   return user ? <>{children}</> : <Navigate to="/login" replace />
 }

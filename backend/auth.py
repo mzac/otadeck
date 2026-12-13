@@ -10,7 +10,7 @@ from typing import Any
 
 import bcrypt
 import jwt
-from fastapi import Cookie, Depends, HTTPException, Request, Response, status
+from fastapi import Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,7 +19,19 @@ from backend.database import get_db
 from backend.models import User
 
 JWT_ALGORITHM = "HS256"
-COOKIE_NAME = "td_session"
+# Cookie name used before v0.2 — still accepted so upgrading doesn't sign anyone out.
+LEGACY_COOKIE_NAME = "td_session"
+
+
+def cookie_name() -> str:
+    """Session cookie name, unique per TunerDeck instance.
+
+    Browsers scope cookies by host, not port, so two TunerDecks on one machine
+    (e.g. :8080 and :8090) sharing a name would overwrite each other's session
+    and sign the user out of the other one. Deriving the name from the
+    instance's signing key keeps them apart without any configuration.
+    """
+    return "td_session_" + hashlib.sha256(config.JWT_SECRET.encode()).hexdigest()[:8]
 
 
 # bcrypt only uses the first 72 bytes; bcrypt>=5 refuses longer input.
@@ -60,7 +72,7 @@ def decode_token(token: str) -> dict[str, Any]:
 
 def set_auth_cookie(response: Response, token: str) -> None:
     response.set_cookie(
-        key=COOKIE_NAME,
+        key=cookie_name(),
         value=token,
         httponly=True,
         samesite="lax",
@@ -71,7 +83,8 @@ def set_auth_cookie(response: Response, token: str) -> None:
 
 
 def clear_auth_cookie(response: Response) -> None:
-    response.delete_cookie(COOKIE_NAME, path="/")
+    response.delete_cookie(cookie_name(), path="/")
+    response.delete_cookie(LEGACY_COOKIE_NAME, path="/")
 
 
 # ── Login throttling ──────────────────────────────────────────────────────────
@@ -137,15 +150,13 @@ def reset_login_failures(request: Request, username: str = "") -> None:
 # ── Dependencies ──────────────────────────────────────────────────────────────
 
 
-async def get_current_user(
-    td_session: str | None = Cookie(default=None),
-    db: AsyncSession = Depends(get_db),
-) -> User:
+async def get_current_user(request: Request, db: AsyncSession = Depends(get_db)) -> User:
     unauthorized = HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
-    if not td_session:
+    token = request.cookies.get(cookie_name()) or request.cookies.get(LEGACY_COOKIE_NAME)
+    if not token:
         raise unauthorized
     try:
-        claims = decode_token(td_session)
+        claims = decode_token(token)
     except jwt.PyJWTError:
         raise unauthorized
     username = claims.get("sub")
