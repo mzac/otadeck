@@ -19,6 +19,8 @@ interface WatchState {
   audioKey: string | null
   /** Browsers block autoplay with sound — false until the user taps unmute. */
   soundOn: boolean
+  /** "Hear all": every tile is audible (needs 2+ tiles; session only). */
+  hearAll: boolean
   quality: Quality | null
   /** Show only favourite channels (Watch list and Guide). */
   favoritesOnly: boolean
@@ -31,6 +33,7 @@ interface WatchState {
   removeAll: () => void
   focus: (key: string) => void
   setSoundOn: (on: boolean) => void
+  setHearAll: (on: boolean) => void
   setQuality: (q: Quality | null) => void
   setFavoritesOnly: (on: boolean) => void
   setCaptions: (c: CaptionMode) => void
@@ -43,7 +46,7 @@ const newKey = () => Math.random().toString(36).slice(2, 10)
  *    tomorrow's visit starts empty instead of silently grabbing tuners;
  *  - preferences (quality, favourites filter) → localStorage: kept for good.
  *  Every access is guarded — storage can be blocked (private mode etc.). */
-const SESSION_KEYS = ['tiles', 'audioKey'] as const
+const SESSION_KEYS = ['tiles', 'audioKey', 'hearAll'] as const
 
 function safe<T>(fn: () => T, fallback: T): T {
   try { return fn() } catch { return fallback }
@@ -83,6 +86,7 @@ export const useWatch = create<WatchState>()(
       tiles: [],
       audioKey: null,
       soundOn: false,
+      hearAll: false,
       quality: null,
       favoritesOnly: false,
       captions: 'off',
@@ -126,10 +130,11 @@ export const useWatch = create<WatchState>()(
         set({ tiles, audioKey })
       },
 
-      removeAll: () => set({ tiles: [], audioKey: null }),
+      removeAll: () => set({ tiles: [], audioKey: null, hearAll: false }),
 
       focus: (key) => set({ audioKey: key }),
       setSoundOn: (soundOn) => set({ soundOn }),
+      setHearAll: (hearAll) => set({ hearAll }),
       setQuality: (quality) => set({ quality }),
       setFavoritesOnly: (favoritesOnly) => set({ favoritesOnly }),
       setCaptions: (captions) => set({ captions }),
@@ -146,7 +151,7 @@ export const useWatch = create<WatchState>()(
         const audioKey = tiles.some((t) => t.key === p.audioKey) ? p.audioKey ?? null : tiles[0]?.key ?? null
         return { ...current, ...p, tiles, audioKey }
       },
-      partialize: (s) => ({ tiles: s.tiles, audioKey: s.audioKey, quality: s.quality, favoritesOnly: s.favoritesOnly, captions: s.captions }),
+      partialize: (s) => ({ tiles: s.tiles, audioKey: s.audioKey, hearAll: s.hearAll, quality: s.quality, favoritesOnly: s.favoritesOnly, captions: s.captions }),
     },
   ),
 )
