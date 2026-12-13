@@ -361,6 +361,42 @@ export function Player({ channel, channelName, guide, quality, captions, audible
     v.play().catch(() => {})
   }
 
+  // Lock screen / media keys: only the audible, playing tile owns the media session.
+  const sessionTitle = currentProgram(guide)?.Title || channelName || channel
+  const sessionArtist = `${channel} ${channelName}`.trim()
+  const sessionArt = guide?.ImageURL
+  const ownsSession = audible && status === 'playing'
+  useEffect(() => {
+    const ms = typeof navigator !== 'undefined' ? navigator.mediaSession : undefined
+    if (!ownsSession || !ms || typeof MediaMetadata === 'undefined') return
+    try {
+      ms.metadata = new MediaMetadata({
+        title: sessionTitle,
+        artist: sessionArtist,
+        artwork: sessionArt ? [{ src: sessionArt }] : [],
+      })
+      ms.setActionHandler('play', () => {
+        userPaused.current = false
+        videoRef.current?.play().catch(() => {})
+      })
+      ms.setActionHandler('pause', () => {
+        userPaused.current = true
+        videoRef.current?.pause()
+      })
+    } catch {
+      /* unsupported action or metadata: ignore */
+    }
+    return () => {
+      try {
+        ms.metadata = null
+        ms.setActionHandler('play', null)
+        ms.setActionHandler('pause', null)
+      } catch {
+        /* ignore */
+      }
+    }
+  }, [ownsSession, sessionTitle, sessionArtist, sessionArt])
+
   // Auto-hide controls 3 s after the last interaction.
   function poke() {
     setControls(true)
