@@ -24,6 +24,22 @@ export function Layout() {
   useEffect(() => { load() }, [load])
   useEffect(() => { loadVersion() }, [loadVersion])
 
+  // Keep guide/channels fresh in long-open tabs.
+  useEffect(() => {
+    const GUIDE_MS = 15 * 60_000
+    const DEVICE_MS = 5 * 60_000
+    const tick = window.setInterval(() => useTv.getState().loadGuide(), GUIDE_MS)
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return
+      const s = useTv.getState()
+      const now = Date.now()
+      if (now - s.guideLoadedAt > GUIDE_MS) s.loadGuide()
+      if (now - s.deviceLoadedAt > DEVICE_MS) s.load(true)
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => { window.clearInterval(tick); document.removeEventListener('visibilitychange', onVisible) }
+  }, [])
+
   // Admins get a nudge when TunerDeck or the HDHomeRun firmware can be updated.
   const updates = [
     version?.update_available && version.latest ? `TunerDeck ${version.latest.version}` : null,
