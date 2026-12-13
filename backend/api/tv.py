@@ -23,6 +23,7 @@ _DEVICE_FIELDS = (
     "BaseURL",
     "UpgradeAvailable",
 )
+_LINEUP_STATUS_FIELDS = ("ScanInProgress", "ScanPossible", "Progress", "Found", "Source", "SourceList")
 _CHANNEL_FIELDS = ("GuideNumber", "GuideName", "HD", "Favorite", "DRM", "VideoCodec", "AudioCodec")
 
 
@@ -86,9 +87,10 @@ async def guide(
 @router.get("/lineup_status")
 async def lineup_status(dev: HDHomeRunClient = Depends(get_device), _admin: User = Depends(require_admin)):
     try:
-        return await dev.lineup_status()
+        status = await dev.lineup_status()
     except DeviceError as exc:
         raise _bad_gateway(exc)
+    return {k: status[k] for k in _LINEUP_STATUS_FIELDS if k in status}
 
 
 @router.post("/firmware/install")

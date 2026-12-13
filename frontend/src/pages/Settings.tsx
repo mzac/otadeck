@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from 'react'
+import { FormEvent, useEffect, useRef, useState } from 'react'
 import { Navigate, NavLink, useParams } from 'react-router-dom'
 import {
   Activity,
@@ -19,7 +19,7 @@ import {
   UserRound,
   Users,
 } from 'lucide-react'
-import { api, ManagedUser, Quality, Role, Settings, StreamInfo, Tuner } from '../api'
+import { api, LineupStatus, ManagedUser, Program, Quality, Role, Settings, StreamInfo, Tuner } from '../api'
 import { useAuth } from '../store/auth'
 import { useTv } from '../store/tv'
 import { useWatch } from '../store/watch'
@@ -170,6 +170,47 @@ function DeviceSection() {
   const [finding, setFinding] = useState(false)
   const [tuners, setTuners] = useState<Tuner[]>([])
   const [scanMsg, setScanMsg] = useState('')
+  const [lineup, setLineup] = useState<LineupStatus | null>(null)
+  const [scanning, setScanning] = useState(false)
+  const scanStart = useRef(0)
+  const seenRunning = useRef(false)
+
+  // Once on mount: pick up a scan that is already running (and read Source/SourceList).
+  useEffect(() => {
+    api.lineupStatus().then((st) => {
+      setLineup(st)
+      if (st.ScanInProgress) {
+        scanStart.current = Date.now()
+        seenRunning.current = true
+        setScanning(true)
+      }
+    }).catch(() => {})
+  }, [])
+  useEffect(() => {
+    if (!scanning) return
+    let stopped = false
+    const id = window.setInterval(async () => {
+      if (Date.now() - scanStart.current > 15 * 60 * 1000) {
+        setScanning(false)
+        setScanMsg('')
+        return
+      }
+      try {
+        const st = await api.lineupStatus()
+        if (stopped) return
+        setLineup(st)
+        if (st.ScanInProgress) { seenRunning.current = true; return }
+        // The device may need a moment to report the scan it was just asked to start.
+        if (!seenRunning.current && Date.now() - scanStart.current < 6000) return
+        stopped = true
+        window.clearInterval(id)
+        await load()
+        setScanMsg(`Scan complete — ${useTv.getState().channels.length} channels`)
+        setScanning(false)
+      } catch { /* keep polling */ }
+    }, 2000)
+    return () => { stopped = true; window.clearInterval(id) }
+  }, [scanning, load])
 
   useEffect(() => { api.settings().then(setS).catch(() => {}) }, [])
   useEffect(() => {
@@ -265,16 +306,29 @@ function DeviceSection() {
             <button
               type="button"
               className="btn-ghost"
+              disabled={scanning || lineup?.ScanPossible === 0}
+              title={lineup?.ScanPossible === 0 ? 'The device says a scan is not possible right now' : undefined}
               onClick={async () => {
                 setScanMsg('')
-                try { await api.scan(); setScanMsg('Channel scan started — this takes a few minutes.') } catch (e) { setScanMsg(e instanceof Error ? e.message : 'Scan failed') }
+                try {
+                  await api.scan()
+                  scanStart.current = Date.now()
+                  seenRunning.current = false
+                  setLineup({ ...lineup, ScanInProgress: 1 })
+                  setScanning(true)
+                } catch (e) { setScanMsg(e instanceof Error ? e.message : 'Scan failed') }
               }}
             >
               <Scan className="w-4 h-4" /> Scan channels
             </button>
           )}
         </div>
-        {scanMsg && <div className="text-xs text-muted">{scanMsg}</div>}
+        {scanning ? (
+          <div className="text-xs text-muted flex items-center gap-1.5" role="status">
+            <Loader2 className="w-3 h-3 animate-spin" />
+            {lineup?.Progress != null && lineup?.Found != null ? `Scanning… ${lineup.Progress}% · ${lineup.Found} channels found` : lineup?.Progress != null ? `Scanning… ${lineup.Progress}%` : 'Scanning…'}
+          </div>
+        ) : scanMsg && <div className="text-xs text-muted" role="status">{scanMsg}</div>}
       </form>
 
       {device?.online && (
@@ -282,25 +336,21 @@ function DeviceSection() {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
             <Info label="Name" value={device.FriendlyName} />
             <Info label="Model" value={device.ModelNumber} />
+            <Info label="Device ID" value={device.DeviceID} />
             <Info label="Firmware" value={device.FirmwareVersion} />
             <Info label="Tuners" value={device.TunerCount?.toString()} />
+            <div className="min-w-0">
+              <div className="text-xs text-muted">Base URL</div>
+              <div className="truncate">
+                {device.BaseURL ? <a className="text-accent hover:underline" href={device.BaseURL} target="_blank" rel="noreferrer">{device.BaseURL}</a> : '—'}
+              </div>
+            </div>
+            <Info label="Source" value={lineup?.Source} />
+            <Info label="Source list" value={lineup?.SourceList?.join(', ')} />
           </div>
           {tuners.length > 0 && (
-            <div className="space-y-1.5">
-              {tuners.map((t) => (
-                <div key={t.number} className="flex items-center gap-3 text-sm">
-                  <span className="w-16 text-muted">Tuner {t.number}</span>
-                  {t.VctNumber ? (
-                    <>
-                      <span className="flex-1 truncate">{t.VctNumber} {t.VctName}</span>
-                      <Bar label="Signal" v={t.SignalStrengthPercent} />
-                      <Bar label="Quality" v={t.SignalQualityPercent} />
-                    </>
-                  ) : (
-                    <span className="text-muted italic">idle</span>
-                  )}
-                </div>
-              ))}
+            <div className="space-y-2">
+              {tuners.map((t) => <TunerRow key={t.number} t={t} />)}
             </div>
           )}
         </div>
@@ -321,9 +371,40 @@ function Info({ label, value }: { label: string; value?: string }) {
 function Bar({ label, v = 0 }: { label: string; v?: number }) {
   const color = v >= 80 ? 'bg-success' : v >= 50 ? 'bg-warning' : 'bg-danger'
   return (
-    <div className="hidden sm:flex items-center gap-1.5 w-28" title={`${label} ${v}%`}>
-      <span className="text-[10px] text-muted w-10">{label}</span>
+    <div className="flex items-center gap-1.5 flex-1 min-w-[7rem]" title={`${label} ${v}%`} data-testid="signal-bar">
+      <span className="text-[10px] text-muted w-14 shrink-0">{label}</span>
       <div className="flex-1 h-1.5 bg-surface-4 rounded-full overflow-hidden"><div className={`h-full ${color}`} style={{ width: `${v}%` }} /></div>
+    </div>
+  )
+}
+
+function TunerRow({ t }: { t: Tuner }) {
+  const guide = useTv((s) => (t.VctNumber ? s.guideMap.get(t.VctNumber) : undefined))
+  const now = Date.now() / 1000
+  const airing: Program | undefined = guide?.Guide.find((p) => p.StartTime <= now && now < p.EndTime)
+  return (
+    <div className="text-sm space-y-1" data-testid="tuner-row">
+      <div className="flex items-baseline gap-3 flex-wrap">
+        <span className="w-16 text-muted shrink-0">Tuner {t.number}</span>
+        {t.VctNumber ? (
+          <>
+            <span className="truncate">{t.VctNumber} {t.VctName}</span>
+            {airing && <span className="text-muted truncate">{airing.Title}</span>}
+            <span className="text-xs text-muted ml-auto">
+              {t.TargetIP}{t.NetworkRate != null && ` · ${(t.NetworkRate / 1e6).toFixed(1)} Mbps`}
+            </span>
+          </>
+        ) : (
+          <span className="text-muted italic">idle</span>
+        )}
+      </div>
+      {t.VctNumber && (
+        <div className="flex flex-wrap gap-x-4 gap-y-1 sm:pl-[4.75rem]">
+          <Bar label="Signal" v={t.SignalStrengthPercent} />
+          <Bar label="SNQ" v={t.SignalQualityPercent} />
+          <Bar label="Symbol quality" v={t.SymbolQualityPercent} />
+        </div>
+      )}
     </div>
   )
 }
