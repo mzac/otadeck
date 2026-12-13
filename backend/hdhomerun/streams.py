@@ -240,11 +240,20 @@ def split_log_level(line: str) -> tuple[str | None, str]:
     return m.group(1), (line[: m.start()] + line[m.end() :]).strip()
 
 
+def is_output_boundary(line: str) -> bool:
+    """True once ffmpeg starts describing its OUTPUT ("Output #0, hls" or "Stream #0:0 -> #0:0" mapping lines)."""
+    return (
+        line.startswith("Output #")
+        or line.startswith("Stream mapping")
+        or bool(re.match(r"Stream #\d+:\d+.* -> #", line))
+    )
+
+
 def parse_source_line(line: str, info: dict | None = None) -> dict | None:
     """Fold one ffmpeg input "Stream #0:x ... Video/Audio: ..." line into a source-format dict.
 
     Returns the updated dict, or None when the line is not a (first) video/audio stream line."""
-    if "Stream #0:" not in line or "Output #" in line:
+    if "Stream #0:" not in line:
         return None
     info = dict(info or {})
     m = _VIDEO_RE.search(line)
@@ -568,13 +577,16 @@ class StreamManager:
         while True:
             proc = session.proc
             assert proc is not None and proc.stderr is not None
+            reading_input = True  # input Stream lines come before "Output #"; later ones are our own transcode
             while True:
                 line = await proc.stderr.readline()
                 if not line:
                     break
                 level, text = split_log_level(line.decode(errors="replace").strip())
                 if text:
-                    if level == "info":
+                    if level == "info" and reading_input and is_output_boundary(text):
+                        reading_input = False
+                    if level == "info" and reading_input:
                         found = parse_source_line(text, session.source)
                         if found is not None:
                             session.source = found

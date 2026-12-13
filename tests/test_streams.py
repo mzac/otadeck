@@ -353,3 +353,22 @@ def test_ffmpeg_sample_source():
             info = parse_source_line(text, info) or info
     assert (info["codec"], info["width"], info["height"], info["interlaced"]) == ("mpeg2video", 1920, 1080, True)
     assert source_label(info) == "1080i"
+
+
+def test_output_boundary_and_sizeless_input():
+    from backend.hdhomerun.streams import is_output_boundary
+
+    inp = "Stream #0:0[0x31]: Video: mpeg2video ([2][0][0][0] / 0x0002), none(tv, top first), 29.97 fps, 29.97 tbr, 90k tbn"
+    out = "Stream #0:0: Video: h264, yuv420p(tv, progressive), 640x360 [SAR 1:1 DAR 16:9], q=2-31, 800 kb/s, 30 fps, 90k tbn"
+    assert parse_source_line(inp) is None  # no size yet: stay unknown
+    assert not is_output_boundary(inp)
+    assert is_output_boundary("Output #0, hls, to '/tmp/x/index.m3u8':")
+    assert is_output_boundary("Stream #0:0 -> #0:0 (mpeg2video (native) -> h264 (libx264))")
+    assert is_output_boundary("Stream mapping:")
+    # The drain loop stops parsing at the boundary, so the output line is never offered as the source.
+    info = None
+    for text in [inp, "Output #0, hls, to 'x':", out]:
+        if is_output_boundary(text):
+            break
+        info = parse_source_line(text, info) or info
+    assert info is None
