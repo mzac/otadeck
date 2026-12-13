@@ -189,8 +189,16 @@ const TOPICS: Topic[] = [
           that person pick a new one at their next sign-in.
         </Q>
         <Q q="Stream limit">
-          <Key>Max simultaneous streams</Key> is shared by everyone, including other apps, and can never be more than your tuner
-          count. See who's watching under <Key>Active streams</Key>, and stop streams there.
+          <Key>Max tuners TunerDeck may use</Key> is shared by everyone, including other apps, and can never be more than your
+          tuner count. People watching the same channel share one tuner. See who's watching under <Key>Active streams</Key>,
+          and stop streams there; <Key>Stop channel</Key> frees the tuner straight away. The counter at the top shows the tuners
+          TunerDeck uses; hover over it to see how many the HDHomeRun has free (TVs and other apps use tuners too).
+        </Q>
+        <Q q="Busy server">
+          Turning live video into something a browser can play takes processor power. TunerDeck runs at most 4 of these at once
+          (the <code className="font-mono text-gray-200">MAX_TRANSCODES</code> setting). When they are all in use, a new viewer
+          of a channel that is already playing at another quality joins that one instead (the tile shows the quality it got).
+          Otherwise they see “The server is busy”.
         </Q>
         <Q q="Backups and upgrades">
           Settings → Admin → <Key>Backup</Key> → <Key>Download backup</Key> saves a zip with your users, favorites, settings and
@@ -241,6 +249,18 @@ const TOPICS: Topic[] = [
         <Q q="“All tuners are in use”">
           Every tuner is busy, maybe with a TV, the HDHomeRun app or another program. Stop a stream (✕) and try again. Admins
           can see what each tuner is doing in Settings → HDHomeRun.
+        </Q>
+        <Q q="“The server is busy”">
+          The server is already converting as many channels as it is set up for. Pick a lower quality, or a channel someone is
+          already watching. An admin can raise <code className="font-mono text-gray-200">MAX_TRANSCODES</code> if the server has
+          the power.
+        </Q>
+        <Q q="“The server is too busy to transcode this channel”">
+          The server's processor can't keep up with that channel right now. Choose a lower quality or watch fewer channels at once.
+        </Q>
+        <Q q="“No audio (AC-4)” on a channel">
+          Some ATSC 3.0 (NextGen TV) channels use AC-4 sound, which TunerDeck can't play yet. The picture plays, without sound.
+          Another app or your TV can play the sound.
         </Q>
         <Q q="“Stream limit reached”">The household limit is reached. Close a tile, or ask an admin to raise the limit.</Q>
         <Q q="“Couldn't lock onto this channel” / “no video”">

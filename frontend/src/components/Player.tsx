@@ -82,6 +82,10 @@ export function Player({ channel, channelName, guide, quality, captions, audible
   const [paused, setPaused] = useState(false)
   const [behind, setBehind] = useState(0)
   const [source, setSource] = useState<SourceInfo | null>(null)
+  // Codec the server can't decode (ATSC 3.0 AC-4): the picture plays, without sound.
+  const [noAudio, setNoAudio] = useState<string | null>(null)
+  // Quality actually served when the server's transcoders were full and it joined another one.
+  const [servedQuality, setServedQuality] = useState<string | null>(null)
   const [stats, setStats] = useState(false) // per tile, off by default, not persisted
   const frags = useRef<FragSample[]>([])
   const [usingHls, setUsingHls] = useState(false)
@@ -136,6 +140,8 @@ export function Player({ channel, channelName, guide, quality, captions, audible
     let sourceTimer: number | undefined
 
     setSource(null)
+    setNoAudio(null)
+    setServedQuality(null)
     setUsingHls(false)
     frags.current = []
     setStatus('starting')
@@ -183,6 +189,8 @@ export function Player({ channel, channelName, guide, quality, captions, audible
         liveSessions.add(s.id)
 
         // Learn the source format (480i/1080i/…); poll only until it is known.
+        if (s.audio_unsupported) setNoAudio(s.audio_unsupported)
+        if (s.requested_quality) setServedQuality(s.quality)
         if (s.source) setSource(s.source)
         else {
           let tries = 0
@@ -192,6 +200,7 @@ export function Player({ channel, channelName, guide, quality, captions, audible
               const mine = (await api.streams()).streams.find((x) => x.id === s.id)
               if (cancelled) return
               if (mine?.source) setSource(mine.source)
+              if (mine?.audio_unsupported) setNoAudio(mine.audio_unsupported)
               if (mine?.source || !mine || mine.error || tries >= 40) window.clearInterval(sourceTimer)
             } catch { /* keep trying */ }
           }, 1500)
@@ -531,6 +540,17 @@ export function Player({ channel, channelName, guide, quality, captions, audible
         </div>
       )}
 
+      {/* The top bar fades away; a silent channel keeps a small reminder while it is hidden. */}
+      {noAudio && !show && (
+        <span
+          data-testid="no-audio-badge"
+          className="absolute left-2 top-2 pointer-events-none inline-flex items-center gap-1 rounded border border-warning/60 bg-black/60 px-1.5 py-px text-[10px] font-semibold leading-tight text-warning"
+        >
+          <VolumeX className="w-3 h-3" aria-hidden />
+          No audio ({noAudio})
+        </span>
+      )}
+
       {/* Top bar: channel + now playing */}
       <div
         className={`absolute inset-x-0 top-0 p-2 sm:p-3 bg-gradient-to-b from-black/80 to-transparent text-white transition-opacity duration-300 pointer-events-none ${
@@ -541,6 +561,25 @@ export function Player({ channel, channelName, guide, quality, captions, audible
           <ChannelLogo src={guide?.ImageURL} size="sm" />
           <span className="font-mono text-xs text-white/70">{channel}</span>
           <span className="text-sm font-semibold truncate">{channelName}</span>
+          {noAudio && (
+            <span
+              data-testid="no-audio-badge"
+              title="This channel's sound (AC-4) can't be played here. The picture plays without sound."
+              className="shrink-0 inline-flex items-center gap-1 rounded border border-warning/60 bg-black/40 px-1.5 py-px text-[10px] font-semibold leading-tight text-warning"
+            >
+              <VolumeX className="w-3 h-3" aria-hidden />
+              No audio ({noAudio})
+            </span>
+          )}
+          {servedQuality && (
+            <span
+              data-testid="quality-badge"
+              title="The server is busy, so you joined an encoder already running for this channel at this quality."
+              className="shrink-0 rounded border border-white/30 bg-black/40 px-1.5 py-px text-[10px] font-semibold leading-tight text-white/90"
+            >
+              {servedQuality} quality
+            </span>
+          )}
           {source && (
             <span
               data-testid="source-badge"

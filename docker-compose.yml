@@ -16,7 +16,9 @@ services:
     volumes:
       - tunerdeck-data:/data            # users, settings, session secret
     tmpfs:
-      - /tmp/tunerdeck-hls:size=512m,uid=1000,gid=1000   # live video segments (RAM)
+      - /tmp/tunerdeck-hls:size=512m,uid=1000,gid=1000   # live video segments (RAM, counts toward the container's memory)
+    # RAM sizing: ~2 GB covers the default MAX_TRANSCODES=4 plus the segment folder above.
+    # mem_limit: 2g
 
 volumes:
   tunerdeck-data:

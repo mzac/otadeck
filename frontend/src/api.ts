@@ -147,6 +147,10 @@ export interface StreamInfo {
   channel_name: string
   /** "source" = original broadcast passed through to an external app */
   quality: Quality | 'source'
+  /** set when the server put you on another quality because its transcoders are busy */
+  requested_quality?: Quality | null
+  /** audio codec the server can't decode (ATSC 3.0 "AC-4"): the channel plays without sound */
+  audio_unsupported?: string | null
   started_at: number
   running: boolean
   error: string | null
@@ -196,7 +200,7 @@ export const api = {
   version: () => request<VersionInfo>('/api/system/version'),
   diagnostics: () => request<Record<string, any>>('/api/system/diagnostics'),
 
-  streams: () => request<{ active: number; tuners_in_use: number; viewers: number; limit: number; streams: StreamInfo[] }>('/api/streams'),
+  streams: () => request<{ active: number; tuners_in_use: number; tuners_free: number | null; viewers: number; limit: number; streams: StreamInfo[] }>('/api/streams'),
   /** Browser tiles always get an HLS playlist. */
   startStream: (channel: string, quality?: Quality) =>
     request<StreamInfo & { kind: 'hls'; playlist: string }>('/api/streams', json('POST', { channel, quality })),

@@ -5,6 +5,9 @@ All notable changes are documented here. This project follows [Semantic Versioni
 ## [Unreleased]
 
 ### Added
+- **Transcode budget**: `MAX_TRANSCODES` (default 4, `0` = unlimited) caps concurrent ffmpeg transcodes (shared HLS encoders and transcoded M3U streams). When it is full, a viewer joins the channel's existing encoder at another quality (the tile shows the quality it got), otherwise sees "The server is busy". x264 uses `-threads 2` (`FFMPEG_THREADS`).
+- **Free tuners from the device**: `GET /api/streams` returns `tuners_free` (from the HDHomeRun's `/status.json`, so TVs and other apps count); the header counter's tooltip shows it.
+- **ATSC 3.0**: channels with HEVC video and AC-4 audio play video-only with a "No audio (AC-4)" badge instead of failing, and the channel list shows an "ATSC 3.0" hint. The fake tuner has test channels 8.1 and 8.2 (10-bit HEVC).
 - **Backups and safe upgrades**: the database has a schema version; before any migration TunerDeck copies the database and login secret to `/data/backups/pre-upgrade-*/` (newest 5 kept). `python -m backend.cli backup` / `restore`, and Settings → Backup → Download backup (admins). Upgrading from v0.1.0 is covered by a test.
 - **Use with other apps** ([#6](https://github.com/mzac/tunerdeck/issues/6)): personal M3U playlists (all channels / favorites), XMLTV guide and per-channel stream links for VLC, Kodi, TiviMate, Jellyfin… Original quality (passthrough, no CPU) or transcoded. Streams count toward the limit and show in Active streams. The per-user key can be regenerated or turned off, and is redacted from logs.
 - Favorites in the Guide: a ☆ on every channel, in the show details, and a ★ Favorites filter shared with the channel list ([#6](https://github.com/mzac/tunerdeck/issues/6)).
@@ -14,6 +17,9 @@ All notable changes are documented here. This project follows [Semantic Versioni
 - `PUBLIC_URL` for the address written into playlist links.
 
 ### Changed
+- Tuners are released faster: one ~5 s linger per channel instead of two back to back, and admin **Stop channel** / removing a user free the tuner immediately.
+- "Max simultaneous streams" is now worded "Max tuners TunerDeck may use" everywhere.
+- Kubernetes example: memory limit 2Gi (4 transcodes plus the Memory-backed HLS volume); compose and docker examples mention RAM sizing.
 - Saving account preferences is now a partial update: only the settings sent change, unknown settings are rejected, so future account-level preferences can't be wiped by saving favorites.
 - Closed captions are drawn by TunerDeck: large (about 5% of the tile height), bottom-centred, Netflix-style white text with a soft shadow and no box, in screen order, each held long enough to read. iPhone's native fullscreen uses the system captions. The CC list entry is named "English".
 - Settings on phones is an iOS-style list of sections; each opens full-screen with "‹ Settings". Sections are in alphabetical order within each group.
@@ -21,6 +27,8 @@ All notable changes are documented here. This project follows [Semantic Versioni
 - The same channel can't be opened in two tiles: tapping it selects the existing tile.
 
 ### Fixed
+- Joining a channel while its source was closing could fail with "This channel is no longer streaming".
+- A server-side encoder that can't keep up now says "The server is too busy to transcode this channel right now" instead of blaming the viewer's connection.
 - Several TunerDecks on one host (different ports) no longer sign each other out: the session cookie name is per instance.
 - A restart or network drop no longer sends you to the login page; the app shows "Reconnecting to TunerDeck…" and recovers.
 - "No captions on this channel" only appears when you turned CC on for that tile, not for tiles captioned automatically by "Only on muted tiles".

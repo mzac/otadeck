@@ -83,6 +83,8 @@ async def lifespan(app: FastAPI):
         ffmpeg=ffmpeg,
         idle_timeout=config.STREAM_IDLE_TIMEOUT,
         preset=os.getenv("FFMPEG_PRESET", "veryfast"),
+        max_transcodes=config.MAX_TRANSCODES,
+        threads=config.FFMPEG_THREADS,
     )
     app.state.streams.start_reaper()
     logger.info("TunerDeck %s started", config.VERSION)

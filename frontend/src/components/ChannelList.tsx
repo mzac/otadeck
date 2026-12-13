@@ -6,6 +6,10 @@ import { MAX_TILES, useWatch } from '../store/watch'
 import { currentProgram, progress } from '../lib/time'
 import { ChannelLogo } from './ChannelLogo'
 
+/** The lineup's codecs are the only hint: ATSC 3.0 (NextGen TV) carries HEVC video and AC-4 audio. */
+const isAtsc3 = (c: { VideoCodec?: string; AudioCodec?: string }) =>
+  c.VideoCodec?.toUpperCase() === 'HEVC' || c.AudioCodec?.toUpperCase() === 'AC4'
+
 /** Searchable channel list. Tap a row to tune the selected tile; tap + to
  *  open the channel in an extra tile (up to 4). */
 export function ChannelList({ onPicked }: { onPicked?: () => void }) {
@@ -71,6 +75,7 @@ export function ChannelList({ onPicked }: { onPicked?: () => void }) {
                     <span className="text-sm font-semibold truncate">{c.GuideName}</span>
                     {isPlaying && <span className="w-1.5 h-1.5 rounded-full bg-danger flex-shrink-0" title="Playing" />}
                     {c.DRM ? <span className="text-[10px] text-muted">DRM</span> : null}
+                    {isAtsc3(c) ? <span data-testid="atsc3-hint" title="ATSC 3.0 (NextGen TV) broadcast" className="shrink-0 rounded border border-surface-4 px-1 text-[10px] leading-tight text-muted">ATSC 3.0</span> : null}
                   </div>
                   {prog ? (
                     <>

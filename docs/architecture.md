@@ -148,6 +148,38 @@ becomes a real `503` with the HDHomeRun's reason rather than an empty stream.
 The XMLTV is the SiliconDust guide, fetched forward in steps to cover about
 24 hours. Channel ids match the M3U's `tvg-id`.
 
+## Tuner sharing and the transcode budget
+
+One `ChannelSource` (one HDHomeRun connection, one tuner) serves a channel; each
+`(channel, quality)` has one `HlsEncoder` (one ffmpeg) fed from it; viewers
+share both. Lifetimes:
+
+- An encoder outlives its last viewer by **one** ~5 s linger (reloads re-use it). The source follows its last subscriber (encoder or direct viewer) at once, so a channel is held for one linger, not two.
+- Admin **Stop channel** and `stop_user` skip the linger: the encoder and the tuner connection close immediately.
+- A new encoder subscribes to the source *before* its awaited ffmpeg spawn, so a source can't linger-close under a joining viewer.
+- An encoder that can't keep up is cut off with "The server is too busy to transcode this channel right now" (a viewer's own slow connection gets "Your connection was too slow").
+
+`MAX_TRANSCODES` (default 4, `0` = unlimited) caps live ffmpeg transcodes: HLS
+encoders plus transcoded M3U streams. A viewer needing a *new* encoder when the
+budget is full joins the channel's existing encoder at the closest other quality
+(the API reports the actual `quality`); with none to join, an encoder that only
+lingers is evicted, and otherwise the request fails with 429 "The server is
+busy". x264 runs with `-threads FFMPEG_THREADS` (default 2).
+
+`GET /api/streams` also returns `tuners_free`, from the device's `/status.json`
+(cached 3 s), so the header can say how many tuners are free on the device
+including TVs and other apps; `tuners_in_use` stays TunerDeck's own count.
+
+## ATSC 3.0
+
+ATSC 3.0 (NextGen TV) channels carry HEVC video and AC-4 audio. ffmpeg identifies
+AC-4 but has no decoder, so TunerDeck plays those channels **video-only**: when the
+lineup says `AudioCodec` AC4 (or ffmpeg reports an `ac4` stream), the encoder runs
+without audio instead of failing, and the tile shows "No audio (AC-4)". HEVC
+10-bit sources are converted to 8-bit yuv420p like everything else. The channel
+list shows a small "ATSC 3.0" hint when the lineup codecs are HEVC/AC-4. The fake
+tuner serves test channels 8.1 and 8.2 (10-bit) built this way.
+
 ## Stream limit
 
 ```

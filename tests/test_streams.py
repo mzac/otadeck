@@ -752,3 +752,255 @@ async def test_keepalive_prevents_reap(client, stub_device):
     assert (await client.post(f"/api/streams/{s['id']}/keepalive")).status_code == 401
     await login(client, "other", "otherpw")
     assert (await client.post(f"/api/streams/{s['id']}/keepalive")).status_code == 404
+
+
+# ── hardening: linger, release, budget, wording ──────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_join_vs_linger_race_never_fails(tmp_path):
+    """Join right around the moment the linger fires: the joiner must never land on a closing source."""
+    import random
+
+    rng = random.Random(7)
+    up = FakeUpstream()
+    m = make_manager(tmp_path, up)
+    m.linger = 0.02
+    failures = []
+    for i in range(60):
+        first = await m.start(**join_kw("1", "low", f"a{i}"))
+        await m.stop(first.id)  # the encoder (and so the channel) now lingers
+        await asyncio.sleep(rng.uniform(0.0, 0.04))  # straddle the linger deadline
+        v = await m.start(**join_kw("1", "low", f"b{i}"))
+        await asyncio.sleep(rng.uniform(0.0, 0.03))
+        if v.error is not None or v.encoder is None or v.encoder.dead or not v.encoder.source.live:
+            failures.append((i, v.error))
+        await m.stop(v.id, immediate=True)
+    assert failures == []
+    await m.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_fresh_source_survives_a_slow_ffmpeg_spawn(tmp_path):
+    """A brand-new source must not linger-close while its first encoder is still being spawned."""
+    up = FakeUpstream()
+    m = make_manager(tmp_path, up)
+    m.linger = 0.05
+    real = asyncio.create_subprocess_exec
+
+    async def slow_spawn(*a, **kw):
+        await asyncio.sleep(0.2)  # longer than the linger
+        return await real(*a, **kw)
+
+    import backend.hdhomerun.streams as streams_mod
+
+    streams_mod.asyncio.create_subprocess_exec = slow_spawn
+    try:
+        v = await m.start(**join_kw("1", "low"))
+    finally:
+        streams_mod.asyncio.create_subprocess_exec = real
+    assert v.error is None and v.encoder.source.live and m.tuners_in_use() == 1
+    await m.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_single_linger_per_channel(tmp_path):
+    up = FakeUpstream()
+    m = make_manager(tmp_path, up)
+    m.linger = 0.4
+    v = await m.start(**join_kw())
+    assert await m.wait_for_playlist(v, timeout=5)
+    t0 = time.monotonic()
+    await m.stop(v.id)
+    await asyncio.sleep(0.2)
+    assert m.sources and m.encoders and up.active == 1  # still inside the linger
+    assert await eventually(lambda: not m.sources and not m.encoders and up.active == 0, timeout=1.5)
+    # encoder + source closed together after ONE linger, not two back to back
+    assert time.monotonic() - t0 < 0.4 * 1.8
+    await m.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_direct_viewer_leaving_releases_the_source_at_once(tmp_path):
+    up = FakeUpstream()
+    m = make_manager(tmp_path, up)
+    m.linger = 30
+    v = await m.start_direct(**join_kw("1", "source"))
+    await m.stop(v.id)
+    assert await eventually(lambda: up.active == 0 and not m.sources, timeout=1)
+    await m.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_stop_channel_and_stop_user_release_immediately(tmp_path):
+    up = FakeUpstream()
+    m = make_manager(tmp_path, up)
+    m.linger = 30  # a linger would be visible
+    a = await m.start(**join_kw("1", "low", "alice"))
+    await m.start(**join_kw("2", "low", "bob"))
+    assert await m.wait_for_playlist(a, timeout=5)
+    t0 = time.monotonic()
+    assert await m.stop_channel("1") == 1
+    assert "1" not in m.sources and not any(k[0] == "1" for k in m.encoders)
+    assert await eventually(lambda: up.active == 1, timeout=1)
+    assert await m.stop_user("bob") == 1
+    assert m.sources == {} and m.encoders == {}
+    assert await eventually(lambda: up.active == 0, timeout=1)
+    assert time.monotonic() - t0 < 2
+    await m.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_stop_channel_also_drops_a_lingering_encoder(tmp_path):
+    up = FakeUpstream()
+    m = make_manager(tmp_path, up)
+    m.linger = 30
+    v = await m.start(**join_kw("1", "low"))
+    await m.stop(v.id)  # encoder lingers with no viewers
+    assert await m.stop_channel("1") == 0
+    assert m.sources == {} and m.encoders == {}
+    await m.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_slow_encoder_is_told_the_server_is_busy(tmp_path, caplog):
+    up = FakeUpstream()
+    up.interval = 0.001
+    m = make_manager(tmp_path, up)
+    m.queue_size = 2
+    v = await m.start_direct(**join_kw(quality="low"))  # transcoded external viewer, never read
+    with caplog.at_level("WARNING"):
+        assert await eventually(lambda: v.error is not None)
+    assert v.error == "The server is too busy to transcode this channel right now."
+    assert "too slow" not in v.error
+    assert any("too busy" in r.getMessage() for r in caplog.records)
+    await m.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_budget_second_quality_joins_existing_encoder(tmp_path):
+    up = FakeUpstream()
+    m = make_manager(tmp_path, up, max_transcodes=1)
+    a = await m.start(**join_kw("1", "low", "alice"))
+    b = await m.start(**join_kw("1", "high", "bob"))
+    assert b.encoder is a.encoder and len(m.encoders) == 1
+    assert b.quality == "low" and b.requested_quality == "high"  # the quality actually served
+    assert m.public(b)["quality"] == "low" and m.public(a)["requested_quality"] is None
+    with pytest.raises(StreamLimitError, match="The server is busy"):
+        await m.start(**join_kw("2", "low", "carol"))
+    assert "2" not in m.sources  # nothing was opened for the refused viewer
+    await m.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_budget_unlimited_and_default(tmp_path):
+    up = FakeUpstream()
+    m = make_manager(tmp_path, up, max_transcodes=0)
+    for i, q in enumerate(("low", "medium", "high")):
+        await m.start(**join_kw("1", q, f"u{i}"))
+    assert len(m.encoders) == 3
+    assert StreamManager(hls_root=tmp_path).max_transcodes == 4
+    await m.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_budget_counts_transcoded_m3u_streams(tmp_path):
+    up = FakeUpstream()
+    m = make_manager(tmp_path, up, max_transcodes=1)
+    d = await m.start_direct(**join_kw("1", "medium", "alice"))  # transcoded external viewer
+    assert m.transcodes_in_use() == 1
+    with pytest.raises(StreamLimitError, match="The server is busy"):
+        await m.start(**join_kw("2", "low", "bob"))
+    with pytest.raises(StreamLimitError, match="The server is busy"):
+        await m.start_direct(**join_kw("2", "low", "bob"))
+    await m.start_direct(**join_kw("1", "source", "bob"))  # passthrough costs no transcode
+    await m.stop(d.id)
+    v = await m.start(**join_kw("2", "low", "bob"))
+    assert m.transcodes_in_use() == 1
+    with pytest.raises(StreamLimitError):
+        await m.start_direct(**join_kw("1", "low", "carol"))
+    assert v.encoder is not None
+    await m.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_budget_evicts_an_idle_lingering_encoder(tmp_path):
+    up = FakeUpstream()
+    m = make_manager(tmp_path, up, max_transcodes=1)
+    m.linger = 30
+    a = await m.start(**join_kw("1", "low"))
+    await m.stop(a.id)  # lingers, holds the only transcode slot
+    b = await m.start(**join_kw("2", "low"))
+    assert b.error is None and list(m.encoders) == [("2", "low")]
+    await m.shutdown()
+
+
+def test_ffmpeg_threads_and_video_only():
+    cmd = build_ffmpeg_cmd("ffmpeg", None, "low", output="mpegts", threads=3)
+    assert cmd[cmd.index("-threads") + 1] == "3" and cmd.index("-threads") > cmd.index("libx264")
+    assert cmd[cmd.index("-threads") + 1] == "3"
+    assert "format=yuv420p" in " ".join(cmd)  # 10-bit HEVC comes out 8-bit
+    silent = build_ffmpeg_cmd("ffmpeg", None, "low", output="mpegts", audio=False)
+    assert "-an" in silent and "aac" not in silent and "0:a:0?" not in silent
+
+
+@pytest.mark.asyncio
+async def test_ac4_channel_plays_video_only_after_one_retry(tmp_path, monkeypatch):
+    monkeypatch.setenv("FAKE_AC4", "1")
+    up = FakeUpstream()
+    m = make_manager(tmp_path, up)
+    v = await m.start(**join_kw("1", "low"))
+    assert await m.wait_for_playlist(v, timeout=5)
+    assert v.error is None and v.encoder.running and v.encoder.attempts == 2
+    assert m.public(v)["audio_unsupported"] == "AC-4"
+    assert m.public(v)["source"]["audio_codec"] == "ac4"
+    assert m.tuners_in_use() == 1  # the retry never dropped the tuner
+    await m.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_lineup_ac4_hint_skips_the_failed_attempt(tmp_path, monkeypatch):
+    monkeypatch.setenv("FAKE_AC4", "1")
+    up = FakeUpstream()
+    m = make_manager(tmp_path, up)
+    v = await m.start(**{**join_kw("1", "low"), "audio_codec": "AC4"})
+    assert await m.wait_for_playlist(v, timeout=5)
+    assert v.encoder.attempts == 1 and m.public(v)["audio_unsupported"] == "AC-4"
+    await m.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_api_busy_budget_is_429_and_reports_actual_quality(client, stub_device):
+    await login(client)
+    app.state.streams.max_transcodes = 1
+    r = await client.post("/api/streams", json={"channel": "2.1", "quality": "low"})
+    assert r.status_code == 201
+    r = await client.post("/api/streams", json={"channel": "2.1", "quality": "high"})
+    assert r.status_code == 201 and r.json()["quality"] == "low" and r.json()["requested_quality"] == "high"
+    r = await client.post("/api/streams", json={"channel": "4.1", "quality": "low"})
+    assert r.status_code == 429 and "try a lower quality or a channel that's already playing" in r.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_streams_report_tuners_free_from_device_status(client, stub_device):
+    await login(client)
+
+    class WithStatus(StubDevice):
+        async def tuners(self):
+            return [
+                {"number": 0, "Resource": "tuner0", "VctNumber": "2.1", "Frequency": 1},  # a TV
+                {"number": 1, "Resource": "tuner1"},
+                {"number": 2, "Resource": "tuner2"},
+            ]
+
+    app.dependency_overrides[get_device] = lambda: WithStatus(host="hdhr")
+    assert (await client.get("/api/streams")).json()["tuners_free"] == 2
+
+    class Down(StubDevice):
+        async def tuners(self):
+            from backend.hdhomerun.client import DeviceError
+
+            raise DeviceError("down")
+
+    app.dependency_overrides[get_device] = lambda: Down(host="hdhr")
+    assert (await client.get("/api/streams")).json()["tuners_free"] is None

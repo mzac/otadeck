@@ -133,6 +133,20 @@ class HDHomeRunClient:
             out.append({"number": num, **item})
         return out
 
+    async def tuners_free(self) -> int | None:
+        """Tuners the device reports as idle (TVs and other apps count as busy), or None if unknown.
+
+        Cached for a few seconds: the header polls this."""
+        if (hit := self._cached("tuners_free")) is not None:
+            return hit[0]  # type: ignore[index]
+        try:
+            tuners = await self.tuners()
+        except DeviceError:
+            tuners = []
+        free = sum(1 for t in tuners if set(t) <= {"Resource", "number"}) if tuners else None
+        self._store("tuners_free", [free], 3)
+        return free
+
     async def start_scan(self) -> None:
         if not self.host:
             raise DeviceError("No HDHomeRun configured")

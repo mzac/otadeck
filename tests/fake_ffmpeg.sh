@@ -12,7 +12,13 @@ dir=$(dirname "$last")
 # Like ffmpeg, produce nothing until the input delivers data; fail on immediate EOF.
 if [ "$(dd bs=188 count=1 2>/dev/null | wc -c)" = "0" ]; then echo "[error] pipe:0: Invalid data found when processing input" >&2; exit 1; fi
 echo "[info] Stream #0:0[0x31]: Video: mpeg2video (Main), yuv420p(tv, top first), 1920x1080 [SAR 1:1 DAR 16:9], 29.97 fps, 29.97 tbr, 90k tbn" >&2
-echo "[info] Stream #0:1[0x34]: Audio: ac3, 48000 Hz, 5.1(side), fltp, 384 kb/s" >&2
+if [ -n "$FAKE_AC4" ]; then
+  # ATSC 3.0 audio: identified by the demuxer, but there is no decoder. Fails only when asked to map it.
+  echo "[info] Stream #0:1[0x34]: Audio: ac4, 48000 Hz, 5.1(side), fltp" >&2
+  case " $* " in *" 0:a:0? "*) echo "[error] Decoding requested, but no decoder found for: ac4" >&2; exit 1;; esac
+else
+  echo "[info] Stream #0:1[0x34]: Audio: ac3, 48000 Hz, 5.1(side), fltp, 384 kb/s" >&2
+fi
 case "$last" in *%v.m3u8) last="$dir/index.m3u8"; printf '#EXTM3U\n#EXT-X-MEDIA:TYPE=CLOSED-CAPTIONS,GROUP-ID="cc",NAME="CC1",LANGUAGE="en",INSTREAM-ID="CC1"\n#EXT-X-STREAM-INF:BANDWIDTH=1,CLOSED-CAPTIONS="cc"\nindex.m3u8\n' > "$dir/master.m3u8";; esac
 printf 'segment' > "$dir/seg_00000.ts"
 printf '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2.0,\nseg_00000.ts\n' > "$last"

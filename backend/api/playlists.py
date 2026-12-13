@@ -257,10 +257,12 @@ async def _passthrough(viewer: Viewer) -> AsyncIterator[bytes]:
         yield chunk
 
 
-async def _transcoded(viewer: Viewer, ffmpeg: str, preset: str) -> AsyncIterator[bytes]:
+async def _transcoded(viewer: Viewer, ffmpeg: str, preset: str, threads: int = 2) -> AsyncIterator[bytes]:
     """H.264/AAC MPEG-TS from this viewer's own ffmpeg (fed from the shared source) — plays on anything."""
     assert viewer.sub is not None
-    cmd = build_ffmpeg_cmd(ffmpeg, None, viewer.quality, preset, output="mpegts")
+    cmd = build_ffmpeg_cmd(
+        ffmpeg, None, viewer.quality, preset, output="mpegts", threads=threads, audio=not viewer.audio_unsupported
+    )
     proc = await asyncio.create_subprocess_exec(
         *cmd, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
     )
@@ -328,6 +330,7 @@ async def stream_channel(
             source_url=str(ch["URL"]),
             quality=quality,
             limit=await _effective_limit(settings, dev),
+            audio_codec=str(ch.get("AudioCodec") or ""),
         )
     except StreamLimitError as exc:
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
@@ -336,7 +339,7 @@ async def stream_channel(
         source = _passthrough(viewer)
     else:
         ffmpeg = shutil.which(manager.ffmpeg) or manager.ffmpeg
-        source = _transcoded(viewer, ffmpeg, manager.preset)
+        source = _transcoded(viewer, ffmpeg, manager.preset, manager.threads)
 
     # Wait for the first bytes before answering, so a refused tuner becomes a
     # proper HTTP error instead of an empty 200 the player can't explain.

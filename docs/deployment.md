@@ -27,7 +27,7 @@ docker run -d --name tunerdeck --restart unless-stopped \
   ghcr.io/mzac/tunerdeck:latest
 ```
 
-- `--tmpfs` keeps video segments in RAM, which saves SD-card and SSD writes. It's optional, but recommended.
+- `--tmpfs` keeps video segments in RAM, which saves SD-card and SSD writes. It's optional, but recommended. That RAM counts toward any `--memory` limit you set: allow about 2 GB for the default 4 transcodes (`MAX_TRANSCODES`).
 - The app runs as UID/GID 1000 by default. At startup the container makes `/data` writable for that user, so named volumes **and** bind mounts (`-v ./data:/data`) work without a manual `chown`. To match your own user instead, add `-e PUID=$(id -u) -e PGID=$(id -g)`.
 - When the container is started as non-root (`docker --user`, Kubernetes `runAsUser`), it skips that step. `/data` must then already be writable, and if it isn't, TunerDeck stops with a clear message.
 
@@ -70,7 +70,7 @@ What you get:
 |---|---|
 | `Deployment` | 1 replica, `Recreate` strategy (SQLite + in-process sessions), non-root, all capabilities dropped |
 | `PersistentVolumeClaim` | 256 Mi for `/data` |
-| `emptyDir` (Memory) | 512 Mi for HLS segments |
+| `emptyDir` (Memory) | 512 Mi for HLS segments. Memory-backed, so it **counts toward the container's memory limit** |
 | `Service` | ClusterIP on port 80 |
 | `Ingress` | example in `ingress.yaml` (uncomment it in `kustomization.yaml`) |
 
@@ -82,8 +82,11 @@ If your cluster can't route to the LAN, add `hostNetwork: true` to the pod spec.
 off proxy buffering so segments aren't delayed, and set `COOKIE_SECURE: "true"`
 in the ConfigMap when using TLS.
 
-**Resources:** each active stream is one ffmpeg using roughly 0.3–1 core, so
-size `limits.cpu` for `MAX_STREAMS` at your chosen quality.
+**Resources:** each transcode is one ffmpeg using roughly 0.3–1 core and 150–250 MB
+of RAM; `MAX_TRANSCODES` (default 4) caps how many run at once. The example sets
+`limits.memory: 2Gi`, enough for 4 transcodes plus the Memory-backed HLS `emptyDir`
+(which counts toward that limit). Size `limits.cpu` for `MAX_TRANSCODES` at your
+chosen quality, and lower `MAX_TRANSCODES` on a small machine.
 
 ## Reverse proxies and HTTPS
 

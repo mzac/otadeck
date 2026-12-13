@@ -61,6 +61,8 @@ async def list_streams(
     return {
         "limit": await _effective_limit(settings, dev),
         "tuners_in_use": in_use,
+        # Idle tuners according to the device itself (counts TVs and other apps too); null if unknown.
+        "tuners_free": await dev.tuners_free(),
         "viewers": manager.viewer_count(),
         "active": in_use,  # compatibility: what "active" meant before tuner sharing
         "streams": visible,
@@ -92,6 +94,7 @@ async def start_stream(
             source_url=str(channel["URL"]),
             quality=body.quality or settings.default_quality,
             limit=await _effective_limit(settings, dev),
+            audio_codec=str(channel.get("AudioCodec") or ""),
         )
     except StreamLimitError as exc:
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))

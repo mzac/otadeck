@@ -11,7 +11,7 @@
 Three terminals:
 
 ```bash
-# 1. fake HDHomeRun on :5004 (8 test channels, 4 tuners, guide)
+# 1. fake HDHomeRun on :5004 (10 test channels incl. ATSC 3.0 test channels 8.1/8.2 with HEVC + AC-4, 4 tuners, guide)
 python -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
 cd tools/fake-hdhomerun && FAKE_BASE_URL=http://127.0.0.1:5004 uvicorn fake_hdhomerun:app --port 5004

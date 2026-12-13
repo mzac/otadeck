@@ -11,6 +11,8 @@ interface TvState {
   error: string | null
   streamLimit: number
   activeStreams: number
+  /** idle tuners according to the device itself (TVs and other apps count as busy); null = unknown */
+  tunersFree: number | null
   viewers: number
   version: VersionInfo | null
   loadVersion: () => Promise<void>
@@ -38,6 +40,7 @@ export const useTv = create<TvState>((set, get) => ({
   error: null,
   streamLimit: 4,
   activeStreams: 0,
+  tunersFree: null,
   viewers: 0,
   version: null,
 
@@ -117,7 +120,7 @@ export const useTv = create<TvState>((set, get) => ({
   refreshStreams: async () => {
     try {
       const s = await api.streams()
-      set({ streamLimit: s.limit, activeStreams: s.tuners_in_use, viewers: s.viewers })
+      set({ streamLimit: s.limit, activeStreams: s.tuners_in_use, tunersFree: s.tuners_free ?? null, viewers: s.viewers })
     } catch { /* ignore */ }
   },
 }))

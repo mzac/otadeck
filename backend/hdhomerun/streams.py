@@ -16,9 +16,12 @@ fans the MPEG-TS out to everybody who watches it.
 Why HLS (and not fMP4-over-WebSocket)? iPhone Safari has no Media Source
 Extensions, so HLS is the only thing that plays live video on every browser.
 
-Encoders and sources outlive their last consumer by a short linger, so a page
-reload or quick re-tune doesn't churn a tuner. Viewers nobody is fetching (tab
-closed, phone locked) are reaped after STREAM_IDLE_TIMEOUT seconds.
+An encoder outlives its last viewer by one short linger (LINGER_SECONDS), so a
+page reload or quick re-tune doesn't churn a tuner; the source closes as soon as
+its last subscriber (encoder or direct viewer) is gone, so a channel is held for
+one linger, not two. Admin "Stop channel" and stop_user skip the linger. Viewers
+nobody is fetching (tab closed, phone locked) are reaped after STREAM_IDLE_TIMEOUT
+seconds.
 """
 
 from __future__ import annotations
@@ -46,7 +49,7 @@ SEGMENT_SECONDS = 2
 HLS_WINDOW_SEGMENTS = 30
 
 TS_PACKET = 188
-# How long an unused source / encoder stays open before it is closed.
+# How long an unused encoder stays open (and with it the channel's source) before it is closed.
 LINGER_SECONDS = 5.0
 # Chunks a subscriber may have queued before it is dropped (~16 MB of video, several seconds).
 SUBSCRIBER_QUEUE = 512
@@ -68,7 +71,14 @@ QUALITY_PROFILES: dict[str, QualityProfile] = {
 
 
 class StreamLimitError(Exception):
-    """All tuners TunerDeck may use are in use."""
+    """All tuners TunerDeck may use are in use, or the transcode budget is full."""
+
+
+SLOW_VIEWER = "Your connection was too slow to keep up with the stream."
+SLOW_TRANSCODE = "The server is too busy to transcode this channel right now."
+TRANSCODES_BUSY = "The server is busy — try a lower quality or a channel that's already playing"
+# Audio codecs ffmpeg can identify but not decode (ATSC 3.0): such channels play video-only.
+UNDECODABLE_AUDIO = {"ac4": "AC-4"}
 
 
 def build_ffmpeg_cmd(
@@ -78,6 +88,7 @@ def build_ffmpeg_cmd(
     preset: str = "veryfast",
     output: str = "hls",
     audio: bool = True,
+    threads: int = 2,
 ) -> list[str]:
     """Build the ffmpeg argv for one encoder. Pure function — unit tested.
 
@@ -118,12 +129,13 @@ def build_ffmpeg_cmd(
         "pipe:0",
         "-map",
         "0:v:0",
-        "-map",
-        "0:a:0?",
+        *(["-map", "0:a:0?"] if audio else ["-an"]),
         "-vf",
         vf,
         "-c:v",
         "libx264",
+        "-threads",
+        str(max(1, threads)),
         "-preset",
         preset,
         "-tune",
@@ -144,14 +156,7 @@ def build_ffmpeg_cmd(
         str(gop),
         "-sc_threshold",
         "0",
-        "-c:a",
-        "aac",
-        "-b:a",
-        "128k",
-        "-ac",
-        "2",
-        "-ar",
-        "48000",
+        *(["-c:a", "aac", "-b:a", "128k", "-ac", "2", "-ar", "48000"] if audio else []),
     ]
     if output == "mpegts":
         return encode + ["-f", "mpegts", "-muxdelay", "0", "pipe:1"]
@@ -305,8 +310,9 @@ class Subscription:
     get() returns bytes until the stream ends, then None (check .error).
     """
 
-    def __init__(self, source: ChannelSource, maxsize: int):
+    def __init__(self, source: ChannelSource, maxsize: int, slow_error: str = SLOW_VIEWER):
         self.source = source
+        self.slow_error = slow_error  # what the consumer is told if it falls behind
         self.queue: asyncio.Queue[bytes | None] = asyncio.Queue(maxsize)
         self.error: str | None = None
         self.ended = False
@@ -362,6 +368,7 @@ class ChannelSource:
         *,
         retry_delays: tuple[float, ...] = (1.5, 3.0),
         linger: float = LINGER_SECONDS,
+        unsub_linger: float | None = None,
         queue_size: int = SUBSCRIBER_QUEUE,
         transport: httpx.AsyncBaseTransport | None = None,
         on_closed=None,
@@ -369,7 +376,9 @@ class ChannelSource:
         self.channel = channel
         self.url = url
         self.retry_delays = retry_delays
-        self.linger = linger
+        self.linger = linger  # grace for a source nobody has subscribed to yet
+        # Grace after the LAST subscriber leaves (default: same). The manager uses 0: its encoders already linger.
+        self.unsub_linger = linger if unsub_linger is None else unsub_linger
         self.queue_size = queue_size
         self.transport = transport
         self.on_closed = on_closed
@@ -391,8 +400,8 @@ class ChannelSource:
         self._task = asyncio.create_task(self._run())
         self._arm_linger()  # closed again if nobody subscribes
 
-    def subscribe(self, maxsize: int | None = None) -> Subscription:
-        sub = Subscription(self, maxsize or self.queue_size)
+    def subscribe(self, maxsize: int | None = None, slow_error: str = SLOW_VIEWER) -> Subscription:
+        sub = Subscription(self, maxsize or self.queue_size, slow_error)
         if self.ended or self.closing:
             sub.end(self.error or "This channel is no longer streaming.")
             return sub
@@ -403,7 +412,7 @@ class ChannelSource:
     def unsubscribe(self, sub: Subscription) -> None:
         self.subscribers.discard(sub)
         if not self.subscribers:
-            self._arm_linger()
+            self._on_empty()
 
     def close(self) -> None:
         if self.closing:
@@ -420,18 +429,28 @@ class ChannelSource:
 
     # ── internals ──
 
-    def _arm_linger(self) -> None:
+    def _on_empty(self) -> None:
+        """The last subscriber is gone: close now, or after the (shorter) unsubscribe linger."""
+        if self.closing or self.ended:
+            return
+        if self.unsub_linger <= 0:
+            logger.info("Closing unused source %s", self.channel)
+            self.close()
+        else:
+            self._arm_linger(self.unsub_linger)
+
+    def _arm_linger(self, delay: float | None = None) -> None:
         if self.closing or self.ended or (self._linger_task and not self._linger_task.done()):
             return
-        self._linger_task = asyncio.create_task(self._linger())
+        self._linger_task = asyncio.create_task(self._linger(self.linger if delay is None else delay))
 
     def _cancel_linger(self) -> None:
         if self._linger_task and self._linger_task is not asyncio.current_task():
             self._linger_task.cancel()
         self._linger_task = None
 
-    async def _linger(self) -> None:
-        await asyncio.sleep(self.linger)
+    async def _linger(self, delay: float) -> None:
+        await asyncio.sleep(delay)
         if not self.subscribers:
             logger.info("Closing idle source %s", self.channel)
             self._linger_task = None
@@ -449,9 +468,11 @@ class ChannelSource:
     def _fanout(self, chunk: bytes) -> None:
         for sub in list(self.subscribers):
             if not sub.offer(chunk):
-                logger.warning("Dropping slow subscriber of channel %s", self.channel)
+                logger.warning("Dropping slow subscriber of channel %s: %s", self.channel, sub.slow_error)
                 self.subscribers.discard(sub)
-                sub.end("Your connection was too slow to keep up with the stream.", discard=True)
+                sub.end(sub.slow_error, discard=True)
+        if not self.subscribers and not self.closing:
+            self._on_empty()
 
     async def _run(self) -> None:
         try:
@@ -512,6 +533,8 @@ class ChannelSource:
                 chunk = bytes(buf[:n])
                 del buf[:n]
                 self._fanout(chunk)
+                if self.closing:
+                    return
         self.error = "The HDHomeRun stopped sending video."
 
 
@@ -573,6 +596,8 @@ class HlsEncoder:
         preset: str,
         linger: float = LINGER_SECONDS,
         on_closed=None,
+        threads: int = 2,
+        audio_codec: str = "",
     ):
         self.id = uuid.uuid4().hex
         self.channel = channel
@@ -581,13 +606,20 @@ class HlsEncoder:
         self.out_dir = out_dir
         self.ffmpeg = ffmpeg
         self.preset = preset
+        self.threads = threads
         self.linger = linger
         self.on_closed = on_closed
         self.viewers: set[str] = set()
         self.proc: asyncio.subprocess.Process | None = None
         self.error: str | None = None
         self.closing = False
-        self.has_audio = True  # cleared when the source has no audio (var_stream_map can't map a:0)
+        self.has_audio = True  # cleared when the source has no (usable) audio
+        # Name of an audio codec we can't decode (ATSC 3.0 "AC-4"): the channel plays video-only.
+        self.audio_unsupported: str | None = None
+        known = UNDECODABLE_AUDIO.get(audio_codec.lower().replace("-", ""))
+        if known:  # the lineup says so: skip the failed first attempt
+            self.has_audio = False
+            self.audio_unsupported = known
         self.attempts = 0
         self.stderr_tail: deque[str] = deque(maxlen=20)
         self.source_info: dict | None = None  # source format learned from ffmpeg's input description
@@ -633,10 +665,13 @@ class HlsEncoder:
             self._linger_task.cancel()
         self._linger_task = None
 
-    def remove_viewer(self, vid: str) -> None:
+    def remove_viewer(self, vid: str) -> bool:
+        """Returns True when that was the last viewer (the caller may close at once instead of lingering)."""
         self.viewers.discard(vid)
         if not self.viewers:
             self._arm_linger()
+            return True
+        return False
 
     async def close(self) -> None:
         if self.closing:
@@ -673,12 +708,20 @@ class HlsEncoder:
     async def _spawn(self) -> None:
         self.attempts += 1
         self.stderr_tail.clear()
-        cmd = build_ffmpeg_cmd(self.ffmpeg, self.out_dir, self.quality, self.preset, audio=self.has_audio)
-        self.proc = await asyncio.create_subprocess_exec(
-            *cmd, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE
+        cmd = build_ffmpeg_cmd(
+            self.ffmpeg, self.out_dir, self.quality, self.preset, audio=self.has_audio, threads=self.threads
         )
-        self._sub = self.source.subscribe()
-        self._feeder = asyncio.create_task(pump_to_stdin(self._sub, self.proc))
+        # Subscribe BEFORE the awaited spawn: the source can't linger-close under us while ffmpeg starts.
+        sub = self.source.subscribe(slow_error=SLOW_TRANSCODE)
+        try:
+            self.proc = await asyncio.create_subprocess_exec(
+                *cmd, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE
+            )
+        except BaseException:
+            sub.close()
+            raise
+        self._sub = sub
+        self._feeder = asyncio.create_task(pump_to_stdin(sub, self.proc))
 
     async def _watch(self) -> None:
         try:
@@ -728,23 +771,37 @@ class HlsEncoder:
             rc = await proc.wait()
             await asyncio.gather(stderr_task, return_exceptions=True)
             feeder.cancel()
-            sub.close()
             if self.closing:
+                sub.close()
                 return
             if sub.error:
+                sub.close()
                 self.error = sub.error
                 return
             lines = list(self.stderr_tail)
-            if self.has_audio and any("Unable to map stream at a:0" in ln for ln in lines):
-                # Video-only source: the HLS variant map can't include audio.
+            retry_reason = None
+            if self.has_audio:
+                codec = (self.source_info or {}).get("audio_codec")
+                if "Unable to map stream at a:0" in " ".join(lines):
+                    retry_reason = "no audio stream"  # video-only source: the HLS variant map can't include audio
+                elif codec in UNDECODABLE_AUDIO:
+                    self.audio_unsupported = UNDECODABLE_AUDIO[codec]
+                    retry_reason = f"audio {self.audio_unsupported} can't be decoded"
+                elif any("no decoder found" in ln or "Decoder (codec" in ln for ln in lines) and codec:
+                    self.audio_unsupported = codec.upper()
+                    retry_reason = f"audio {codec} can't be decoded"
+            if retry_reason:
                 self.has_audio = False
-                logger.info("Encoder %s/%s: no audio stream, retrying video-only", self.channel, self.quality)
+                logger.info("Encoder %s/%s: %s, retrying video-only", self.channel, self.quality, retry_reason)
                 try:
-                    await self._spawn()
+                    await self._spawn()  # subscribes anew first, so the source never sees zero subscribers
                 except OSError as exc:
+                    sub.close()
                     self.error = f"Could not start ffmpeg: {exc}"
                     return
+                sub.close()
                 continue
+            sub.close()
             if rc in (0, -15, 255):
                 self.error = "Stream ended."
             else:
@@ -767,6 +824,8 @@ class Viewer:
     kind: str = "hls"
     started_at: float = field(default_factory=time.time)
     last_access: float = field(default_factory=time.monotonic)
+    requested_quality: str | None = None  # set when the encoder budget put the viewer on another quality
+    audio_unsupported: str | None = None  # direct viewers: codec we can't decode (hint from the lineup)
     encoder: HlsEncoder | None = None  # hls viewers
     sub: Subscription | None = None  # direct viewers: their subscription to the shared source
     proc: asyncio.subprocess.Process | None = None  # transcoded direct viewers: their own ffmpeg
@@ -802,12 +861,16 @@ class StreamManager:
         idle_timeout: int = 30,
         preset: str = "veryfast",
         transport: httpx.AsyncBaseTransport | None = None,
+        max_transcodes: int = 4,
+        threads: int = 2,
     ):
         self.hls_root = hls_root
         self.ffmpeg = ffmpeg
         self.idle_timeout = idle_timeout
         self.preset = preset
         self.transport = transport  # tests: fake upstream
+        self.max_transcodes = max_transcodes  # concurrent ffmpeg transcodes; 0 = unlimited
+        self.threads = threads  # x264 threads per transcode
         self.viewers: dict[str, Viewer] = {}
         self.sources: dict[str, ChannelSource] = {}
         self.encoders: dict[tuple[str, str], HlsEncoder] = {}
@@ -881,13 +944,24 @@ class StreamManager:
                 return source_public(enc.source_info)
         return None
 
+    def audio_unsupported(self, viewer: Viewer) -> str | None:
+        """Name of the audio codec we can't decode ("AC-4"), as soon as it is known; None if the audio is fine."""
+        if viewer.encoder is not None and viewer.encoder.audio_unsupported:
+            return viewer.encoder.audio_unsupported
+        if viewer.audio_unsupported:
+            return viewer.audio_unsupported
+        info = self.source_info(viewer)
+        return UNDECODABLE_AUDIO.get((info or {}).get("audio_codec") or "")
+
     def public(self, viewer: Viewer) -> dict:
         return {
             "id": viewer.id,
             "username": viewer.username,
             "channel": viewer.channel,
             "channel_name": viewer.channel_name,
-            "quality": viewer.quality,
+            "quality": viewer.quality,  # the quality actually served (may differ from the requested one)
+            "requested_quality": viewer.requested_quality,
+            "audio_unsupported": self.audio_unsupported(viewer),
             "started_at": int(viewer.started_at),
             "running": viewer.running,
             "error": viewer.error,
@@ -925,6 +999,38 @@ class StreamManager:
             return True
         return False
 
+    def transcodes_in_use(self) -> int:
+        """ffmpeg transcodes counting against MAX_TRANSCODES: HLS encoders + transcoded M3U streams."""
+        encoders = sum(1 for e in self.encoders.values() if not e.dead)
+        direct = sum(1 for v in self.viewers.values() if v.kind == "direct" and v.quality != "source")
+        return encoders + direct
+
+    def _budget_full(self) -> bool:
+        return self.max_transcodes > 0 and self.transcodes_in_use() >= self.max_transcodes
+
+    def _alt_encoder(self, channel: str, quality: str) -> HlsEncoder | None:
+        """A running encoder of this channel at another quality, the closest to the one wanted."""
+        want = QUALITY_PROFILES[quality].max_height
+        alts = [
+            e
+            for (c, _q), e in self.encoders.items()
+            if c == channel and not e.dead and e.source.live and e.quality in QUALITY_PROFILES
+        ]
+        if not alts:
+            return None
+        return min(
+            alts,
+            key=lambda e: (abs(QUALITY_PROFILES[e.quality].max_height - want), -QUALITY_PROFILES[e.quality].max_height),
+        )
+
+    async def _free_transcode_slot(self) -> bool:
+        """Close an encoder nobody is watching (only lingering) to make room. True if one was closed."""
+        for enc in list(self.encoders.values()):
+            if not enc.viewers and not enc.dead:
+                await enc.close()
+                return True
+        return False
+
     def _source_for(self, channel: str, url: str, limit: int) -> ChannelSource:
         source = self.sources.get(channel)
         if source is not None and source.live:
@@ -936,6 +1042,7 @@ class StreamManager:
             url,
             retry_delays=self.retry_delays,
             linger=self.linger,
+            unsub_linger=0.0,  # encoders linger already; the source follows its last subscriber at once
             queue_size=self.queue_size,
             transport=self.transport,
             on_closed=self._on_source_closed,
@@ -953,14 +1060,30 @@ class StreamManager:
         source_url: str,
         quality: str,
         limit: int,
+        audio_codec: str = "",
     ) -> Viewer:
-        """A browser tile joins a channel (HLS). Shares the channel's source and (channel, quality)'s encoder."""
-        quality = quality if quality in QUALITY_PROFILES else "medium"
+        """A browser tile joins a channel (HLS). Shares the channel's source and (channel, quality)'s encoder.
+
+        When the transcode budget is full and the channel has an encoder at another quality, the viewer joins
+        that one (viewer.quality says which); with none to join the call fails with StreamLimitError."""
+        quality = requested = quality if quality in QUALITY_PROFILES else "medium"
         async with self._lock:
+            enc = self.encoders.get((channel, quality))
+            if enc is not None and enc.dead:
+                self.encoders.pop((channel, quality), None)
+                asyncio.create_task(enc.close())
+                enc = None
+            if enc is None and self._budget_full():
+                enc = self._alt_encoder(channel, quality)
+                if enc is not None:
+                    quality = enc.quality
+                    logger.info("Transcode budget full: viewer of ch %s joins the %s encoder", channel, quality)
+                elif not await self._free_transcode_slot():
+                    logger.warning("Transcode budget (%d) full: refusing a new encoder", self.max_transcodes)
+                    raise StreamLimitError(TRANSCODES_BUSY)
             source = self._source_for(channel, source_url, limit)
             key = (channel, quality)
-            enc = self.encoders.get(key)
-            if enc is not None and (enc.dead or enc.source is not source):
+            if enc is not None and enc.source is not source:
                 self.encoders.pop(key, None)
                 asyncio.create_task(enc.close())
                 enc = None
@@ -974,6 +1097,8 @@ class StreamManager:
                     self.preset,
                     linger=self.linger,
                     on_closed=self._on_encoder_closed,
+                    threads=self.threads,
+                    audio_codec=audio_codec,
                 )
                 await enc.start()
                 self.encoders[key] = enc
@@ -983,6 +1108,7 @@ class StreamManager:
                 channel=channel,
                 channel_name=channel_name,
                 quality=quality,
+                requested_quality=requested if requested != quality else None,
                 encoder=enc,
             )
             enc.add_viewer(viewer.id)
@@ -999,6 +1125,7 @@ class StreamManager:
         source_url: str,
         quality: str,
         limit: int,
+        audio_codec: str = "",
     ) -> Viewer:
         """An external player (M3U link) joins a channel.
 
@@ -1006,7 +1133,11 @@ class StreamManager:
         feeding its own ffmpeg when quality != "source"), touches the viewer as
         data flows, and calls stop() when the player goes away.
         """
+        transcoded = quality != "source"
         async with self._lock:
+            if transcoded and self._budget_full() and not await self._free_transcode_slot():
+                logger.warning("Transcode budget (%d) full: refusing a transcoded stream", self.max_transcodes)
+                raise StreamLimitError(TRANSCODES_BUSY)
             source = self._source_for(channel, source_url, limit)
             viewer = Viewer(
                 id=uuid.uuid4().hex,
@@ -1015,7 +1146,8 @@ class StreamManager:
                 channel_name=channel_name,
                 quality=quality,
                 kind="direct",
-                sub=source.subscribe(),
+                sub=source.subscribe(slow_error=SLOW_TRANSCODE if transcoded else SLOW_VIEWER),
+                audio_unsupported=UNDECODABLE_AUDIO.get(audio_codec.lower().replace("-", "")) if transcoded else None,
             )
             self.viewers[viewer.id] = viewer
             logger.info("Direct viewer %s: %s joined ch %s (%s)", viewer.id[:8], username, channel, quality)
@@ -1023,7 +1155,8 @@ class StreamManager:
 
     # ── leaving ───────────────────────────────────────────────────────────────
 
-    async def stop(self, vid: str) -> bool:
+    async def stop(self, vid: str, immediate: bool = False) -> bool:
+        """Remove a viewer. Its encoder lingers (a reload re-uses it) unless `immediate`: then it closes at once."""
         viewer = self.viewers.pop(vid, None)
         if viewer is None:
             return False
@@ -1036,19 +1169,29 @@ class StreamManager:
             except ProcessLookupError:
                 pass
         if viewer.encoder is not None:
-            viewer.encoder.remove_viewer(vid)
+            last = viewer.encoder.remove_viewer(vid)
+            if last and immediate:
+                await viewer.encoder.close()  # also releases the source (and so the tuner) when it was the last user
         logger.info("Viewer %s left ch %s", vid[:8], viewer.channel)
         return True
 
     async def stop_user(self, username: str, kind: str | None = None) -> int:
         """Stop a user's viewers (all, or only one kind). Returns how many were stopped."""
         ids = [v.id for v in self.viewers.values() if v.username == username and kind in (None, v.kind)]
-        return sum([await self.stop(vid) for vid in ids])
+        return sum([await self.stop(vid, immediate=True) for vid in ids])
 
     async def stop_channel(self, channel: str) -> int:
         """Stop every viewer of a channel (admin)."""
         ids = [v.id for v in self.viewers.values() if v.channel == channel]
-        return sum([await self.stop(vid) for vid in ids])
+        stopped = sum([await self.stop(vid, immediate=True) for vid in ids])
+        # Encoders still lingering for this channel would hold the tuner: release it now.
+        for (ch, _q), enc in list(self.encoders.items()):
+            if ch == channel:
+                await enc.close()
+        source = self.sources.get(channel)
+        if source is not None:
+            source.close()
+        return stopped
 
     async def wait_for_playlist(self, viewer: Viewer, timeout: float = 30.0) -> bool:
         # 30 s covers tuner lock + ffmpeg start + the retry budget (1.5 s + 3 s sleeps).

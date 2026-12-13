@@ -42,9 +42,11 @@ spec:
             initialDelaySeconds: 10
             periodSeconds: 30
           resources:
-            # Each stream is one real-time ffmpeg transcode (~0.5–1 core at 540p).
-            requests: { cpu: 500m, memory: 256Mi }
-            limits: { cpu: "4", memory: 1Gi }
+            # Each transcode is one real-time ffmpeg (~0.5–1 core, 150–250 MB at 540p); MAX_TRANSCODES
+            # (default 4) caps them. The Memory-backed HLS emptyDir below counts toward the memory
+            # limit too: 4 transcodes + 512Mi of segments fit in 2Gi.
+            requests: { cpu: 500m, memory: 512Mi }
+            limits: { cpu: "4", memory: 2Gi }
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: { drop: ["ALL"] }

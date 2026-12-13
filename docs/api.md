@@ -33,8 +33,8 @@ Errors are `{"detail": "message"}` with a meaningful HTTP status.
 
 | Method | Path | Who | Description |
 |---|---|---|---|
-| GET | `/api/streams` | user | `{active, limit, streams: [...]}` (your own; admins see all) |
-| POST | `/api/streams` | user | `{channel: "5.1", quality?: "low"\|"medium"\|"high"}` → 201 `StreamInfo`. 404 unknown channel, 422 DRM, 429 limit reached |
+| GET | `/api/streams` | user | `{active, tuners_in_use, tuners_free, limit, viewers, streams: [...]}` (your own; admins see all). `tuners_free` = idle tuners per the device's `/status.json` (TVs and other apps count as busy), `null` if unavailable |
+| POST | `/api/streams` | user | `{channel: "5.1", quality?: "low"\|"medium"\|"high"}` → 201 `StreamInfo`. 404 unknown channel, 422 DRM, 429 limit reached or `The server is busy` (transcode budget full). `quality` in the response is the quality actually served (it differs from the request when the viewer joined an existing encoder; `requested_quality` then says what was asked). `audio_unsupported` is `"AC-4"` for ATSC 3.0 channels, which play video-only |
 | GET | `/api/streams/{id}/index.m3u8` | owner/admin | HLS playlist. The first request waits (≤30 s, including tuner retries) for the stream to start. 410 if the stream died (with the reason) |
 | GET | `/api/streams/{id}/seg_NNNNN.ts` | owner/admin | MPEG-TS segment |
 | DELETE | `/api/streams/{id}` | owner/admin | Stop the stream |

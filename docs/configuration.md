@@ -12,12 +12,14 @@ set by an environment variable is read-only in the UI.
 |---|---|---|---|
 | `HDHOMERUN_HOST` | ✅ | — | IP/hostname of the HDHomeRun. Use **Settings → Find my HDHomeRun** if you don't know it |
 | `HDHOMERUN_PORT` | ✅ | `80` | HTTP API port. Streams come from the URLs in the device's lineup (normally port 5004) |
-| `MAX_STREAMS` | ✅ | `4` | Max simultaneous streams across **all** users, 1–4. Automatically capped at the device's tuner count |
+| `MAX_STREAMS` | ✅ | `4` | Max tuners TunerDeck may use, across **all** users, 1–4. Automatically capped at the device's tuner count. Viewers of the same channel share one tuner, so this limits how many *different* channels are open |
+| `MAX_TRANSCODES` | | `4` | Max concurrent ffmpeg transcodes (one per channel + quality, shared by its viewers, plus each transcoded M3U stream). `0` = unlimited. When full, a viewer of a channel that already has an encoder at another quality joins it (the UI shows the quality it got); anyone else gets `429 The server is busy`. Size RAM and CPU for this number |
 | `DEFAULT_QUALITY` | ✅ | `medium` | Used when a viewer hasn't picked a quality. `low` = 360p ~0.9 Mbit/s, `medium` = 540p ~1.9 Mbit/s, `high` = 720p ~3.6 Mbit/s |
 | `STREAM_IDLE_TIMEOUT` | | `30` | Seconds without playlist/segment requests before a stream is stopped |
 | `FFMPEG_PRESET` | | `veryfast` | x264 speed/quality trade-off: `ultrafast`, `superfast`, `veryfast`, `faster`, `fast` |
+| `FFMPEG_THREADS` | | `2` | Threads for each x264 encode, so one transcode can't use every core |
 | `FFMPEG_PATH` | | `ffmpeg` | Path to the ffmpeg binary |
-| `HLS_DIR` | | `/tmp/tunerdeck-hls` | Where live segments are written. Mount a tmpfs here |
+| `HLS_DIR` | | `/tmp/tunerdeck-hls` | Where live segments are written. Mount a tmpfs here (RAM: it counts toward the container's memory limit; ~15 MB per encoder at medium) |
 
 Viewers can override the quality for their own device in **Settings → Playback**.
 

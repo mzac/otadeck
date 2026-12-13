@@ -76,8 +76,14 @@ ENV_HDHOMERUN_PORT: int | None = int(os.environ["HDHOMERUN_PORT"]) if os.getenv(
 ENV_MAX_STREAMS: int | None = int(os.environ["MAX_STREAMS"]) if os.getenv("MAX_STREAMS") else None
 ENV_DEFAULT_QUALITY: str | None = os.getenv("DEFAULT_QUALITY") or None
 
-# Hard ceiling — the UI grid is built for up to 4 tiles.
+# Hard ceiling for "Max tuners TunerDeck may use" — the UI grid is built for up to 4 tiles.
 STREAM_LIMIT_CEILING = 4
+
+# Most ffmpeg transcodes (shared HLS encoders + transcoded M3U streams) running at once.
+# 0 = unlimited. Each one uses roughly one CPU core and ~150-250 MB of RAM.
+MAX_TRANSCODES = max(0, _int("MAX_TRANSCODES", 4))
+# Threads per x264 encode, so one transcode can't take every core.
+FFMPEG_THREADS = max(1, _int("FFMPEG_THREADS", 2))
 
 # Seconds without a playlist request before a stream is considered abandoned.
 STREAM_IDLE_TIMEOUT = _int("STREAM_IDLE_TIMEOUT", 30)
