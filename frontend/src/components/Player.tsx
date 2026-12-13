@@ -5,6 +5,7 @@ import { api, ApiError, GuideChannel, Quality } from '../api'
 import { CaptionMode } from '../store/watch'
 import { currentProgram, fmtTime, isAppleMobile, progress } from '../lib/time'
 import { ChannelLogo } from './ChannelLogo'
+import { CaptionOverlay } from './CaptionOverlay'
 
 // Streams this tab owns — stopped with sendBeacon if the tab is closed so
 // tuners are freed immediately instead of after the idle timeout.
@@ -152,19 +153,37 @@ export function Player({ channel, channelName, guide, quality, captions, audible
   const isMuted = !(audible && soundOn)
   const ccOn = ccOverride ?? (captions === 'on' || (captions === 'muted' && isMuted))
 
-  // Show/hide whatever caption tracks exist (hls.js adds them once cues appear).
+  // Caption tracks stay "hidden": cues still arrive (CaptionOverlay draws them
+  // big and bottom-centred), but the browser doesn't draw its own small,
+  // broadcaster-positioned version. Exception: iPhone's native fullscreen
+  // player, where the system captions (styled by the user's iOS settings) are
+  // the only thing visible — show them there while captions are on.
+  const [nativeFullscreen, setNativeFullscreen] = useState(false)
   useEffect(() => {
     const v = videoRef.current
     if (!v) return
     const apply = () => {
       for (const t of Array.from(v.textTracks)) {
-        if (t.kind === 'captions' || t.kind === 'subtitles') t.mode = ccOn ? 'showing' : 'hidden'
+        if (t.kind === 'captions' || t.kind === 'subtitles') t.mode = ccOn && nativeFullscreen ? 'showing' : 'hidden'
       }
     }
     apply()
     v.textTracks.addEventListener('addtrack', apply)
     return () => v.textTracks.removeEventListener('addtrack', apply)
-  }, [ccOn, attempt, channel])
+  }, [ccOn, nativeFullscreen, attempt, channel])
+
+  useEffect(() => {
+    const v = videoRef.current
+    if (!v) return
+    const begin = () => setNativeFullscreen(true)
+    const end = () => setNativeFullscreen(false)
+    v.addEventListener('webkitbeginfullscreen', begin)
+    v.addEventListener('webkitendfullscreen', end)
+    return () => {
+      v.removeEventListener('webkitbeginfullscreen', begin)
+      v.removeEventListener('webkitendfullscreen', end)
+    }
+  }, [])
 
   // Turned on but nothing arrives within 10 s → tell the viewer, once.
   useEffect(() => {
@@ -282,6 +301,7 @@ export function Player({ channel, channelName, guide, quality, captions, audible
       onDoubleClick={fullscreen}
     >
       <video ref={videoRef} className="absolute inset-0 w-full h-full object-contain" playsInline autoPlay muted />
+      <CaptionOverlay videoRef={videoRef} boxRef={boxRef} enabled={ccOn && status === 'playing'} lifted={show} />
 
       {status === 'starting' && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-white/80 text-sm">
