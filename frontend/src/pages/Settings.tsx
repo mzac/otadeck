@@ -35,18 +35,22 @@ interface MenuItem {
   id: SectionId
   label: string
   icon: typeof UserRound
+  /** Menu group for admins; viewers see every item they can open under the general group */
+  group: 'general' | 'admin'
+  /** Label for admins when it differs (the streams section shows everyone's streams) */
+  adminLabel?: string
   adminOnly?: boolean
   render: () => React.ReactNode
 }
 
 const MENU: MenuItem[] = [
-  { id: 'account', label: 'Account', icon: UserRound, render: () => <AccountSection /> },
-  { id: 'playback', label: 'Playback', icon: MonitorPlay, render: () => <PlaybackSection /> },
-  { id: 'apps', label: 'Other apps', icon: ListVideo, render: () => <ExternalAppsSection /> },
-  { id: 'updates', label: 'Updates', icon: ArrowUpCircle, render: () => <UpdatesSection /> },
-  { id: 'device', label: 'HDHomeRun', icon: Tv, adminOnly: true, render: () => <DeviceSection /> },
-  { id: 'streams', label: 'Active streams', icon: Activity, adminOnly: true, render: () => <StreamsSection /> },
-  { id: 'users', label: 'Users', icon: Users, adminOnly: true, render: () => <UsersSection /> },
+  { id: 'account', group: 'general', label: 'Account', icon: UserRound, render: () => <AccountSection /> },
+  { id: 'playback', group: 'general', label: 'Playback', icon: MonitorPlay, render: () => <PlaybackSection /> },
+  { id: 'apps', group: 'general', label: 'Other apps', icon: ListVideo, render: () => <ExternalAppsSection /> },
+  { id: 'updates', group: 'general', label: 'Updates', icon: ArrowUpCircle, render: () => <UpdatesSection /> },
+  { id: 'device', group: 'admin', label: 'HDHomeRun', icon: Tv, adminOnly: true, render: () => <DeviceSection /> },
+  { id: 'streams', group: 'admin', label: 'My streams', adminLabel: 'Active streams', icon: Activity, render: () => <StreamsSection /> },
+  { id: 'users', group: 'admin', label: 'Users', icon: Users, adminOnly: true, render: () => <UsersSection /> },
 ]
 
 /** Settings, one section at a time: a menu on the left (a row of tabs on
@@ -55,7 +59,9 @@ export function SettingsPage() {
   const user = useAuth((s) => s.user)
   const { section } = useParams()
   const { version, device } = useTv()
-  const items = MENU.filter((m) => !m.adminOnly || user?.is_admin)
+  const items = MENU.filter((m) => !m.adminOnly || user?.is_admin).map((m) => (user?.is_admin && m.adminLabel ? { ...m, label: m.adminLabel } : m))
+  const admin = user?.is_admin ? items.filter((m) => m.group === 'admin') : []
+  const general = items.filter((m) => !admin.includes(m))
   const current = items.find((m) => m.id === section)
   if (!current) return <Navigate to="/settings/account" replace />
 
@@ -93,11 +99,11 @@ export function SettingsPage() {
       {/* Desktop: left menu */}
       <aside className="hidden md:flex flex-col w-56 flex-shrink-0 border-r border-surface-4 bg-surface-1 p-3 gap-1 overflow-y-auto" aria-label="Settings sections">
         <div className="px-3 pt-1 pb-2 text-xs font-semibold uppercase tracking-wider text-muted">Settings</div>
-        {items.slice(0, 4).map((m) => link(m, false))}
-        {user?.is_admin && (
+        {general.map((m) => link(m, false))}
+        {admin.length > 0 && (
           <>
             <div className="px-3 pt-4 pb-2 text-xs font-semibold uppercase tracking-wider text-muted">Admin</div>
-            {items.slice(4).map((m) => link(m, false))}
+            {admin.map((m) => link(m, false))}
           </>
         )}
       </aside>
@@ -325,6 +331,7 @@ function Bar({ label, v = 0 }: { label: string; v?: number }) {
 function StreamsSection() {
   const [streams, setStreams] = useState<StreamInfo[]>([])
   const refreshCounter = useTv((s) => s.refreshStreams)
+  const isAdmin = useAuth((s) => s.user?.is_admin)
   const refresh = () => api.streams().then((r) => setStreams(r.streams)).catch(() => {})
   useEffect(() => {
     refresh()
@@ -332,9 +339,9 @@ function StreamsSection() {
     return () => window.clearInterval(id)
   }, [])
   return (
-    <Section title="Active streams" action={<button className="icon-btn" onClick={refresh} aria-label="Refresh"><RefreshCw className="w-4 h-4" /></button>}>
+    <Section title={isAdmin ? 'Active streams' : 'My streams'} action={<button className="icon-btn" onClick={refresh} aria-label="Refresh"><RefreshCw className="w-4 h-4" /></button>}>
       {streams.length === 0 ? (
-        <div className="text-sm text-muted">Nobody is watching right now.</div>
+        <div className="text-sm text-muted">{isAdmin ? 'Nobody is watching right now.' : 'You have no streams running.'}</div>
       ) : (
         <ul className="divide-y divide-surface-4 -my-2">
           {streams.map((s) => (
