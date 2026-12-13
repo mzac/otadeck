@@ -14,6 +14,30 @@ if (typeof window !== 'undefined') {
   window.addEventListener('pagehide', () => liveSessions.forEach((id) => api.stopStreamBeacon(id)))
 }
 
+// Phone lock / tab sleep: a stream that dies while the page is hidden (or just
+// came back) is restarted once per hidden episode. After AUTO_RETRY_WINDOW of
+// being visible an ended stream stays an error, so an admin Stop stays meaningful.
+const AUTO_RETRY_WINDOW = 15_000
+let hiddenEpisode = 0
+let visibleSince = -Infinity
+const onVisibleListeners = new Set<() => void>()
+const restartListeners = new Set<() => void>()
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      hiddenEpisode += 1
+      visibleSince = -Infinity
+    } else {
+      visibleSince = Date.now()
+      onVisibleListeners.forEach((f) => f())
+    }
+  })
+  // Back-forward cache restore: the beacon stopped our sessions, restart every tile.
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) restartListeners.forEach((f) => f())
+  })
+}
+
 type Status = 'starting' | 'playing' | 'error'
 
 /** More than this many seconds behind the live edge shows "Go live". */
@@ -51,6 +75,45 @@ export function Player({ channel, channelName, guide, quality, captions, audible
   const [stats, setStats] = useState(false) // per tile, off by default, not persisted
   const frags = useRef<FragSample[]>([])
   const [usingHls, setUsingHls] = useState(false)
+  const sidRef = useRef<string | null>(null)
+  const tryAutoRetry = useRef<() => boolean>(() => false)
+  const retriedEpisode = useRef(-1)
+  const pendingRetry = useRef(false)
+
+  // ── Auto-resume after the page was hidden (see AUTO_RETRY_WINDOW) ─────────
+  useEffect(() => {
+    const canAutoRetry = () =>
+      retriedEpisode.current !== hiddenEpisode && (document.hidden || Date.now() - visibleSince < AUTO_RETRY_WINDOW)
+    const onVisible = async () => {
+      if (pendingRetry.current) {
+        pendingRetry.current = false
+        setAttempt((a) => a + 1)
+        return
+      }
+      const sid = sidRef.current
+      if (!sid || !canAutoRetry()) return
+      try {
+        const alive = (await api.streams()).streams.some((x) => x.id === sid && !x.error)
+        if (alive || sidRef.current !== sid || !canAutoRetry()) return
+      } catch { return }
+      retriedEpisode.current = hiddenEpisode
+      setAttempt((a) => a + 1)
+    }
+    const restart = () => setAttempt((a) => a + 1)
+    tryAutoRetry.current = () => {
+      if (!canAutoRetry()) return false
+      retriedEpisode.current = hiddenEpisode
+      if (document.hidden) pendingRetry.current = true
+      else setAttempt((a) => a + 1)
+      return true
+    }
+    onVisibleListeners.add(onVisible)
+    restartListeners.add(restart)
+    return () => {
+      onVisibleListeners.delete(onVisible)
+      restartListeners.delete(restart)
+    }
+  }, [])
 
   // ── Stream session + playback ─────────────────────────────────────────────
   useEffect(() => {
@@ -69,6 +132,8 @@ export function Player({ channel, channelName, guide, quality, captions, audible
     userPaused.current = false
     setPaused(false)
     setBehind(0)
+    pendingRetry.current = false
+    sidRef.current = null
 
     const fail = async (fallback: string) => {
       if (cancelled) return
@@ -78,12 +143,16 @@ export function Player({ channel, channelName, guide, quality, captions, audible
         if (s?.error) msg = s.error
       } catch { /* ignore */ }
       if (cancelled) return
-      setError(msg)
-      setStatus('error')
+      const retry = tryAutoRetry.current()
+      if (!retry) {
+        setError(msg)
+        setStatus('error')
+      } else setStatus('starting')
       if (sid) {
         liveSessions.delete(sid)
         api.stopStream(sid).catch(() => {})
         sid = null
+        sidRef.current = null
       }
     }
 
@@ -98,6 +167,7 @@ export function Player({ channel, channelName, guide, quality, captions, audible
           return
         }
         sid = s.id
+        sidRef.current = s.id
         liveSessions.add(s.id)
 
         // Learn the source format (480i/1080i/…); poll only until it is known.
