@@ -33,7 +33,7 @@ export function ChannelList({ onPicked }: { onPicked?: () => void }) {
       <div className="p-3 space-y-2 border-b border-surface-4">
         <div className="relative">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted pointer-events-none" />
-          <input className="input pl-8" placeholder="Search channels or shows" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input data-channel-search className="input pl-8" placeholder="Search channels or shows" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         <div className="flex items-center gap-2 text-xs">
           <button

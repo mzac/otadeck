@@ -5,6 +5,7 @@ import { api, ApiError, GuideChannel, Quality, SourceInfo } from '../api'
 import { CaptionMode } from '../store/watch'
 import { currentProgram, fmtTime, nextProgram, isAppleMobile, progress } from '../lib/time'
 import { ChannelLogo } from './ChannelLogo'
+import { ignoreKey } from '../lib/keys'
 import { FragSample, StatsOverlay } from './StatsOverlay'
 
 // Streams this tab owns — stopped with sendBeacon if the tab is closed so
@@ -50,6 +51,8 @@ interface Props {
   quality?: Quality
   captions: CaptionMode
   audible: boolean
+  /** This is the selected tile: it answers keyboard shortcuts. */
+  selected?: boolean
   soundOn: boolean
   compact: boolean
   onSelect: () => void
@@ -63,7 +66,7 @@ interface Props {
 let sessionOwner: object | null = null
 const sessionClaimants = new Set<() => void>()
 
-export function Player({ channel, channelName, guide, quality, captions, audible, soundOn, compact, onSelect, onUnmute, onMuteToggle, onClose }: Props) {
+export function Player({ channel, channelName, guide, quality, captions, audible, selected, soundOn, compact, onSelect, onUnmute, onMuteToggle, onClose }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<Status>('starting')
@@ -438,6 +441,32 @@ export function Player({ channel, channelName, guide, quality, captions, audible
       video?.webkitEnterFullscreen?.() // iPhone
     }
   }
+
+  // Keyboard shortcuts for the selected tile (Watch handles 1-4, channel up/down and /).
+  const keyRef = useRef<(e: KeyboardEvent) => void>(() => {})
+  keyRef.current = (e) => {
+    if (ignoreKey(e)) return
+    const k = e.key
+    if (k === ' ' || k === 'k' || k === 'K') {
+      if (status === 'playing') togglePause()
+    } else if (k === 'm' || k === 'M') {
+      if (!audible) {
+        onSelect()
+        if (!soundOn) onUnmute()
+      } else onMuteToggle()
+    } else if (k === 'f' || k === 'F') fullscreen()
+    else if (k === 'c' || k === 'C') setCcOverride(!ccOn)
+    else if (k === 'i' || k === 'I') setStats((v) => !v)
+    else return
+    e.preventDefault()
+    poke()
+  }
+  useEffect(() => {
+    if (!selected) return
+    const h = (e: KeyboardEvent) => keyRef.current(e)
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
+  }, [selected])
 
   const prog = currentProgram(guide)
   const next = compact ? undefined : nextProgram(guide)

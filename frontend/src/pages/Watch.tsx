@@ -6,6 +6,8 @@ import { useTv } from '../store/tv'
 import { useWatch } from '../store/watch'
 import { Player } from '../components/Player'
 import { ChannelLogo } from '../components/ChannelLogo'
+import { ignoreKey } from '../lib/keys'
+import { useFavorites } from '../lib/favorites'
 import { ChannelList } from '../components/ChannelList'
 
 const IDLE_MS = 4 * 60 * 60 * 1000
@@ -75,6 +77,48 @@ export function WatchPage() {
     if (c && !c.DRM) tune(c.GuideNumber)
     navigate('/', { replace: true })
   }, [wanted, channels, tune, navigate])
+
+  // Keyboard shortcuts owned by the page: 1-4, channel up/down, "/".
+  const { favorites } = useFavorites()
+  const favoritesOnly = useWatch((s) => s.favoritesOnly)
+  const keyRef = useRef<(e: KeyboardEvent) => void>(() => {})
+  keyRef.current = (e) => {
+    if (ignoreKey(e)) return
+    const k = e.key
+    if (/^[1-4]$/.test(k)) {
+      const t = tiles[Number(k) - 1]
+      if (!t) return
+      focus(t.key)
+    } else if (k === 'PageDown' || k === 'ChannelDown' || k === 'PageUp' || k === 'ChannelUp') {
+      const sel = tiles.find((t) => t.key === audioKey)
+      if (!sel || channels.length === 0) return
+      const step = k === 'PageDown' || k === 'ChannelDown' ? 1 : -1
+      const onScreen = new Set(tiles.filter((t) => t !== sel).map((t) => t.channel))
+      const from = channels.findIndex((c) => c.GuideNumber === sel.channel)
+      for (let i = 1; i <= channels.length; i++) {
+        const c = channels[(((from < 0 ? (step > 0 ? -1 : 0) : from) + step * i) % channels.length + channels.length) % channels.length]
+        if (c.DRM || onScreen.has(c.GuideNumber) || c.GuideNumber === sel.channel) continue
+        if (favoritesOnly && !favorites.has(c.GuideNumber)) continue
+        tune(c.GuideNumber)
+        break
+      }
+    } else if (k === '/') {
+      const find = () =>
+        Array.from(document.querySelectorAll<HTMLInputElement>('input[data-channel-search]')).find((el) => el.offsetParent !== null)
+      const el = find()
+      if (el) el.focus()
+      else {
+        setSheet(true)
+        window.setTimeout(() => find()?.focus(), 50)
+      }
+    } else return
+    e.preventDefault()
+  }
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => keyRef.current(e)
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
+  }, [])
 
   // Keep the stream counter fresh.
   useEffect(() => {
@@ -161,6 +205,7 @@ export function WatchPage() {
                 quality={quality ?? undefined}
                 captions={captions}
                 audible={hearAll || t.key === audioKey}
+                selected={t.key === audioKey}
                 soundOn={soundOn}
                 compact={compact}
                 onSelect={() => focus(t.key)}
