@@ -127,6 +127,19 @@ export interface LineupStatus {
   SourceList?: string[]
 }
 
+export interface SourceInfo {
+  codec: string
+  codec_label: string
+  width: number
+  height: number
+  fps: number | null
+  interlaced: boolean
+  /** "4K", "1080i", "720p"… */
+  label: string
+  audio_codec: string | null
+  audio_channels: number | null
+}
+
 export interface StreamInfo {
   id: string
   username: string
@@ -140,6 +153,7 @@ export interface StreamInfo {
   /** "hls" = a browser tile, "direct" = an external player via an M3U link */
   kind: 'hls' | 'direct'
   playlist: string | null
+  source: SourceInfo | null
 }
 
 export interface PlaylistInfo {
@@ -185,6 +199,7 @@ export const api = {
   startStream: (channel: string, quality?: Quality) =>
     request<StreamInfo & { kind: 'hls'; playlist: string }>('/api/streams', json('POST', { channel, quality })),
   stopStream: (id: string) => request(`/api/streams/${id}`, json('DELETE')),
+  keepalive: (id: string) => request(`/api/streams/${id}/keepalive`, json('POST')),
   /** Fire-and-forget stop that survives the page unloading. */
   stopStreamBeacon: (id: string) => {
     const url = `/api/streams/${id}/stop`

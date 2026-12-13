@@ -143,3 +143,15 @@ html.light {
 @utility pt-safe {
   padding-top: env(safe-area-inset-top);
 }
+
+/* Closed captions: theme-neutral, readable in small tiles and fullscreen. */
+video::cue {
+  color: #fff;
+  background-color: rgba(0, 0, 0, 0.75);
+  font-family: system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.25;
+}
+:fullscreen video::cue {
+  font-size: 26px;
+}

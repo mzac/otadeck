@@ -54,7 +54,10 @@ def test_ffmpeg_cmd_profiles(tmp_path: Path):
     assert "http://h/auto/v5.1" in cmd
     assert r"min(ih\,360)" in joined
     assert "800k" in cmd
-    assert cmd[-1] == str(tmp_path / "index.m3u8")
+    assert cmd[-1] == str(tmp_path / "%v.m3u8")
+    assert cmd[cmd.index("-master_pl_name") + 1] == "master.m3u8"
+    assert cmd[cmd.index("-var_stream_map") + 1] == "v:0,a:0,ccgroup:cc,name:index"
+    assert "instreamid:CC1" in cmd[cmd.index("-cc_stream_map") + 1]
     assert "libx264" in cmd and "aac" in cmd and "hls" in cmd
     # unknown quality falls back to medium
     assert r"min(ih\,540)" in " ".join(build_ffmpeg_cmd("ffmpeg", "u", tmp_path, "ultra"))
@@ -70,6 +73,7 @@ def test_explain_errors():
     "name,ok",
     [
         ("index.m3u8", True),
+        ("master.m3u8", True),
         ("seg_00001.ts", True),
         ("../x.ts", False),
         ("seg_..ts", False),
@@ -137,7 +141,11 @@ async def test_stream_api_flow(client, stub_device):
     pl = await client.get(s["playlist"])
     assert pl.status_code == 200
     assert pl.headers["content-type"].startswith("application/vnd.apple.mpegurl")
-    assert "seg_00000.ts" in pl.text
+    assert s["playlist"].endswith("/master.m3u8")
+    assert "index.m3u8" in pl.text  # master points at the variant
+    variant = await client.get(f"/api/streams/{s['id']}/index.m3u8")
+    assert variant.status_code == 200 and "seg_00000.ts" in variant.text
+    assert (await client.get(f"/api/streams/{s['id']}/other.m3u8")).status_code == 404
     seg = await client.get(f"/api/streams/{s['id']}/seg_00000.ts")
     assert seg.status_code == 200 and seg.content == b"segment"
 
@@ -241,3 +249,162 @@ async def test_stop_during_retry_leaves_no_ffmpeg(tmp_path):
     await asyncio.sleep(0.5)  # past the retry delay
     assert s.attempts == 1  # no respawn after stop
     assert s.proc is None or s.proc.returncode is not None
+
+
+def test_hls_cmd_without_audio_omits_audio_from_variant_map(tmp_path):
+    cmd = build_ffmpeg_cmd("ffmpeg", "u", tmp_path, "low", audio=False)
+    assert cmd[cmd.index("-var_stream_map") + 1] == "v:0,ccgroup:cc,name:index"
+    cmd = build_ffmpeg_cmd("ffmpeg", "u", tmp_path, "low")
+    assert cmd[cmd.index("-var_stream_map") + 1].startswith("v:0,a:0,")
+
+
+# ── source format parsing ─────────────────────────────────────────────────────
+
+from backend.hdhomerun.streams import StreamSession, parse_source_line, source_label, split_log_level  # noqa: E402
+
+LINES = {
+    "1080i": (
+        "Stream #0:0[0x31]: Video: mpeg2video (Main) ([2][0][0][0] / 0x0002), yuv420p(tv, top first), "
+        "1920x1080 [SAR 1:1 DAR 16:9], 29.97 fps, 29.97 tbr, 90k tbn",
+        "Stream #0:1[0x34](eng): Audio: ac3 ([129][0][0][0] / 0x0081), 48000 Hz, 5.1(side), fltp, 384 kb/s",
+    ),
+    "720p": (
+        "Stream #0:0[0x31]: Video: h264 (High) ([27][0][0][0] / 0x001B), yuv420p(tv, bt709, progressive), "
+        "1280x720 [SAR 1:1 DAR 16:9], 59.94 fps, 59.94 tbr, 90k tbn",
+        "Stream #0:1[0x34]: Audio: aac (LC) ([15][0][0][0] / 0x000F), 48000 Hz, stereo, fltp, 128 kb/s",
+    ),
+    "480i": (
+        "Stream #0:0[0x31]: Video: mpeg2video (Main), yuv420p(tv, bottom first), "
+        "720x480 [SAR 8:9 DAR 4:3], 29.97 fps, 29.97 tbr, 90k tbn",
+        "Stream #0:1[0x34]: Audio: ac3, 48000 Hz, stereo, fltp, 192 kb/s",
+    ),
+    "4K": (
+        "Stream #0:0[0x31]: Video: hevc (Main 10) (hev1 / 0x31766568), yuv420p10le(tv, bt2020nc/bt2020/smpte2084), "
+        "3840x2160 [SAR 1:1 DAR 16:9], 59.94 fps, 59.94 tbr, 90k tbn",
+        "Stream #0:1[0x34]: Audio: eac3, 48000 Hz, 5.1(side), fltp",
+    ),
+}
+
+
+def _parse(label):
+    info = None
+    for line in LINES[label]:
+        info = parse_source_line(line, info) or info
+    return info
+
+
+def test_parse_source_1080i_mpeg2():
+    info = _parse("1080i")
+    assert (info["codec"], info["width"], info["height"], info["interlaced"]) == ("mpeg2video", 1920, 1080, True)
+    assert info["fps"] == 29.97
+    assert (info["audio_codec"], info["audio_channels"]) == ("ac3", 6)
+    assert source_label(info) == "1080i"
+
+
+def test_parse_source_720p_h264():
+    info = _parse("720p")
+    assert (info["codec"], info["width"], info["height"], info["interlaced"]) == ("h264", 1280, 720, False)
+    assert info["audio_channels"] == 2
+    assert source_label(info) == "720p"
+
+
+def test_parse_source_480i_and_4k():
+    assert source_label(_parse("480i")) == "480i"
+    info = _parse("4K")
+    assert (info["codec"], info["height"]) == ("hevc", 2160)
+    assert source_label(info) == "4K"
+
+
+def test_parse_source_ignores_other_lines_and_output():
+    assert parse_source_line("Stream #0:0: Video: h264, yuv420p, 1280x720, 30 fps") is not None
+    assert parse_source_line("Duration: 00:00:09.85, start: 1.0, bitrate: 8278 kb/s") is None
+    first = _parse("720p")
+    # A second video stream never overrides the first one.
+    assert parse_source_line(LINES["1080i"][0], first) is None
+
+
+def test_split_log_level():
+    assert split_log_level("[tcp @ 0x1] [error] Connection refused") == ("error", "[tcp @ 0x1] Connection refused")
+    assert split_log_level("[info]   Stream #0:0: Video") == ("info", "Stream #0:0: Video")
+    assert split_log_level("plain") == (None, "plain")
+
+
+def test_public_includes_source(tmp_path):
+    s = StreamSession("i", "u", "3.1", "WCAX", "high", "http://x", tmp_path)
+    assert s.public()["source"] is None
+    s.source = _parse("1080i")
+    src = s.public()["source"]
+    assert src["label"] == "1080i" and src["codec_label"] == "MPEG-2" and src["audio_channels"] == 6
+
+
+def test_ffmpeg_sample_source():
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    sample = Path("/root/hddev/samples/cc-sample-3.1.ts")
+    if not sample.exists() or not shutil.which("ffmpeg"):
+        import pytest
+
+        pytest.skip("sample or ffmpeg missing")
+    out = subprocess.run(
+        [
+            "ffmpeg",
+            "-hide_banner",
+            "-loglevel",
+            "level+info",
+            "-nostats",
+            "-i",
+            str(sample),
+            "-t",
+            "1",
+            "-f",
+            "null",
+            "-",
+        ],
+        capture_output=True,
+        text=True,
+    ).stderr
+    info = None
+    for raw in out.splitlines():
+        level, text = split_log_level(raw)
+        if level == "info":
+            info = parse_source_line(text, info) or info
+    assert (info["codec"], info["width"], info["height"], info["interlaced"]) == ("mpeg2video", 1920, 1080, True)
+    assert source_label(info) == "1080i"
+
+
+def test_output_boundary_and_sizeless_input():
+    from backend.hdhomerun.streams import is_output_boundary
+
+    inp = "Stream #0:0[0x31]: Video: mpeg2video ([2][0][0][0] / 0x0002), none(tv, top first), 29.97 fps, 29.97 tbr, 90k tbn"
+    out = "Stream #0:0: Video: h264, yuv420p(tv, progressive), 640x360 [SAR 1:1 DAR 16:9], q=2-31, 800 kb/s, 30 fps, 90k tbn"
+    assert parse_source_line(inp) is None  # no size yet: stay unknown
+    assert not is_output_boundary(inp)
+    assert is_output_boundary("Output #0, hls, to '/tmp/x/index.m3u8':")
+    assert is_output_boundary("Stream #0:0 -> #0:0 (mpeg2video (native) -> h264 (libx264))")
+    assert is_output_boundary("Stream mapping:")
+    # The drain loop stops parsing at the boundary, so the output line is never offered as the source.
+    info = None
+    for text in [inp, "Output #0, hls, to 'x':", out]:
+        if is_output_boundary(text):
+            break
+        info = parse_source_line(text, info) or info
+    assert info is None
+
+
+@pytest.mark.asyncio
+async def test_keepalive_prevents_reap(client, stub_device):
+    await login(client)
+    s = (await client.post("/api/streams", json={"channel": "2.1"})).json()
+    m = app.state.streams
+    m.idle_timeout = 60
+    m.sessions[s["id"]].last_access -= 10_000
+    assert (await client.post(f"/api/streams/{s['id']}/keepalive")).status_code == 204
+    assert await m.reap_idle() == []
+    assert (await client.post("/api/streams/nope/keepalive")).status_code == 404
+    await client.post("/api/users", json={"username": "other", "password": "otherpw"})
+    client.cookies.clear()
+    assert (await client.post(f"/api/streams/{s['id']}/keepalive")).status_code == 401
+    await login(client, "other", "otherpw")
+    assert (await client.post(f"/api/streams/{s['id']}/keepalive")).status_code == 404
