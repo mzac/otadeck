@@ -66,6 +66,7 @@ def build_ffmpeg_cmd(
     quality: str,
     preset: str = "veryfast",
     output: str = "hls",
+    audio: bool = True,
 ) -> list[str]:
     """Build the ffmpeg argv for one session. Pure function — unit tested.
 
@@ -157,7 +158,8 @@ def build_ffmpeg_cmd(
         "-master_pl_name",
         MASTER_NAME,
         "-var_stream_map",
-        "v:0,a:0,ccgroup:cc,name:index",
+        # a:0 only when the source has audio; _watch_loop retries with audio=False.
+        "v:0,a:0,ccgroup:cc,name:index" if audio else "v:0,ccgroup:cc,name:index",
         "-cc_stream_map",
         "ccgroup:cc,instreamid:CC1,language:en",
         str(out_dir / "%v.m3u8"),
@@ -249,6 +251,8 @@ class StreamSession:
     attempts: int = 0
     # One extra immediate attempt when the probe finds the tuner free again.
     bonus_retry_used: bool = False
+    # Cleared when the source turns out to have no audio (var_stream_map can't map a:0).
+    has_audio: bool = True
     stderr_tail: deque[str] = field(default_factory=lambda: deque(maxlen=20))
     _tasks: list[asyncio.Task] = field(default_factory=list)
     # Set when a direct stream is stopped (admin Stop, reaper, shutdown).
@@ -258,6 +262,10 @@ class StreamSession:
     def playlist_path(self) -> Path:
         # The variant appears after the master, so its existence means both are ready.
         return self.out_dir / PLAYLIST_NAME
+
+    @property
+    def master_path(self) -> Path:
+        return self.out_dir / MASTER_NAME
 
     @property
     def running(self) -> bool:
@@ -419,20 +427,22 @@ class StreamManager:
         """Wait until ffmpeg has written the first playlist (or failed)."""
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
-            if session.playlist_path.exists():
+            if session.playlist_path.exists() and session.master_path.exists():
                 return True
             if session.error is not None:
                 return False
             session.touch()
             await asyncio.sleep(0.25)
-        return session.playlist_path.exists()
+        return session.playlist_path.exists() and session.master_path.exists()
 
     # ── internals ─────────────────────────────────────────────────────────────
 
     async def _spawn(self, session: StreamSession) -> None:
         session.attempts += 1
         session.stderr_tail.clear()
-        cmd = build_ffmpeg_cmd(self.ffmpeg, session.source_url, session.out_dir, session.quality, self.preset)
+        cmd = build_ffmpeg_cmd(
+            self.ffmpeg, session.source_url, session.out_dir, session.quality, self.preset, audio=session.has_audio
+        )
         session.proc = await asyncio.create_subprocess_exec(
             *cmd,
             stdin=asyncio.subprocess.DEVNULL,
@@ -485,6 +495,13 @@ class StreamManager:
                 return
 
             lines = list(session.stderr_tail)
+            if session.has_audio and any("Unable to map stream at a:0" in ln for ln in lines):
+                # Video-only source: the HLS variant map can't include audio.
+                session.has_audio = False
+                logger.info("Stream %s: no audio stream, retrying video-only", session.id)
+                if not await self._respawn(session):
+                    return
+                continue
             message = explain_ffmpeg_error(lines, rc)
             # Only refusals while starting are retried; a stream that was
             # already playing and then died is reported straight away.

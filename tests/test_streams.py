@@ -230,3 +230,10 @@ async def test_stop_during_retry_leaves_no_ffmpeg(tmp_path):
     await asyncio.sleep(0.5)  # past the retry delay
     assert s.attempts == 1  # no respawn after stop
     assert s.proc is None or s.proc.returncode is not None
+
+
+def test_hls_cmd_without_audio_omits_audio_from_variant_map(tmp_path):
+    cmd = build_ffmpeg_cmd("ffmpeg", "u", tmp_path, "low", audio=False)
+    assert cmd[cmd.index("-var_stream_map") + 1] == "v:0,ccgroup:cc,name:index"
+    cmd = build_ffmpeg_cmd("ffmpeg", "u", tmp_path, "low")
+    assert cmd[cmd.index("-var_stream_map") + 1].startswith("v:0,a:0,")

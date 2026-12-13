@@ -267,7 +267,7 @@ export function Player({ channel, channelName, guide, quality, captions, audible
   }
 
   const prog = currentProgram(guide)
-  const muted = !(audible && soundOn)
+  const muted = isMuted
   const show = controls || status !== 'playing' || paused
   const isBehind = paused || behind > BEHIND_THRESHOLD
 
