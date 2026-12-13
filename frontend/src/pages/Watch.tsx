@@ -8,11 +8,56 @@ import { Player } from '../components/Player'
 import { ChannelLogo } from '../components/ChannelLogo'
 import { ChannelList } from '../components/ChannelList'
 
+const IDLE_MS = 4 * 60 * 60 * 1000
+const GRACE_S = 60
+
+/** After 4 h without input, ask "Still watching?"; no answer within 60 s stops every stream. */
+function useIdleGuard(active: boolean, onTimeout: () => void) {
+  const [deadline, setDeadline] = useState<number | null>(null)
+  const [left, setLeft] = useState(GRACE_S)
+  const cb = useRef(onTimeout)
+  cb.current = onTimeout
+
+  useEffect(() => {
+    setDeadline(null)
+    if (!active) return
+    let idle = 0
+    let grace = 0
+    const arm = () => {
+      window.clearTimeout(idle)
+      window.clearTimeout(grace)
+      setDeadline(null)
+      idle = window.setTimeout(() => {
+        setLeft(GRACE_S)
+        setDeadline(Date.now() + GRACE_S * 1000)
+        grace = window.setTimeout(() => cb.current(), GRACE_S * 1000)
+      }, IDLE_MS)
+    }
+    const evs = ['pointerdown', 'keydown', 'touchstart']
+    evs.forEach((e) => window.addEventListener(e, arm, true))
+    arm()
+    return () => {
+      evs.forEach((e) => window.removeEventListener(e, arm, true))
+      window.clearTimeout(idle)
+      window.clearTimeout(grace)
+    }
+  }, [active])
+
+  useEffect(() => {
+    if (deadline === null) return
+    const id = window.setInterval(() => setLeft(Math.max(0, Math.ceil((deadline - Date.now()) / 1000))), 1000)
+    return () => window.clearInterval(id)
+  }, [deadline])
+
+  return deadline === null ? null : left
+}
+
 export function WatchPage() {
   const { tiles, audioKey, soundOn, quality, captions, focus, remove, tune, recent, removeAll, setSoundOn, hearAll: hearAllPref, setHearAll } = useWatch()
   const { device, channels, guideMap, loading, error, refreshStreams } = useTv()
   const user = useAuth((s) => s.user)
   const [sheet, setSheet] = useState(false)
+  const idleLeft = useIdleGuard(tiles.length > 0, removeAll)
   const recentChannels = recent
     .map((num) => channels.find((c) => c.GuideNumber === num))
     .filter((c): c is NonNullable<typeof c> => !!c && !c.DRM)
@@ -142,6 +187,15 @@ export function WatchPage() {
         >
           <ListVideo className="w-5 h-5" /> Channels
         </button>
+      )}
+      {idleLeft !== null && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4" role="alertdialog" aria-label="Still watching?">
+          <div className="card p-5 max-w-sm w-full text-center space-y-3 shadow-2xl">
+            <div className="font-semibold">Still watching?</div>
+            <div className="text-sm text-muted">Streams stop in {idleLeft} s to free the tuners.</div>
+            <button className="btn-primary" autoFocus>Keep watching</button>
+          </div>
+        </div>
       )}
       {sheet && (
         <div className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end bg-black/50" onClick={() => setSheet(false)}>
