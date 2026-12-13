@@ -3,7 +3,7 @@ import Hls from 'hls.js'
 import { AlertCircle, Loader2, Maximize, Pause, Play, RotateCw, Volume2, VolumeX, X, Captions, Info } from 'lucide-react'
 import { api, ApiError, GuideChannel, Quality, SourceInfo } from '../api'
 import { CaptionMode } from '../store/watch'
-import { currentProgram, fmtTime, isAppleMobile, progress } from '../lib/time'
+import { currentProgram, fmtTime, nextProgram, isAppleMobile, progress } from '../lib/time'
 import { ChannelLogo } from './ChannelLogo'
 import { FragSample, StatsOverlay } from './StatsOverlay'
 
@@ -299,6 +299,7 @@ export function Player({ channel, channelName, guide, quality, captions, audible
   }
 
   const prog = currentProgram(guide)
+  const next = compact ? undefined : nextProgram(guide)
   const muted = isMuted
   const show = controls || status !== 'playing' || paused
   const isBehind = paused || behind > BEHIND_THRESHOLD
@@ -362,6 +363,14 @@ export function Player({ channel, channelName, guide, quality, captions, audible
               </div>
               <span className="text-[10px] text-white/70 tabular-nums">{fmtTime(prog.StartTime)}–{fmtTime(prog.EndTime)}</span>
             </div>
+            {!compact && prog.Synopsis && (
+              <p data-testid="synopsis" className="mt-1 text-xs text-white/80 line-clamp-2">{prog.Synopsis}</p>
+            )}
+            {next && (
+              <div data-testid="next-program" className="mt-0.5 text-xs text-white/70 truncate">
+                Next: {next.Title} · {fmtTime(next.StartTime)}
+              </div>
+            )}
           </div>
         )}
       </div>
