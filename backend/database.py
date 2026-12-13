@@ -53,6 +53,9 @@ def _m2_device_list(conn) -> None:
             (json.dumps([entry]),),
         )
     conn.exec_driver_sql("DELETE FROM settings WHERE key IN ('hdhomerun_host', 'hdhomerun_port')")
+    # The old Settings page saved max_streams=4 (the old ceiling, meaning "all tuners") with every save.
+    # Now it is an overall cap, so drop that stale value rather than keep a hidden 4-tuner limit.
+    conn.exec_driver_sql("DELETE FROM settings WHERE key = 'max_streams' AND CAST(value AS INTEGER) >= 4")
 
 
 # Ordered; migration N is MIGRATIONS[N - 1]. Append only, never reorder. Each must be idempotent.

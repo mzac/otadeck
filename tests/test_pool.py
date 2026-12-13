@@ -541,3 +541,22 @@ asyncio.run(main())
     assert endpoints == [["192.168.0.38", 8080]]
     rows = dict(sqlite3.connect(tmp_path / "tunerdeck.db").execute("SELECT key, value FROM settings").fetchall())
     assert "hdhomerun_host" not in rows and "hdhomerun_port" not in rows
+
+
+@pytest.mark.parametrize("stored,kept", [("4", None), ("8", None), ("2", "2")])
+def test_migration_drops_old_default_stream_cap(tmp_path, stored, kept):
+    """The old UI saved max_streams=4 (the old ceiling = all tuners); it must not become a hidden cap."""
+    from backend.database import _m2_device_list
+
+    con = sqlite3.connect(tmp_path / "x.db")
+    con.execute("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT, updated_at TEXT)")
+    con.execute("INSERT INTO settings (key, value) VALUES ('hdhomerun_host', '10.0.0.5')")
+    con.execute("INSERT INTO settings (key, value) VALUES ('max_streams', ?)", (stored,))
+
+    class Conn:
+        def exec_driver_sql(self, sql, params=()):
+            return con.execute(sql, params)
+
+    _m2_device_list(Conn())
+    row = con.execute("SELECT value FROM settings WHERE key='max_streams'").fetchone()
+    assert (row[0] if row else None) == kept
