@@ -741,7 +741,7 @@ async def test_keepalive_prevents_reap(client, stub_device):
     s = (await client.post("/api/streams", json={"channel": "2.1"})).json()
     m = app.state.streams
     m.idle_timeout = 60
-    m.sessions[s["id"]].last_access -= 10_000
+    m.viewers[s["id"]].last_access -= 10_000
     assert (await client.post(f"/api/streams/{s['id']}/keepalive")).status_code == 204
     assert await m.reap_idle() == []
     assert (await client.post("/api/streams/nope/keepalive")).status_code == 404
