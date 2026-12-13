@@ -21,6 +21,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import re
 import shutil
 import time
 import uuid
@@ -90,7 +91,8 @@ def build_ffmpeg_cmd(
         ffmpeg,
         "-hide_banner",
         "-loglevel",
-        "error",
+        "level+info",  # info carries the source format; level tags let us keep errors apart
+        "-nostats",
         "-nostdin",
         "-fflags",
         "+genpts+discardcorrupt",
@@ -219,6 +221,74 @@ async def probe_device_error(url: str, transport: httpx.AsyncBaseTransport | Non
         return ProbeResult(ok=False)
 
 
+_LEVEL_TAG = re.compile(r"\[(info|verbose|debug|trace|warning|error|fatal|panic)\]\s?")
+_QUIET_LEVELS = {"info", "verbose", "debug", "trace", "warning"}
+_VIDEO_RE = re.compile(r"Stream #0:\d+.*?: Video: (\w+)(.*)")
+_AUDIO_RE = re.compile(r"Stream #0:\d+.*?: Audio: (\w+)(.*)")
+_SIZE_RE = re.compile(r"[\s,](\d{2,5})x(\d{2,5})[\s,\[]")
+_FPS_RE = re.compile(r"([\d.]+) fps")
+_CHANNELS = {"mono": 1, "stereo": 2, "quad": 4}
+
+CODEC_LABELS = {"mpeg2video": "MPEG-2", "h264": "H.264", "hevc": "HEVC", "mpeg4": "MPEG-4", "vc1": "VC-1"}
+
+
+def split_log_level(line: str) -> tuple[str | None, str]:
+    """Split an ffmpeg `-loglevel level+...` line into (level, text without the tag)."""
+    m = _LEVEL_TAG.search(line)
+    if not m:
+        return None, line
+    return m.group(1), (line[: m.start()] + line[m.end() :]).strip()
+
+
+def parse_source_line(line: str, info: dict | None = None) -> dict | None:
+    """Fold one ffmpeg input "Stream #0:x ... Video/Audio: ..." line into a source-format dict.
+
+    Returns the updated dict, or None when the line is not a (first) video/audio stream line."""
+    if "Stream #0:" not in line or "Output #" in line:
+        return None
+    info = dict(info or {})
+    m = _VIDEO_RE.search(line)
+    if m and "codec" not in info:
+        rest = m.group(2)
+        size = _SIZE_RE.search(rest + " ")
+        if not size:
+            return None
+        fps = _FPS_RE.search(rest)
+        info.update(
+            codec=m.group(1),
+            width=int(size.group(1)),
+            height=int(size.group(2)),
+            fps=float(fps.group(1)) if fps else None,
+            # "top first"/"bottom first" in the pixel format means interlaced; "progressive" or nothing means not.
+            interlaced=bool(re.search(r"(top|bottom) first|tff|bff", rest)),
+        )
+        return info
+    m = _AUDIO_RE.search(line)
+    if m and "audio_codec" not in info:
+        layout = re.search(r"Hz,\s*([^,]+)", m.group(2))
+        name = layout.group(1).strip() if layout else ""
+        count = _CHANNELS.get(name)
+        if count is None:
+            dot = re.match(r"(\d+)\.(\d)", name)
+            if dot:
+                count = int(dot.group(1)) + int(dot.group(2))
+            else:
+                ch = re.match(r"(\d+) channels", name)
+                count = int(ch.group(1)) if ch else None
+        info.update(audio_codec=m.group(1), audio_channels=count)
+        return info
+    return None
+
+
+def source_label(source: dict | None) -> str | None:
+    """Short resolution label, e.g. "1080i", "720p", "4K"."""
+    if not source or not source.get("height"):
+        return None
+    if source["height"] >= 2160:
+        return "4K"
+    return f"{source['height']}{'i' if source.get('interlaced') else 'p'}"
+
+
 def explain_ffmpeg_error(lines: list[str], returncode: int | None) -> str:
     """Turn ffmpeg stderr into a message a viewer can understand."""
     text = " ".join(lines)
@@ -254,6 +324,8 @@ class StreamSession:
     # Cleared when the source turns out to have no audio (var_stream_map can't map a:0).
     has_audio: bool = True
     stderr_tail: deque[str] = field(default_factory=lambda: deque(maxlen=20))
+    # Source format learned from ffmpeg's input description (None until known).
+    source: dict | None = None
     _tasks: list[asyncio.Task] = field(default_factory=list)
     # Set when a direct stream is stopped (admin Stop, reaper, shutdown).
     cancel: asyncio.Event = field(default_factory=asyncio.Event)
@@ -274,6 +346,22 @@ class StreamSession:
     def touch(self) -> None:
         self.last_access = time.monotonic()
 
+    def source_public(self) -> dict | None:
+        src = self.source
+        if not src or "codec" not in src:
+            return None
+        return {
+            "codec": src["codec"],
+            "codec_label": CODEC_LABELS.get(src["codec"], src["codec"].upper()),
+            "width": src["width"],
+            "height": src["height"],
+            "fps": src.get("fps"),
+            "interlaced": src["interlaced"],
+            "label": source_label(src),
+            "audio_codec": src.get("audio_codec"),
+            "audio_channels": src.get("audio_channels"),
+        }
+
     def public(self) -> dict:
         return {
             "id": self.id,
@@ -285,6 +373,7 @@ class StreamSession:
             "running": self.running,
             "error": self.error,
             "kind": self.kind,
+            "source": self.source_public(),
             "playlist": f"/api/streams/{self.id}/{MASTER_NAME}" if self.kind == "hls" else None,
         }
 
@@ -483,9 +572,14 @@ class StreamManager:
                 line = await proc.stderr.readline()
                 if not line:
                     break
-                text = line.decode(errors="replace").strip()
+                level, text = split_log_level(line.decode(errors="replace").strip())
                 if text:
-                    session.stderr_tail.append(text)
+                    if level == "info":
+                        found = parse_source_line(text, session.source)
+                        if found is not None:
+                            session.source = found
+                    if level not in _QUIET_LEVELS:
+                        session.stderr_tail.append(text)
                     logger.debug("ffmpeg[%s]: %s", session.id[:8], text)
             rc = await proc.wait()
             if session.id not in self.sessions:
