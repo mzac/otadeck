@@ -178,6 +178,7 @@ export const api = {
   scan: () => request('/api/tv/scan', json('POST')),
   installFirmware: () => request<{ ok: boolean }>('/api/tv/firmware/install', json('POST')),
   version: () => request<VersionInfo>('/api/system/version'),
+  diagnostics: () => request<Record<string, any>>('/api/system/diagnostics'),
 
   streams: () => request<{ active: number; limit: number; streams: StreamInfo[] }>('/api/streams'),
   /** Browser tiles always get an HLS playlist. */

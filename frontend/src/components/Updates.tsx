@@ -1,10 +1,57 @@
 import { useState } from 'react'
-import { ArrowUpCircle, CheckCircle2, ExternalLink, Loader2 } from 'lucide-react'
+import { ArrowUpCircle, Check, CheckCircle2, ClipboardCopy, ExternalLink, Loader2 } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../store/auth'
 import { useTv } from '../store/tv'
 
 const REPO_URL = 'https://github.com/mzac/tunerdeck'
+
+/** Clipboard write with the CopyField fallback (select + execCommand) for plain-HTTP origins. */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch { /* fall through */ }
+  const ta = document.createElement('textarea')
+  ta.value = text
+  ta.readOnly = true
+  ta.className = 'fixed -left-[9999px] w-px h-px opacity-0'
+  document.body.appendChild(ta)
+  ta.focus()
+  ta.select()
+  ta.setSelectionRange(0, text.length)
+  let ok = false
+  try { ok = document.execCommand('copy') } catch { ok = false }
+  ta.remove()
+  return ok
+}
+
+const yn = (v: unknown) => (v ? 'yes' : 'no')
+
+function diagnosticsMarkdown(d: Record<string, any>): string {
+  const dev = d.device ?? {}
+  const device = !dev.configured
+    ? 'not configured'
+    : dev.online
+      ? `online, ${dev.ModelNumber ?? '?'} fw ${dev.FirmwareVersion ?? '?'}, ${dev.TunerCount ?? '?'} tuners`
+      : `offline${dev.error ? ` (${dev.error})` : ''}`
+  return [
+    '### TunerDeck diagnostics',
+    `- Version: ${d.version}`,
+    `- ffmpeg: ${d.ffmpeg?.found ? d.ffmpeg.version ?? 'found' : 'not found'}`,
+    `- Data dir writable: ${yn(d.data_dir_writable)}`,
+    `- HLS dir writable: ${yn(d.hls_dir_writable)}`,
+    `- Device: ${device}`,
+    `- Guide: ${d.guide?.available ? 'available' : `unavailable (${d.guide?.reason ?? 'unknown'})`}`,
+    `- Streams: ${d.streams?.active}/${d.streams?.limit}`,
+    `- Settings locked by env: ${(d.locked ?? []).join(', ') || 'none'}`,
+    `- PUBLIC_URL set: ${yn(d.public_url_set)}`,
+    `- COOKIE_SECURE: ${yn(d.cookie_secure)}`,
+    `- Browser: ${navigator.userAgent}`,
+  ].join('\n')
+}
 
 /** TunerDeck version + GitHub release check, and HDHomeRun firmware status. */
 export function UpdatesSection() {
@@ -12,6 +59,18 @@ export function UpdatesSection() {
   const { version, device, load, loadVersion } = useTv()
   const [installing, setInstalling] = useState(false)
   const [message, setMessage] = useState('')
+  const [diag, setDiag] = useState<'idle' | 'busy' | 'copied' | 'failed'>('idle')
+
+  async function copyDiagnostics() {
+    setDiag('busy')
+    try {
+      const ok = await copyText(diagnosticsMarkdown(await api.diagnostics()))
+      setDiag(ok ? 'copied' : 'failed')
+    } catch {
+      setDiag('failed')
+    }
+    window.setTimeout(() => setDiag('idle'), 2000)
+  }
 
   async function install() {
     if (!window.confirm(
@@ -99,7 +158,13 @@ export function UpdatesSection() {
         )}
       </div>
       {user?.is_admin && (
-        <button className="mt-2 text-xs text-muted hover:text-gray-200" onClick={() => { loadVersion(); load() }}>Check again</button>
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <button className="text-xs text-muted hover:text-gray-200" onClick={() => { loadVersion(); load() }}>Check again</button>
+          <button type="button" className="btn-ghost px-2 py-1 text-xs" disabled={diag === 'busy'} onClick={copyDiagnostics}>
+            {diag === 'copied' ? <Check className="w-3.5 h-3.5 text-success" /> : <ClipboardCopy className="w-3.5 h-3.5" />}
+            {diag === 'copied' ? 'Copied' : diag === 'failed' ? "Couldn't copy" : 'Copy diagnostics'}
+          </button>
+        </div>
       )}
     </section>
   )
