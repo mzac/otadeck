@@ -61,6 +61,10 @@ HDHomeRun firmware status comes from the device itself and needs no setting.
 | `COOKIE_SECURE` | `false` | Mark the session cookie `Secure`. Set `true` behind HTTPS |
 | `JWT_SECRET` | generated | Signing key for sessions. If unset, a random key is created and stored in `/data/.jwt_secret` |
 
+The session cookie is named `td_session_` plus 8 characters derived from `JWT_SECRET`. Browsers share cookies
+between ports on one host, so this keeps several TunerDecks on the same machine (say `:8080` and `:8090`) from
+signing each other out. Changing the key signs everyone out, as before.
+
 ## Storage and logging
 
 | Variable | Default | Description |

@@ -432,6 +432,8 @@ async def test_stream_api_flow(client, stub_device):
     assert pl.headers["content-type"].startswith("application/vnd.apple.mpegurl")
     assert s["playlist"].endswith("/master.m3u8")
     assert "index.m3u8" in pl.text  # master points at the variant
+    assert 'NAME="English"' in pl.text and 'NAME="CC1"' not in pl.text
+    assert 'LANGUAGE="en"' in pl.text and 'INSTREAM-ID="CC1"' in pl.text
     variant = await client.get(f"/api/streams/{s['id']}/index.m3u8")
     assert variant.status_code == 200 and "seg_00000.ts" in variant.text
     assert (await client.get(f"/api/streams/{s['id']}/other.m3u8")).status_code == 404

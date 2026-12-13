@@ -182,7 +182,7 @@ request waits up to 30 s to cover this.
 
 ## Authentication and authorization
 
-- Passwords: bcrypt. Sessions: HS256 JWT in an `httpOnly`, `SameSite=Lax` cookie (`td_session`), `Secure` when `COOKIE_SECURE=true`.
+- Passwords: bcrypt. Sessions: HS256 JWT in an `httpOnly`, `SameSite=Lax` cookie (`td_session_<8 hex of sha256(JWT_SECRET)>`, so instances on one host don't clash; legacy `td_session` still accepted and cleared on logout), `Secure` when `COOKIE_SECURE=true`.
 - Video requests (playlists and segments) use the same cookie. Because they're same-origin, hls.js (with `withCredentials`) and iOS native playback both send it.
 - A stream is visible only to the user who started it (admins can see and stop all of them).
 - Roles: `admin` (settings, users, scan, stop any stream) and `viewer` (watch, guide, favorites, own password).
@@ -221,6 +221,7 @@ frontend/src
 │   └── theme.ts
 ├── components/
 │   ├── Player.tsx         one tile: start session → hls.js/native → stop
+│   ├── CaptionOverlay.tsx draws closed captions (bottom-centred, sized to the tile, held to be readable)
 │   ├── ChannelList.tsx    search, favorites, now-playing, tune / +
 │   ├── Layout.tsx         top nav (desktop), tab bar (phone)
 │   └── …

@@ -1067,6 +1067,15 @@ class StreamManager:
         return enc.ready
 
 
+def label_captions(master: str) -> str:
+    """Give the CC entry a friendly name ("English"), keeping LANGUAGE and INSTREAM-ID.
+
+    ffmpeg writes NAME from the instream id ("CC1"), and has no option to change it,
+    so the master playlist is adjusted when it is served.
+    """
+    return master.replace('NAME="CC1"', 'NAME="English"')
+
+
 def is_safe_segment_name(name: str) -> bool:
     """Only serve files ffmpeg wrote: seg_00001.ts, master.m3u8 or index.m3u8."""
     if name in (MASTER_NAME, PLAYLIST_NAME):

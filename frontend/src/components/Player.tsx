@@ -5,6 +5,7 @@ import { api, ApiError, GuideChannel, Quality, SourceInfo } from '../api'
 import { CaptionMode } from '../store/watch'
 import { currentProgram, fmtTime, nextProgram, isAppleMobile, progress } from '../lib/time'
 import { ChannelLogo } from './ChannelLogo'
+import { CaptionOverlay } from './CaptionOverlay'
 import { ignoreKey } from '../lib/keys'
 import { FragSample, StatsOverlay } from './StatsOverlay'
 
@@ -265,24 +266,42 @@ export function Player({ channel, channelName, guide, quality, captions, audible
   const isMuted = !(audible && soundOn)
   const ccOn = ccOverride ?? (captions === 'on' || (captions === 'muted' && isMuted))
 
-  // Show/hide whatever caption tracks exist (hls.js adds them once cues appear).
+  // Caption tracks stay "hidden": cues still arrive (CaptionOverlay draws them
+  // big and bottom-centred), but the browser doesn't draw its own small,
+  // broadcaster-positioned version. Exception: iPhone's native fullscreen
+  // player, where the system captions are the only thing visible.
+  const [nativeFullscreen, setNativeFullscreen] = useState(false)
   useEffect(() => {
     const v = videoRef.current
     if (!v) return
     const apply = () => {
       for (const t of Array.from(v.textTracks)) {
-        if (t.kind === 'captions' || t.kind === 'subtitles') t.mode = ccOn ? 'showing' : 'hidden'
+        if (t.kind === 'captions' || t.kind === 'subtitles') t.mode = ccOn && nativeFullscreen ? 'showing' : 'hidden'
       }
     }
     apply()
     v.textTracks.addEventListener('addtrack', apply)
     return () => v.textTracks.removeEventListener('addtrack', apply)
-  }, [ccOn, attempt, channel])
+  }, [ccOn, nativeFullscreen, attempt, channel])
 
-  // Turned on but nothing arrives within 10 s → tell the viewer, once.
   useEffect(() => {
     const v = videoRef.current
-    if (!v || !ccOn || status !== 'playing') return
+    if (!v) return
+    const begin = () => setNativeFullscreen(true)
+    const end = () => setNativeFullscreen(false)
+    v.addEventListener('webkitbeginfullscreen', begin)
+    v.addEventListener('webkitendfullscreen', end)
+    return () => {
+      v.removeEventListener('webkitbeginfullscreen', begin)
+      v.removeEventListener('webkitendfullscreen', end)
+    }
+  }, [])
+
+  // Turned on by the viewer (this tile's CC button) but nothing arrives within
+  // 10 s → tell them. Tiles captioned automatically ("Only on muted tiles") stay quiet.
+  useEffect(() => {
+    const v = videoRef.current
+    if (!v || !ccOn || ccOverride !== true || status !== 'playing') return
     let hide: number | undefined
     const timer = window.setTimeout(() => {
       const any = Array.from(v.textTracks).some((t) => t.cues && t.cues.length > 0)
@@ -296,7 +315,7 @@ export function Player({ channel, channelName, guide, quality, captions, audible
       window.clearTimeout(hide)
       setCcHint(false)
     }
-  }, [ccOn, status, channel, attempt])
+  }, [ccOn, ccOverride, status, channel, attempt])
 
   // Mute in a layout effect so it runs inside the tap that caused it —
   // iOS pauses videos that are unmuted outside a user gesture.
@@ -493,6 +512,7 @@ export function Player({ channel, channelName, guide, quality, captions, audible
       onDoubleClick={fullscreen}
     >
       <video ref={videoRef} className="absolute inset-0 w-full h-full object-contain" playsInline autoPlay muted />
+      <CaptionOverlay videoRef={videoRef} boxRef={boxRef} enabled={ccOn && status === 'playing'} lifted={show} />
 
       {status === 'starting' && (
         <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-white/80 text-sm">

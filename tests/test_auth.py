@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+from backend.auth import cookie_name
 from tests.conftest import login
 
 pytestmark = pytest.mark.asyncio
@@ -17,7 +18,7 @@ async def test_default_admin_must_change_password(client):
     r = await login(client)
     assert r.status_code == 200
     assert r.json()["user"]["must_change_password"] is True
-    assert "td_session" in r.cookies
+    assert cookie_name() in r.cookies and cookie_name().startswith("td_session_")
 
     r = await client.put("/api/auth/password", json={"current_password": "admin", "new_password": "longer-pass"})
     assert r.status_code == 200
@@ -143,3 +144,25 @@ async def test_login_throttle_username_dict_capped(client):
         auth_mod._failures.clear()
         await login(client, f"u{i}", "x")
     assert len(auth_mod._user_failures) <= auth_mod._MAX_TRACKED_USERS
+
+
+async def test_cookie_name_is_per_instance(monkeypatch):
+    """Two TunerDecks on one host (cookies ignore ports) must not share a cookie."""
+    from backend import config
+
+    first = cookie_name()
+    monkeypatch.setattr(config, "JWT_SECRET", "a-different-instance-secret-long-enough")
+    assert cookie_name() != first and cookie_name().startswith("td_session_")
+
+
+async def test_other_instance_cookie_does_not_sign_out(client):
+    await login(client)
+    client.cookies.set("td_session_deadbeef", "not-our-token")
+    assert (await client.get("/api/auth/me")).status_code == 200
+
+
+async def test_logout_clears_both_cookie_names(client):
+    await login(client)
+    r = await client.post("/api/auth/logout")
+    cleared = " ".join(r.headers.get_list("set-cookie"))
+    assert cookie_name() in cleared and "td_session=" in cleared

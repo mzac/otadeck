@@ -1,9 +1,10 @@
 import { FormEvent, useEffect, useRef, useState } from 'react'
-import { Navigate, NavLink, useParams } from 'react-router-dom'
+import { Link, Navigate, NavLink, useParams } from 'react-router-dom'
 import {
   Activity,
   ArrowUpCircle,
   Check,
+  ChevronRight,
   KeyRound,
   ListVideo,
   Loader2,
@@ -34,6 +35,7 @@ type SectionId = 'account' | 'playback' | 'apps' | 'updates' | 'device' | 'strea
 interface MenuItem {
   id: SectionId
   label: string
+  description: string
   icon: typeof UserRound
   /** Menu group for admins; viewers see every item they can open under the general group */
   group: 'general' | 'admin'
@@ -44,14 +46,27 @@ interface MenuItem {
 }
 
 const MENU: MenuItem[] = [
-  { id: 'account', group: 'general', label: 'Account', icon: UserRound, render: () => <AccountSection /> },
-  { id: 'playback', group: 'general', label: 'Playback', icon: MonitorPlay, render: () => <PlaybackSection /> },
-  { id: 'apps', group: 'general', label: 'Other apps', icon: ListVideo, render: () => <ExternalAppsSection /> },
-  { id: 'updates', group: 'general', label: 'Updates', icon: ArrowUpCircle, render: () => <UpdatesSection /> },
-  { id: 'device', group: 'admin', label: 'HDHomeRun', icon: Tv, adminOnly: true, render: () => <DeviceSection /> },
-  { id: 'streams', group: 'admin', label: 'My streams', adminLabel: 'Active streams', icon: Activity, render: () => <StreamsSection /> },
-  { id: 'users', group: 'admin', label: 'Users', icon: Users, adminOnly: true, render: () => <UsersSection /> },
+  { id: 'account', group: 'general', label: 'Account', description: 'Password, sign out', icon: UserRound, render: () => <AccountSection /> },
+  { id: 'playback', group: 'general', label: 'Playback', description: 'Quality and captions on this device', icon: MonitorPlay, render: () => <PlaybackSection /> },
+  { id: 'apps', group: 'general', label: 'Other apps', description: 'Links for VLC, Kodi, TiviMate…', icon: ListVideo, render: () => <ExternalAppsSection /> },
+  { id: 'updates', group: 'general', label: 'Updates', description: 'TunerDeck version and tuner firmware', icon: ArrowUpCircle, render: () => <UpdatesSection /> },
+  { id: 'device', group: 'admin', label: 'HDHomeRun', description: 'Tuner, channels, signal', icon: Tv, adminOnly: true, render: () => <DeviceSection /> },
+  { id: 'streams', group: 'admin', label: 'My streams', adminLabel: 'Active streams', description: 'What is playing right now', icon: Activity, render: () => <StreamsSection /> },
+  { id: 'users', group: 'admin', label: 'Users', description: 'Accounts and roles', icon: Users, adminOnly: true, render: () => <UsersSection /> },
 ]
+
+/** md+ (768 px): left menu. Below: list → one section per page. */
+function useIsDesktop() {
+  const query = '(min-width: 768px)'
+  const [desktop, setDesktop] = useState(() => window.matchMedia(query).matches)
+  useEffect(() => {
+    const mq = window.matchMedia(query)
+    const on = () => setDesktop(mq.matches)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  return desktop
+}
 
 /** Settings, one section at a time: a menu on the left (a row of tabs on
  *  phones), each section at its own address — /settings/apps, /settings/updates… */
@@ -59,29 +74,30 @@ export function SettingsPage() {
   const user = useAuth((s) => s.user)
   const { section } = useParams()
   const { version, device } = useTv()
-  const items = MENU.filter((m) => !m.adminOnly || user?.is_admin).map((m) => (user?.is_admin && m.adminLabel ? { ...m, label: m.adminLabel } : m))
+  // Alphabetical by the label this user sees (computed, so new sections and
+  // role-dependent names like "My streams"/"Active streams" fall into place).
+  const items = MENU.filter((m) => !m.adminOnly || user?.is_admin)
+    .map((m) => (user?.is_admin && m.adminLabel ? { ...m, label: m.adminLabel } : m))
+    .sort((a, b) => a.label.localeCompare(b.label))
   const admin = user?.is_admin ? items.filter((m) => m.group === 'admin') : []
   const general = items.filter((m) => !admin.includes(m))
   const current = items.find((m) => m.id === section)
-  if (!current) return <Navigate to="/settings/account" replace />
+  const desktop = useIsDesktop()
+  if (!current && (section || desktop)) return <Navigate to="/settings/account" replace />
 
   // Dot on the menu entries that have something waiting.
   const attention: Partial<Record<SectionId, boolean>> = {
     updates: !!(version?.update_available || (user?.is_admin && device?.firmware_update)),
   }
 
-  const link = (m: MenuItem, mobile: boolean) => (
+  const link = (m: MenuItem) => (
     <NavLink
       key={m.id}
       to={`/settings/${m.id}`}
       className={({ isActive }) =>
-        mobile
-          ? `flex-shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm border transition-colors ${
-              isActive ? 'border-accent bg-accent/10 text-gray-100' : 'border-surface-4 text-muted'
-            }`
-          : `flex items-center gap-2.5 px-3 py-2 rounded-md text-sm transition-colors ${
-              isActive ? 'bg-surface-3 text-gray-100 font-medium' : 'text-muted hover:text-gray-100 hover:bg-surface-3/50'
-            }`
+        `flex items-center gap-2.5 px-3 py-2 rounded-md text-sm transition-colors ${
+          isActive ? 'bg-surface-3 text-gray-100 font-medium' : 'text-muted hover:text-gray-100 hover:bg-surface-3/50'
+        }`
       }
     >
       <m.icon className="w-4 h-4" />
@@ -90,25 +106,69 @@ export function SettingsPage() {
     </NavLink>
   )
 
+  // Phones: a list of sections (like iOS/Android Settings) → one section per page.
+  if (!desktop) {
+    if (!current) {
+      const group = (title: string, list: MenuItem[]) =>
+        list.length > 0 && (
+          <div>
+            <div className="px-1 pb-2 text-xs font-semibold uppercase tracking-wider text-muted">{title}</div>
+            <div className="card divide-y divide-surface-4 overflow-hidden">
+              {list.map((m) => (
+                <Link key={m.id} to={`/settings/${m.id}`} className="flex items-center gap-3 px-4 py-3 min-h-[56px] active:bg-surface-3">
+                  <span className="w-8 h-8 rounded-lg bg-accent/15 text-accent flex items-center justify-center flex-shrink-0">
+                    <m.icon className="w-4 h-4" />
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-sm font-medium">{m.label}</span>
+                    <span className="block text-xs text-muted truncate">{m.description}</span>
+                  </span>
+                  {attention[m.id] && <span className="w-2 h-2 rounded-full bg-warning" aria-label="needs attention" />}
+                  <ChevronRight className="w-4 h-4 text-muted flex-shrink-0" />
+                </Link>
+              ))}
+            </div>
+          </div>
+        )
+      return (
+        <div className="h-full overflow-y-auto">
+          <div className="p-3 space-y-5 pb-10">
+            {group('Settings', general)}
+            {group('Admin', admin)}
+          </div>
+        </div>
+      )
+    }
+    return (
+      <div className="h-full flex flex-col min-h-0">
+        <div className="flex-shrink-0 flex items-center gap-1 px-1 h-12 border-b border-surface-4 bg-surface-1">
+          <Link to="/settings" className="inline-flex items-center gap-0.5 px-2 h-10 text-accent text-sm font-medium">
+            <span aria-hidden className="text-2xl leading-none -mt-0.5">‹</span> Settings
+          </Link>
+          <span className="flex-1 text-center text-sm font-semibold pr-24 truncate">{current.label}</span>
+        </div>
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          <div className="p-3 pb-10">{current.render()}</div>
+        </div>
+      </div>
+    )
+  }
+
   return (
-    <div className="h-full flex flex-col md:flex-row min-h-0">
-      {/* Phone/tablet: scrollable tab row */}
-      <nav className="md:hidden flex-shrink-0 flex gap-2 overflow-x-auto px-3 py-2 border-b border-surface-4 bg-surface-1" aria-label="Settings sections">
-        {items.map((m) => link(m, true))}
-      </nav>
+    <div className="h-full flex min-h-0">
       {/* Desktop: left menu */}
       <aside className="hidden md:flex flex-col w-56 flex-shrink-0 border-r border-surface-4 bg-surface-1 p-3 gap-1 overflow-y-auto" aria-label="Settings sections">
         <div className="px-3 pt-1 pb-2 text-xs font-semibold uppercase tracking-wider text-muted">Settings</div>
-        {general.map((m) => link(m, false))}
+        {general.map((m) => link(m))}
         {admin.length > 0 && (
           <>
             <div className="px-3 pt-4 pb-2 text-xs font-semibold uppercase tracking-wider text-muted">Admin</div>
-            {admin.map((m) => link(m, false))}
+            {admin.map((m) => link(m))}
           </>
         )}
       </aside>
       <div className="flex-1 min-h-0 overflow-y-auto">
-        <div className="max-w-3xl p-3 sm:p-6 pb-10">{current.render()}</div>
+        <div className="max-w-3xl p-3 sm:p-6 pb-10">{current?.render()}</div>
       </div>
     </div>
   )

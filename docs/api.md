@@ -1,7 +1,8 @@
 # API
 
-All endpoints are under `/api` and use JSON. Authentication is the `td_session`
-httpOnly cookie set by `POST /api/auth/login`. Interactive docs (OpenAPI) are
+All endpoints are under `/api` and use JSON. Authentication is the `td_session_<8 hex>`
+httpOnly cookie (name derived from the instance's signing key, so several TunerDecks on one host don't
+sign each other out; the old name `td_session` is still accepted) set by `POST /api/auth/login`. Interactive docs (OpenAPI) are
 served at **`/api/docs`**.
 
 Errors are `{"detail": "message"}` with a meaningful HTTP status.
@@ -109,6 +110,6 @@ curl -c jar -H 'content-type: application/json' \
 ID=$(curl -s -b jar -H 'content-type: application/json' \
   -d '{"channel":"5.1"}' http://tv.local:8080/api/streams | jq -r .id)
 
-ffplay -headers "Cookie: td_session=$(awk '/td_session/{print $7}' jar)" \
+ffplay -headers "Cookie: $(awk '/td_session_/{print $6"="$7}' jar)" \
   http://tv.local:8080/api/streams/$ID/index.m3u8
 ```

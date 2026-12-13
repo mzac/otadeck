@@ -90,6 +90,12 @@ const TOPICS: Topic[] = [
           Reloading the page brings your tiles back, while opening TunerDeck in a new tab or another day starts with an empty
           screen, so nothing grabs a tuner until you pick a channel.
         </Q>
+        <Q q="Captions (subtitles)">
+          Tap the <Key>CC</Key> button on a tile (or press <Key>c</Key>) to show the channel's captions, big and at the bottom
+          of the picture. To choose when they appear automatically, use{' '}
+          <Link className="text-accent hover:underline" to="/settings/playback">Settings → Playback</Link> → <i>Closed captions</i>.
+          If you turn captions on and the channel has none, TunerDeck tells you. Not every show has captions.
+        </Q>
         <Q q="Fullscreen">Double-click the picture, or tap ⛶.</Q>
         <Q q="Use less data on mobile">
           <Link className="text-accent hover:underline" to="/settings/playback">Settings → Playback</Link> →{' '}
@@ -236,6 +242,10 @@ const TOPICS: Topic[] = [
         <Q q="No sound">Tap <Key>Tap to unmute</Key>, or tap the tile you want to hear. Only the highlighted tile plays sound.</Q>
         <Q q="Video stutters or buffers">
           Lower the quality in Settings → <Key>Playback</Key>. With 4 tiles, the server works hardest.
+        </Q>
+        <Q q="“Reconnecting to TunerDeck…”">
+          The server can't be reached right now (restarting, or your network dropped). You stay signed in; this page
+          reconnects by itself as soon as TunerDeck is back.
         </Q>
         <Q q="Guide is empty">The guide comes from SiliconDust over the internet; it needs your server to be online.</Q>
         <Q q="Still stuck?">

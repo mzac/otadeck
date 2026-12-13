@@ -11,6 +11,7 @@ from backend.deps import get_device, get_settings, get_streams
 from backend.hdhomerun.client import DeviceError, HDHomeRunClient
 from backend.hdhomerun.streams import (
     MASTER_NAME,
+    label_captions,
     PLAYLIST_NAME,
     StreamLimitError,
     StreamManager,
@@ -153,6 +154,8 @@ async def stream_file(
             content = (enc.out_dir / name).read_bytes()
         except FileNotFoundError:
             raise HTTPException(status_code=410, detail=enc.error or "Stream ended")
+        if name == MASTER_NAME:
+            content = label_captions(content.decode()).encode()
         return Response(content=content, media_type="application/vnd.apple.mpegurl", headers=_NO_CACHE)
 
     path = enc.out_dir / name

@@ -10,11 +10,16 @@ import { SettingsPage } from './pages/Settings'
 import { HelpPage } from './pages/Help'
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
-  const { user, initialized } = useAuth()
-  if (!initialized) {
-    return <div className="h-[100dvh] flex items-center justify-center text-muted"><Loader2 className="w-6 h-6 animate-spin" /></div>
-  }
+  const { user, initialized, offline } = useAuth()
   const { pathname, search } = useLocation()
+  if (!initialized) {
+    return (
+      <div className="h-[100dvh] flex flex-col items-center justify-center gap-3 text-muted text-sm">
+        <Loader2 className="w-6 h-6 animate-spin" />
+        {offline && <div>Reconnecting to TunerDeck…</div>}
+      </div>
+    )
+  }
   // Carry a bookmarked /?ch=5.1 through sign-in (channel number only).
   const ch = pathname === '/' ? new URLSearchParams(search).get('ch') : null
   const to = ch ? `/login?ch=${encodeURIComponent(ch)}` : '/login'
