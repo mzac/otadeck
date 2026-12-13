@@ -65,7 +65,8 @@ export const useTv = create<TvState>((set, get) => ({
       if (!silent) set({ loading: false })
     }
     get().refreshStreams()
-    get().loadGuide()
+    // Background refreshes leave the guide to its own (15 min) schedule.
+    if (!silent) get().loadGuide()
   },
 
   // Merges into what is already loaded: keeps future programmes the new
@@ -73,11 +74,18 @@ export const useTv = create<TvState>((set, get) => ({
   loadGuide: async () => {
     try {
       const res = await api.guide()
+      // Outage or empty answer while we already have data: keep it silently.
+      if ((res.unavailable || !res.guide.length) && get().guide.length) return
       const old = get().guideMap
       const cutoff = Date.now() / 1000 - 3600
       const guide = [...res.guide].sort(sortChannels).map((ch) => {
         const byStart = new Map<number, Program>()
-        for (const p of old.get(ch.GuideNumber)?.Guide ?? []) byStart.set(p.StartTime, p)
+        // Old programmes overlapping the fresh range are superseded by it.
+        const lo = Math.min(...ch.Guide.map((p) => p.StartTime))
+        const hi = Math.max(...ch.Guide.map((p) => p.EndTime))
+        for (const p of old.get(ch.GuideNumber)?.Guide ?? []) {
+          if (!ch.Guide.length || p.EndTime <= lo || p.StartTime >= hi) byStart.set(p.StartTime, p)
+        }
         for (const p of ch.Guide) byStart.set(p.StartTime, p)
         const progs = [...byStart.values()].filter((p) => p.EndTime >= cutoff).sort((x, y) => x.StartTime - y.StartTime)
         return { ...ch, Guide: progs }
