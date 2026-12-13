@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
-from backend.auth import get_current_user
+from backend.auth import get_current_user, require_admin
 from backend.deps import get_device, get_settings, get_streams
 from backend.hdhomerun.client import DeviceError, HDHomeRunClient
 from backend.hdhomerun.streams import (
@@ -14,7 +14,7 @@ from backend.hdhomerun.streams import (
     PLAYLIST_NAME,
     StreamLimitError,
     StreamManager,
-    StreamSession,
+    Viewer,
     is_safe_segment_name,
 )
 from backend.models import User
@@ -30,11 +30,11 @@ class StartStreamRequest(BaseModel):
     quality: str | None = None
 
 
-def _owned(manager: StreamManager, sid: str, user: User) -> StreamSession:
-    session = manager.get(sid)
-    if session is None or (session.username != user.username and not user.is_admin):
+def _owned(manager: StreamManager, sid: str, user: User) -> Viewer:
+    viewer = manager.get(sid)
+    if viewer is None or (viewer.username != user.username and not user.is_admin):
         raise HTTPException(status_code=404, detail="Stream not found")
-    return session
+    return viewer
 
 
 async def _effective_limit(settings: AppSettings, dev: HDHomeRunClient) -> int:
@@ -55,8 +55,15 @@ async def list_streams(
     dev: HDHomeRunClient = Depends(get_device),
     user: User = Depends(get_current_user),
 ):
-    visible = [s.public() for s in manager.sessions.values() if user.is_admin or s.username == user.username]
-    return {"active": manager.active_count(), "limit": await _effective_limit(settings, dev), "streams": visible}
+    visible = [manager.public(v) for v in manager.viewers.values() if user.is_admin or v.username == user.username]
+    in_use = manager.tuners_in_use()
+    return {
+        "limit": await _effective_limit(settings, dev),
+        "tuners_in_use": in_use,
+        "viewers": manager.viewer_count(),
+        "active": in_use,  # compatibility: what "active" meant before tuner sharing
+        "streams": visible,
+    }
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -77,7 +84,7 @@ async def start_stream(
         raise HTTPException(status_code=422, detail="This channel is copy-protected (DRM) and can't be streamed")
 
     try:
-        session = await manager.start(
+        viewer = await manager.start(
             username=user.username,
             channel=str(channel["GuideNumber"]),
             channel_name=str(channel.get("GuideName", "")),
@@ -89,7 +96,15 @@ async def start_stream(
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
     except RuntimeError as exc:
         raise HTTPException(status_code=500, detail=str(exc))
-    return session.public()
+    return manager.public(viewer)
+
+
+@router.post("/channel/{channel}/stop")
+async def stop_channel(
+    channel: str, manager: StreamManager = Depends(get_streams), _admin: User = Depends(require_admin)
+):
+    """Admin: stop every viewer of a channel (which frees its tuner)."""
+    return {"stopped": await manager.stop_channel(channel)}
 
 
 @router.delete("/{sid}", status_code=status.HTTP_204_NO_CONTENT)
@@ -122,22 +137,25 @@ async def stream_file(
 ):
     if not is_safe_segment_name(name):
         raise HTTPException(status_code=404, detail="Not found")
-    session = _owned(manager, sid, user)
-    session.touch()
-    if session.error is not None and not session.running:
+    viewer = _owned(manager, sid, user)
+    enc = viewer.encoder
+    if enc is None:
+        raise HTTPException(status_code=404, detail="Not found")
+    viewer.touch()
+    if enc.error is not None and not enc.running:
         # Gone for good (tuner lost, ffmpeg died) — tell the player why.
-        raise HTTPException(status_code=status.HTTP_410_GONE, detail=session.error)
+        raise HTTPException(status_code=status.HTTP_410_GONE, detail=enc.error)
 
     if name in (MASTER_NAME, PLAYLIST_NAME):
-        if not await manager.wait_for_playlist(session):
-            raise HTTPException(status_code=502, detail=session.error or "Stream did not start in time")
-        return Response(
-            content=(session.out_dir / name).read_bytes(),
-            media_type="application/vnd.apple.mpegurl",
-            headers=_NO_CACHE,
-        )
+        if not await manager.wait_for_playlist(viewer):
+            raise HTTPException(status_code=502, detail=enc.error or "Stream did not start in time")
+        try:
+            content = (enc.out_dir / name).read_bytes()
+        except FileNotFoundError:
+            raise HTTPException(status_code=410, detail=enc.error or "Stream ended")
+        return Response(content=content, media_type="application/vnd.apple.mpegurl", headers=_NO_CACHE)
 
-    path = session.out_dir / name
+    path = enc.out_dir / name
     if not path.is_file():
         raise HTTPException(status_code=404, detail="Segment expired")
     return FileResponse(path, media_type="video/mp2t", headers=_NO_CACHE)

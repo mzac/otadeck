@@ -154,6 +154,8 @@ export interface StreamInfo {
   kind: 'hls' | 'direct'
   playlist: string | null
   source: SourceInfo | null
+  /** how many OTHER viewers are on the same channel (one tuner serves them all) */
+  shared_with: number
 }
 
 export interface PlaylistInfo {
@@ -194,12 +196,14 @@ export const api = {
   version: () => request<VersionInfo>('/api/system/version'),
   diagnostics: () => request<Record<string, any>>('/api/system/diagnostics'),
 
-  streams: () => request<{ active: number; limit: number; streams: StreamInfo[] }>('/api/streams'),
+  streams: () => request<{ active: number; tuners_in_use: number; viewers: number; limit: number; streams: StreamInfo[] }>('/api/streams'),
   /** Browser tiles always get an HLS playlist. */
   startStream: (channel: string, quality?: Quality) =>
     request<StreamInfo & { kind: 'hls'; playlist: string }>('/api/streams', json('POST', { channel, quality })),
   stopStream: (id: string) => request(`/api/streams/${id}`, json('DELETE')),
   keepalive: (id: string) => request(`/api/streams/${id}/keepalive`, json('POST')),
+  /** Admin: stop every viewer of a channel. */
+  stopChannel: (channel: string) => request(`/api/streams/channel/${encodeURIComponent(channel)}/stop`, json('POST')),
   /** Fire-and-forget stop that survives the page unloading. */
   stopStreamBeacon: (id: string) => {
     const url = `/api/streams/${id}/stop`

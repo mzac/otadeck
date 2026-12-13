@@ -17,7 +17,7 @@ const NAV = [
 export function Layout() {
   const { theme, toggle } = useTheme()
   const load = useTv((s) => s.load)
-  const { activeStreams, streamLimit, refreshStreams, device, version, loadVersion } = useTv()
+  const { activeStreams, streamLimit, viewers, refreshStreams, device, version, loadVersion } = useTv()
   const user = useAuth((s) => s.user)
   const { pathname } = useLocation()
 
@@ -90,9 +90,17 @@ export function Layout() {
               className={`text-xs px-2 py-1 rounded-full border tabular-nums ${
                 activeStreams >= streamLimit ? 'border-warning/50 text-warning' : 'border-surface-4 text-muted'
               }`}
-              title="Streams in use on the tuner (all users)"
+              title="Tuners in use (all users). Viewers on the same channel share one tuner."
             >
-              {activeStreams}/{streamLimit} streams
+              {activeStreams}/{streamLimit}
+              <span className="hidden sm:inline"> tuners</span>
+              {viewers > activeStreams && (
+                <>
+                  {' · '}
+                  {viewers}
+                  <span className="hidden sm:inline"> viewers</span>
+                </>
+              )}
             </span>
             <button className="icon-btn" onClick={toggle} aria-label="Toggle theme">
               {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}

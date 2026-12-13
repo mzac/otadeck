@@ -8,8 +8,8 @@ user can create a personal *playlist key*. It appears in the URLs:
     /m3u/{key}/guide.xml             XMLTV guide (referenced from the M3U)
     /m3u/{key}/stream/{channel}.ts   one live channel as MPEG-TS
 
-Streams go through TunerDeck, so they count toward the stream limit, show up
-under Active streams, work through a reverse proxy, and stop when the key is
+Streams go through TunerDeck: they share one tuner per channel with every other
+viewer, show up under Active streams, work through a reverse proxy, and stop when the key is
 revoked. `?quality=source` (default) passes the original broadcast through with
 no CPU cost; `low|medium|high` transcodes to H.264/AAC for phones or remote use.
 """
@@ -41,11 +41,10 @@ from backend.hdhomerun.streams import (
     QUALITY_PROFILES,
     StreamLimitError,
     StreamManager,
-    StreamSession,
+    Viewer,
     build_ffmpeg_cmd,
     explain_ffmpeg_error,
-    is_device_refusal,
-    probe_device_error,
+    pump_to_stdin,
 )
 from backend.models import User
 from backend.settings_store import AppSettings
@@ -247,29 +246,25 @@ async def xmltv(key: str, _user: User = Depends(user_for_key), dev: HDHomeRunCli
 # ── stream ───────────────────────────────────────────────────────────────────
 
 
-async def _passthrough(session: StreamSession) -> AsyncIterator[bytes]:
-    """Original broadcast straight from the tuner — no ffmpeg, no CPU."""
-    async with httpx.AsyncClient(timeout=httpx.Timeout(15.0, connect=5.0)) as client:
-        async with client.stream("GET", session.source_url) as resp:
-            if resp.status_code >= 400:
-                session.error = (await probe_device_error(session.source_url)).message or (
-                    f"The HDHomeRun refused the stream (HTTP {resp.status_code})."
-                )
-                return
-            async for chunk in resp.aiter_bytes(_CHUNK):
-                if session.cancel.is_set():
-                    return
-                session.touch()
-                yield chunk
+async def _passthrough(viewer: Viewer) -> AsyncIterator[bytes]:
+    """Original broadcast, straight from the channel's shared tuner connection — no ffmpeg, no CPU."""
+    assert viewer.sub is not None
+    while True:
+        chunk = await viewer.sub.get()
+        if chunk is None:
+            return  # stopped, or the source ended (viewer.error says why)
+        viewer.touch()
+        yield chunk
 
 
-async def _transcoded(session: StreamSession, ffmpeg: str, preset: str) -> AsyncIterator[bytes]:
-    """H.264/AAC MPEG-TS from ffmpeg's stdout — smaller, plays on anything."""
-    cmd = build_ffmpeg_cmd(ffmpeg, session.source_url, None, session.quality, preset, output="mpegts")
+async def _transcoded(viewer: Viewer, ffmpeg: str, preset: str) -> AsyncIterator[bytes]:
+    """H.264/AAC MPEG-TS from this viewer's own ffmpeg (fed from the shared source) — plays on anything."""
+    assert viewer.sub is not None
+    cmd = build_ffmpeg_cmd(ffmpeg, None, viewer.quality, preset, output="mpegts")
     proc = await asyncio.create_subprocess_exec(
-        *cmd, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+        *cmd, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
     )
-    session.proc = proc  # lets stop() kill it
+    viewer.proc = proc  # lets stop() kill it
     tail: list[str] = []
 
     async def drain_stderr() -> None:
@@ -279,23 +274,22 @@ async def _transcoded(session: StreamSession, ffmpeg: str, preset: str) -> Async
             del tail[:-10]
 
     drain = asyncio.create_task(drain_stderr())
+    feeder = asyncio.create_task(pump_to_stdin(viewer.sub, proc))
     try:
         assert proc.stdout is not None
-        while not session.cancel.is_set():
+        while not viewer.cancel.is_set():
             chunk = await proc.stdout.read(_CHUNK)
             if not chunk:
                 break
-            session.touch()
+            viewer.touch()
             yield chunk
         # stdout ended without a stop request: ffmpeg failed or the tuner went away.
-        if not session.cancel.is_set():
+        if not viewer.cancel.is_set() and not viewer.sub.error:
             rc = await proc.wait()
             if rc not in (0, -15):
-                message = explain_ffmpeg_error(tail, rc)
-                if is_device_refusal(tail):
-                    message = (await probe_device_error(session.source_url)).message or message
-                session.error = message
+                viewer.fail = explain_ffmpeg_error(tail, rc)
     finally:
+        feeder.cancel()
         drain.cancel()
         if proc.returncode is None:
             try:
@@ -327,7 +321,7 @@ async def stream_channel(
         raise HTTPException(status_code=422, detail="This channel is copy-protected (DRM) and can't be streamed")
 
     try:
-        session = await manager.start_direct(
+        viewer = await manager.start_direct(
             username=user.username,
             channel=str(ch["GuideNumber"]),
             channel_name=str(ch.get("GuideName", "")),
@@ -339,10 +333,10 @@ async def stream_channel(
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
 
     if quality == "source":
-        source = _passthrough(session)
+        source = _passthrough(viewer)
     else:
         ffmpeg = shutil.which(manager.ffmpeg) or manager.ffmpeg
-        source = _transcoded(session, ffmpeg, manager.preset)
+        source = _transcoded(viewer, ffmpeg, manager.preset)
 
     # Wait for the first bytes before answering, so a refused tuner becomes a
     # proper HTTP error instead of an empty 200 the player can't explain.
@@ -351,10 +345,10 @@ async def stream_channel(
     except (StopAsyncIteration, asyncio.TimeoutError, httpx.HTTPError, OSError) as exc:
         await source.aclose()
         timed_out = isinstance(exc, asyncio.TimeoutError)
-        detail = session.error or (
+        detail = viewer.error or (
             "The tuner didn't send any video in time." if timed_out else "Could not start the stream."
         )
-        await manager.stop(session.id)
+        await manager.stop(viewer.id)
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=detail)
 
     async def body() -> AsyncIterator[bytes]:
@@ -364,6 +358,6 @@ async def stream_channel(
                 yield chunk
         finally:
             await source.aclose()
-            await manager.stop(session.id)
+            await manager.stop(viewer.id)
 
     return StreamingResponse(body(), media_type="video/mp2t", headers={"Cache-Control": "no-store"})

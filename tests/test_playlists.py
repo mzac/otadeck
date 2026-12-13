@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import xml.etree.ElementTree as ET
 
-import httpx
 import pytest
 
 from backend.api import playlists as playlists_api
@@ -124,43 +123,51 @@ async def test_xmltv(client, device):
 # ── streams ──────────────────────────────────────────────────────────────────
 
 
-@pytest.fixture
-def tuner(monkeypatch):
-    """Route the passthrough's HTTP client to a fake tuner."""
-    state = {"status": 200, "error": ""}
-
-    def handler(req: httpx.Request) -> httpx.Response:
-        if state["status"] != 200:
-            return httpx.Response(state["status"], headers={"X-HDHomeRun-Error": state["error"]})
-        return httpx.Response(200, content=b"T" * 188 * 64, headers={"content-type": "video/mpeg"})
-
-    real = httpx.AsyncClient
-
-    def factory(*args, **kwargs):
-        kwargs["transport"] = httpx.MockTransport(handler)
-        return real(*args, **kwargs)
-
-    monkeypatch.setattr(playlists_api.httpx, "AsyncClient", factory)
-    monkeypatch.setattr("backend.hdhomerun.streams.httpx.AsyncClient", factory)
-    return state
-
-
-async def test_passthrough_stream(client, device, tuner):
+async def test_passthrough_stream(client, device, upstream):
+    upstream.max_chunks = 8
     key = await _key(client)
     r = await client.get(f"/m3u/{key}/stream/2.1.ts")
     assert r.status_code == 200 and r.headers["content-type"] == "video/mp2t"
-    assert r.content == b"T" * 188 * 64
+    assert r.content == upstream.chunk * 8  # the upstream bytes, untouched
     await asyncio.sleep(0.05)
-    assert app.state.streams.sessions == {}  # slot released when the body ends
+    assert app.state.streams.viewers == {}  # viewer gone when the body ends
 
 
-async def test_refused_stream_explains_why(client, device, tuner):
-    tuner.update(status=503, error="805 All Tuners In Use")
+async def test_passthrough_shares_the_browsers_tuner(client, device, upstream):
+    key = await _key(client)
+    app.state.streams.idle_timeout = 30
+    hls = await app.state.streams.start(
+        username="admin", channel="2.1", channel_name="", source_url="http://hdhr/auto/v2.1", quality="low", limit=3
+    )
+    assert await app.state.streams.wait_for_playlist(hls, timeout=5)
+    get = asyncio.create_task(client.get(f"/m3u/{key}/stream/2.1.ts"))
+    await asyncio.sleep(0.3)
+    m = app.state.streams
+    assert len(m.viewers) == 2 and m.tuners_in_use() == 1 and upstream.count("/auto/v2.1") == 1
+    listing = (await client.get("/api/streams")).json()
+    assert sorted(s["kind"] for s in listing["streams"]) == ["direct", "hls"]
+    assert all(s["shared_with"] == 1 for s in listing["streams"])
+    upstream.max_chunks = 1  # the tuner stream ends: so does the passthrough response
+    r = await asyncio.wait_for(get, 5)
+    assert r.status_code == 200 and len(r.content) >= len(upstream.chunk)
+    assert r.content[: len(upstream.chunk)] == upstream.chunk
+
+
+async def test_refused_stream_explains_why(client, device, upstream):
+    upstream.refusals["/auto/v2.1"] = "805 All Tuners In Use"
     key = await _key(client)
     r = await client.get(f"/m3u/{key}/stream/2.1.ts")
     assert r.status_code == 503
     assert "in use" in r.json()["detail"]
-    assert app.state.streams.sessions == {}
+    assert app.state.streams.viewers == {}
+
+
+async def test_copy_protected_refusal_is_explained(client, device, upstream):
+    upstream.refusals["/auto/v2.1"] = "811 Protected"
+    key = await _key(client)
+    r = await client.get(f"/m3u/{key}/stream/2.1.ts")
+    assert r.status_code == 503 and "copy-protected" in r.json()["detail"]
+    assert upstream.count("/auto/v2.1") == 1
 
 
 async def test_transcoded_stream(client, device):
@@ -169,34 +176,51 @@ async def test_transcoded_stream(client, device):
     assert r.status_code == 200
     assert r.content == b"G" * 4096
     await asyncio.sleep(0.05)
-    assert app.state.streams.sessions == {}
+    assert app.state.streams.viewers == {}
 
 
-async def test_direct_session_is_listed_and_counted(tmp_path):
+async def test_transcoded_shares_tuner_with_passthrough(client, device, upstream):
+    key = await _key(client)
+    m = app.state.streams
+    d = await m.start_direct(
+        username="admin", channel="2.1", channel_name="", source_url="http://hdhr/auto/v2.1", quality="source", limit=3
+    )
+    r = await client.get(f"/m3u/{key}/stream/2.1.ts?quality=low")
+    assert r.status_code == 200 and r.content == b"G" * 4096
+    assert upstream.count("/auto/v2.1") == 1  # one tuner for both
+    await m.stop(d.id)
+
+
+async def test_direct_viewer_is_listed_and_counted(tmp_path, upstream):
     from backend.hdhomerun.streams import StreamLimitError, StreamManager
 
-    m = StreamManager(hls_root=tmp_path)
+    m = StreamManager(hls_root=tmp_path, transport=upstream.transport)
     s = await m.start_direct(
-        username="u", channel="5.1", channel_name="N", source_url="http://h", quality="source", limit=1
+        username="u", channel="5.1", channel_name="N", source_url="http://hdhr/auto/v5.1", quality="source", limit=1
     )
-    assert s.public()["kind"] == "direct" and s.public()["playlist"] is None
+    assert m.public(s)["kind"] == "direct" and m.public(s)["playlist"] is None
+    assert m.tuners_in_use() == 1 and m.viewer_count() == 1
     with pytest.raises(StreamLimitError):
         await m.start_direct(
-            username="u", channel="2.1", channel_name="", source_url="http://h", quality="source", limit=1
+            username="u", channel="2.1", channel_name="", source_url="http://hdhr/auto/v2.1", quality="source", limit=1
         )
     await m.stop(s.id)
     assert s.cancel.is_set()
+    await m.shutdown()
 
 
-async def test_direct_streams_count_toward_limit(client, device, tuner):
+async def test_direct_streams_count_toward_limit(client, device, upstream):
     key = await _key(client)
     m = app.state.streams
     for ch in ("2.1", "4.1", "5.1"):  # StubDevice has 3 tuners
         await m.start(
-            username="admin", channel=ch, channel_name="", source_url=f"http://h/{ch}", quality="low", limit=3
+            username="admin", channel=ch, channel_name="", source_url=f"http://hdhr/auto/v{ch}", quality="low", limit=3
         )
-    r = await client.get(f"/m3u/{key}/stream/2.1.ts")
+    r = await client.get(f"/m3u/{key}/stream/6.1.ts")  # a 4th channel
     assert r.status_code == 429
+    # ...but a channel that is already open is free to join
+    upstream.max_chunks = 2
+    assert (await client.get(f"/m3u/{key}/stream/2.1.ts")).status_code == 200
 
 
 async def test_stream_rejects_unknown_and_drm(client, device):
@@ -209,10 +233,10 @@ async def test_stream_rejects_unknown_and_drm(client, device):
 async def _two_sessions(username: str):
     m = app.state.streams
     direct = await m.start_direct(
-        username=username, channel="2.1", channel_name="", source_url="http://h/2", quality="source", limit=9
+        username=username, channel="2.1", channel_name="", source_url="http://hdhr/auto/v2.1", quality="source", limit=9
     )
     hls = await m.start(
-        username=username, channel="4.1", channel_name="", source_url="http://h/4", quality="low", limit=9
+        username=username, channel="4.1", channel_name="", source_url="http://hdhr/auto/v4.1", quality="low", limit=9
     )
     return direct, hls
 
@@ -236,7 +260,7 @@ async def test_delete_key_stops_only_direct(client):
     # delete_key acts on the signed-in user, so use admin's sessions
     r = await client.delete("/api/playlists/key")
     assert r.status_code == 200
-    sessions = app.state.streams.sessions
+    sessions = app.state.streams.viewers
     assert others[0].cancel.is_set() and others[0].id not in sessions
     assert others[1].id in sessions
     assert direct.id in sessions and hls.id in sessions and not direct.cancel.is_set()
@@ -245,7 +269,7 @@ async def test_delete_key_stops_only_direct(client):
 async def test_regenerate_key_stops_only_direct(client):
     _uid, direct, hls, others = await _setup_revoke(client)
     assert (await client.post("/api/playlists/key")).status_code == 200
-    sessions = app.state.streams.sessions
+    sessions = app.state.streams.viewers
     assert others[0].cancel.is_set() and others[0].id not in sessions
     assert others[1].id in sessions
     assert direct.id in sessions and hls.id in sessions
@@ -254,9 +278,9 @@ async def test_regenerate_key_stops_only_direct(client):
 async def test_disable_user_stops_all_their_streams(client):
     uid, direct, hls, others = await _setup_revoke(client)
     assert (await client.put(f"/api/users/{uid}", json={"role": "admin"})).status_code == 200
-    assert direct.id in app.state.streams.sessions  # role change doesn't stop
+    assert direct.id in app.state.streams.viewers  # role change doesn't stop
     assert (await client.put(f"/api/users/{uid}", json={"is_active": False})).status_code == 200
-    sessions = app.state.streams.sessions
+    sessions = app.state.streams.viewers
     assert direct.id not in sessions and hls.id not in sessions and direct.cancel.is_set()
     assert _ids(*others) <= set(sessions)
 
@@ -264,6 +288,6 @@ async def test_disable_user_stops_all_their_streams(client):
 async def test_delete_user_stops_all_their_streams(client):
     uid, direct, hls, others = await _setup_revoke(client)
     assert (await client.delete(f"/api/users/{uid}")).status_code == 204
-    sessions = app.state.streams.sessions
+    sessions = app.state.streams.viewers
     assert direct.id not in sessions and hls.id not in sessions and direct.cancel.is_set()
     assert _ids(*others) <= set(sessions)

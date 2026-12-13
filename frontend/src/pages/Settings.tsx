@@ -294,11 +294,11 @@ function DeviceSection() {
         )}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="label" htmlFor="max">Max simultaneous streams</label>
+            <label className="label" htmlFor="max">Max tuners TunerDeck may use</label>
             <select id="max" className="input" value={s.max_streams} disabled={locked('max_streams')} onChange={(e) => setS({ ...s, max_streams: Number(e.target.value) })}>
               {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
-            <p className="text-xs text-muted mt-1">Shared by all users. Also capped by the tuner count.</p>
+            <p className="text-xs text-muted mt-1">Viewers watching the same channel share one tuner, so any number of people can watch a channel that is already playing. This only limits how many different channels are open at once (also capped by the tuner count).</p>
           </div>
           <div>
             <label className="label" htmlFor="dq">Default quality</label>
@@ -428,10 +428,49 @@ function StreamsSection() {
     const id = window.setInterval(refresh, 5000)
     return () => window.clearInterval(id)
   }, [])
+  const stop = async (s: StreamInfo) => { await api.stopStream(s.id).catch(() => {}); refresh(); refreshCounter() }
+  const stopChannel = async (channel: string) => { await api.stopChannel(channel).catch(() => {}); refresh(); refreshCounter() }
+  const since = (s: StreamInfo) => new Date(s.started_at * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  const quality = (s: StreamInfo) => (s.quality === 'source' ? 'original' : s.quality)
+
+  // Admins see viewers grouped under the channel (= the tuner) they share.
+  const groups = new Map<string, StreamInfo[]>()
+  for (const s of streams) groups.set(s.channel, [...(groups.get(s.channel) ?? []), s])
+
   return (
     <Section title={isAdmin ? 'Active streams' : 'My streams'} action={<button className="icon-btn" onClick={refresh} aria-label="Refresh"><RefreshCw className="w-4 h-4" /></button>}>
       {streams.length === 0 ? (
         <div className="text-sm text-muted">{isAdmin ? 'Nobody is watching right now.' : 'You have no streams running.'}</div>
+      ) : isAdmin ? (
+        <div className="space-y-4" data-testid="active-streams">
+          {[...groups.entries()].map(([channel, viewers]) => (
+            <div key={channel} data-testid="stream-group">
+              <div className="flex items-center gap-2 text-sm">
+                <div className="flex-1 min-w-0">
+                  <div className="truncate font-medium"><span className="font-mono text-muted">{channel}</span> {viewers[0].channel_name}</div>
+                  <div className="text-xs text-muted">1 tuner · {viewers.length} {viewers.length === 1 ? 'viewer' : 'viewers'}</div>
+                </div>
+                <button className="btn-danger px-2 py-1 text-xs" onClick={() => stopChannel(channel)}>
+                  <Square className="w-3 h-3" /> Stop channel
+                </button>
+              </div>
+              <ul className="divide-y divide-surface-4 mt-1 border-l-2 border-surface-4 pl-3">
+                {viewers.map((s) => (
+                  <li key={s.id} className="flex items-center gap-3 py-2 text-sm">
+                    <span className={`w-2 h-2 rounded-full shrink-0 ${s.error ? 'bg-danger' : 'bg-success'}`} />
+                    <div className="flex-1 min-w-0 text-xs text-muted">
+                      <span className="font-medium">{s.username}</span> · {s.kind === 'direct' ? 'external app · ' : ''}{quality(s)} · since {since(s)}
+                      {s.error && <span className="text-danger"> · {s.error}</span>}
+                    </div>
+                    <button className="btn-danger px-2 py-1 text-xs" onClick={() => stop(s)}>
+                      <Square className="w-3 h-3" /> Stop
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
       ) : (
         <ul className="divide-y divide-surface-4 -my-2">
           {streams.map((s) => (
@@ -439,9 +478,9 @@ function StreamsSection() {
               <span className={`w-2 h-2 rounded-full ${s.error ? 'bg-danger' : 'bg-success'}`} />
               <div className="flex-1 min-w-0">
                 <div className="truncate"><span className="font-mono text-muted">{s.channel}</span> {s.channel_name}</div>
-                <div className="text-xs text-muted">{s.username} · {s.kind === 'direct' ? 'external app · ' : ''}{s.quality === 'source' ? 'original' : s.quality} · since {new Date(s.started_at * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</div>
+                <div className="text-xs text-muted">{s.kind === 'direct' ? 'external app · ' : ''}{quality(s)} · since {since(s)}{s.shared_with > 0 ? ' · shared tuner' : ''}</div>
               </div>
-              <button className="btn-danger px-2 py-1 text-xs" onClick={async () => { await api.stopStream(s.id).catch(() => {}); refresh(); refreshCounter() }}>
+              <button className="btn-danger px-2 py-1 text-xs" onClick={() => stop(s)}>
                 <Square className="w-3 h-3" /> Stop
               </button>
             </li>
