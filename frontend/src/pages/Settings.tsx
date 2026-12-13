@@ -75,7 +75,11 @@ export function SettingsPage() {
   const user = useAuth((s) => s.user)
   const { section } = useParams()
   const { version, device } = useTv()
-  const items = MENU.filter((m) => !m.adminOnly || user?.is_admin).map((m) => (user?.is_admin && m.adminLabel ? { ...m, label: m.adminLabel } : m))
+  // Alphabetical by the label this user sees (computed, so new sections and
+  // role-dependent names like "My streams"/"Active streams" fall into place).
+  const items = MENU.filter((m) => !m.adminOnly || user?.is_admin)
+    .map((m) => (user?.is_admin && m.adminLabel ? { ...m, label: m.adminLabel } : m))
+    .sort((a, b) => a.label.localeCompare(b.label))
   const admin = user?.is_admin ? items.filter((m) => m.group === 'admin') : []
   const general = items.filter((m) => !admin.includes(m))
   const current = items.find((m) => m.id === section)
