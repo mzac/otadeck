@@ -64,14 +64,14 @@ def user_out(user: User) -> dict:
 
 @router.post("/login")
 async def login(body: LoginRequest, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
-    check_login_allowed(request)
+    check_login_allowed(request, body.username)
     user = (await db.execute(select(User).where(User.username == body.username.strip()))).scalar_one_or_none()
     if user is None or not verify_password(body.password, user.hashed_password):
-        record_login_failure(request)
+        record_login_failure(request, body.username)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid username or password")
     if not user.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account disabled")
-    reset_login_failures(request)
+    reset_login_failures(request, body.username)
     set_auth_cookie(response, create_access_token(user))
     return {"user": user_out(user)}
 

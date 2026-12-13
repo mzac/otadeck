@@ -118,3 +118,28 @@ async def test_token_without_pv_is_accepted(client):
     )
     client.cookies.set("td_session", token)
     assert (await client.get("/api/auth/me")).status_code == 200
+
+
+async def test_login_throttle_per_username(client, monkeypatch):
+    from backend import auth as auth_mod
+
+    for _ in range(10):
+        auth_mod._failures.clear()  # simulate attempts from many IPs
+        assert (await login(client, password="bad")).status_code == 401
+    auth_mod._failures.clear()
+    assert (await login(client)).status_code == 429  # correct password, same username
+    assert (await login(client, "Admin")).status_code == 429  # case-insensitive
+    assert (await login(client, "other", "x")).status_code == 401  # other usernames unaffected
+
+    real = auth_mod.time.monotonic
+    monkeypatch.setattr(auth_mod.time, "monotonic", lambda: real() + 61)
+    assert (await login(client)).status_code == 200
+
+
+async def test_login_throttle_username_dict_capped(client):
+    from backend import auth as auth_mod
+
+    for i in range(auth_mod._MAX_TRACKED_USERS + 50):
+        auth_mod._failures.clear()
+        await login(client, f"u{i}", "x")
+    assert len(auth_mod._user_failures) <= auth_mod._MAX_TRACKED_USERS
