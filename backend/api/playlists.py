@@ -33,11 +33,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend import config
-from backend.api.streams import _effective_limit
+from backend.api.streams import _effective_limit, allocate, find_playable
 from backend.auth import get_current_user
 from backend.database import get_db
-from backend.deps import get_device, get_settings, get_streams
-from backend.hdhomerun.client import DeviceError, HDHomeRunClient
+from backend.deps import get_pool, get_settings, get_streams
+from backend.hdhomerun.client import DeviceError
+from backend.hdhomerun.pool import DevicePool
 from backend.hdhomerun.streams import (
     QUALITY_PROFILES,
     StreamLimitError,
@@ -138,15 +139,15 @@ def _m3u_attr(value: str) -> str:
 
 
 async def _m3u(
-    request: Request, key: str, user: User, dev: HDHomeRunClient, quality: str, favorites_only: bool
+    request: Request, key: str, user: User, pool: DevicePool, quality: str, favorites_only: bool
 ) -> Response:
     if quality not in STREAM_QUALITIES:
         raise HTTPException(status_code=422, detail=f"quality must be one of {', '.join(STREAM_QUALITIES)}")
     try:
-        lineup = await dev.lineup()
+        lineup = await pool.lineup()
     except DeviceError as exc:
         raise HTTPException(status_code=502, detail=str(exc))
-    logos = {g.get("GuideNumber"): g.get("ImageURL") for g in (await dev.guide()).get("guide", [])}
+    logos = {g.get("GuideNumber"): g.get("ImageURL") for g in (await pool.guide()).get("guide", [])}
     favs = _favorites(user)
     channels = [c for c in lineup if c.get("URL") and not c.get("DRM")]
     if favorites_only:
@@ -181,9 +182,9 @@ async def m3u_all(
     key: str,
     quality: str = "source",
     user: User = Depends(user_for_key),
-    dev: HDHomeRunClient = Depends(get_device),
+    pool: DevicePool = Depends(get_pool),
 ):
-    return await _m3u(request, key, user, dev, quality, favorites_only=False)
+    return await _m3u(request, key, user, pool, quality, favorites_only=False)
 
 
 @public_router.get("/{key}/favorites.m3u", include_in_schema=False)
@@ -192,9 +193,9 @@ async def m3u_favorites(
     key: str,
     quality: str = "source",
     user: User = Depends(user_for_key),
-    dev: HDHomeRunClient = Depends(get_device),
+    pool: DevicePool = Depends(get_pool),
 ):
-    return await _m3u(request, key, user, dev, quality, favorites_only=True)
+    return await _m3u(request, key, user, pool, quality, favorites_only=True)
 
 
 # ── XMLTV ────────────────────────────────────────────────────────────────────
@@ -239,8 +240,8 @@ def build_xmltv(guide: list[dict]) -> bytes:
 
 
 @public_router.get("/{key}/guide.xml", include_in_schema=False)
-async def xmltv(key: str, _user: User = Depends(user_for_key), dev: HDHomeRunClient = Depends(get_device)):
-    guide = await dev.guide_range(hours=24)
+async def xmltv(key: str, _user: User = Depends(user_for_key), pool: DevicePool = Depends(get_pool)):
+    guide = await pool.guide_range(hours=24)
     return Response(build_xmltv(guide), media_type="application/xml", headers={"Cache-Control": "max-age=600"})
 
 
@@ -337,18 +338,11 @@ async def stream_channel(
     user: User = Depends(user_for_key),
     manager: StreamManager = Depends(get_streams),
     settings: AppSettings = Depends(get_settings),
-    dev: HDHomeRunClient = Depends(get_device),
+    pool: DevicePool = Depends(get_pool),
 ):
     if quality not in STREAM_QUALITIES:
         raise HTTPException(status_code=422, detail=f"quality must be one of {', '.join(STREAM_QUALITIES)}")
-    try:
-        ch = await dev.find_channel(channel)
-    except DeviceError as exc:
-        raise HTTPException(status_code=502, detail=str(exc))
-    if ch is None or not ch.get("URL"):
-        raise HTTPException(status_code=404, detail=f"Channel {channel} not found")
-    if ch.get("DRM"):
-        raise HTTPException(status_code=422, detail="This channel is copy-protected (DRM) and can't be streamed")
+    ch = await find_playable(pool, channel)
 
     try:
         viewer = await manager.start_direct(
@@ -357,8 +351,9 @@ async def stream_channel(
             channel_name=str(ch.get("GuideName", "")),
             source_url=str(ch["URL"]),
             quality=quality,
-            limit=await _effective_limit(settings, dev),
+            limit=await _effective_limit(settings, pool),
             audio_codec=str(ch.get("AudioCodec") or ""),
+            candidates=await allocate(manager, pool, ch),
         )
     except StreamLimitError as exc:
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))

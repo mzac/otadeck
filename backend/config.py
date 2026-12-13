@@ -79,8 +79,9 @@ ENV_HDHOMERUN_PORT: int | None = int(os.environ["HDHOMERUN_PORT"]) if os.getenv(
 ENV_MAX_STREAMS: int | None = int(os.environ["MAX_STREAMS"]) if os.getenv("MAX_STREAMS") else None
 ENV_DEFAULT_QUALITY: str | None = os.getenv("DEFAULT_QUALITY") or None
 
-# Hard ceiling for "Max tuners TunerDeck may use" — the UI grid is built for up to 4 tiles.
-STREAM_LIMIT_CEILING = 4
+# Hard ceiling for the optional "Max tuners TunerDeck may use" cap. It is also the default, i.e. no cap: the
+# real limit is the total tuner count of the reachable HDHomeRun devices. (The UI shows at most 4 tiles at once.)
+STREAM_LIMIT_CEILING = 32
 
 # Most ffmpeg transcodes (shared HLS encoders + transcoded M3U streams) running at once.
 # 0 = unlimited. Each one uses roughly one CPU core and ~150-250 MB of RAM.

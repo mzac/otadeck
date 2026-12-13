@@ -6,7 +6,7 @@ data:
   # Your HDHomeRun's LAN IP. Pods must be able to reach it (most CNIs NAT
   # pod traffic to the node IP, which is fine).
   HDHOMERUN_HOST: "192.168.1.100"
-  MAX_STREAMS: "4"
+  # Several devices: "192.168.1.100,192.168.1.101". Optional cap on tuners used: MAX_STREAMS (default: all).
   # Max concurrent ffmpeg transcodes (0 = unlimited). Size the Deployment's memory/CPU limits for it.
   MAX_TRANSCODES: "4"
   DEFAULT_QUALITY: "medium"

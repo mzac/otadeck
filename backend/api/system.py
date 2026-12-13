@@ -14,8 +14,9 @@ from backend import backup as backup_mod
 from backend import config
 from backend.api.streams import _effective_limit
 from backend.auth import get_current_user, require_admin
-from backend.deps import get_device, get_settings, get_streams
-from backend.hdhomerun.client import DeviceError, HDHomeRunClient
+from backend.deps import get_pool, get_settings, get_streams
+from backend.hdhomerun.client import DeviceError
+from backend.hdhomerun.pool import DevicePool
 from backend.hdhomerun.streams import StreamManager
 from backend.models import User
 from backend.settings_store import AppSettings
@@ -77,46 +78,50 @@ def _writable(path: Path) -> bool:
         return False
 
 
-def _scrub(text: object, host: str) -> str:
-    """Error text for a bug report, without the device's address."""
+def _scrub(text: object, *hosts: str) -> str:
+    """Error text for a bug report, without the devices' addresses."""
     out = str(text)
-    if host:
-        out = out.replace(host, "device")
+    for host in hosts:
+        if host:
+            out = out.replace(host, "device")
     return out[:200]
 
 
 @router.get("/diagnostics")
 async def diagnostics(
     settings: AppSettings = Depends(get_settings),
-    dev: HDHomeRunClient = Depends(get_device),
+    pool: DevicePool = Depends(get_pool),
     manager: StreamManager = Depends(get_streams),
     _admin: User = Depends(require_admin),
 ):
     """Support snapshot for bug reports. No addresses, credentials or user names; never raises."""
-    host = dev.host or ""
-    device: dict = {"configured": bool(host), "online": False}
+    hosts = [c.host for c in pool.clients if c.host]
+    devices: list[dict] = []
     guide: dict = {"available": False, "reason": "No device configured"}
-    if host:
+    for n, client in enumerate(c for c in pool.clients if c.host):
+        device: dict = {"index": n + 1, "online": False}
         try:
-            info = await dev.discover()
+            info = await client.discover()
             device.update(
                 online=True,
                 **{k: info.get(k) for k in ("ModelNumber", "FirmwareVersion", "TunerCount")},
             )
         except DeviceError as exc:
-            device["error"] = _scrub(exc, host)
+            device["error"] = _scrub(exc, client.host)
         except Exception as exc:  # noqa: BLE001 - diagnostics must never raise
-            device["error"] = _scrub(type(exc).__name__, host)
+            device["error"] = _scrub(type(exc).__name__, client.host)
+        devices.append(device)
+    if hosts:
         try:
-            result = await dev.guide()
+            result = await pool.guide()
             if result.get("unavailable"):
-                guide = {"available": False, "reason": _scrub(result.get("reason", "unavailable"), host)}
+                guide = {"available": False, "reason": _scrub(result.get("reason", "unavailable"), *hosts)}
             else:
                 guide = {"available": True, "reason": None}
         except Exception as exc:  # noqa: BLE001
-            guide = {"available": False, "reason": _scrub(type(exc).__name__, host)}
+            guide = {"available": False, "reason": _scrub(type(exc).__name__, *hosts)}
     try:
-        limit = await _effective_limit(settings, dev)
+        limit = await _effective_limit(settings, pool)
     except Exception:  # noqa: BLE001
         limit = settings.max_streams
     return {
@@ -124,7 +129,9 @@ async def diagnostics(
         "ffmpeg": await _ffmpeg_info(),
         "data_dir_writable": _writable(config.DATA_DIR),
         "hls_dir_writable": _writable(config.HLS_DIR),
-        "device": device,
+        # First device's fields stay at the top (single-device reports look as before).
+        "device": {"configured": bool(hosts), **(devices[0] if devices else {"online": False})},
+        "devices": devices,
         "guide": guide,
         "streams": {
             "active": manager.tuners_in_use(),

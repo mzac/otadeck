@@ -1,8 +1,8 @@
 # Architecture
 
 TunerDeck is one container: a FastAPI backend that serves a React single-page
-app, talks to the HDHomeRun over HTTP, and runs one ffmpeg process per live
-stream.
+app, talks to one or more HDHomeRuns over HTTP, and runs one ffmpeg process per
+live stream.
 
 ## Components
 
@@ -22,7 +22,7 @@ flowchart LR
     DB[(SQLite /data<br/>users · settings)]
   end
 
-  HDHR[HDHomeRun<br/>:80 API · :5004 streams]
+  HDHR[HDHomeRun(s)<br/>:80 API · :5004 streams]
   SD[SiliconDust cloud<br/>guide · discovery]
 
   UI -- JSON + cookie --> API
@@ -41,7 +41,8 @@ flowchart LR
 |---|---|---|
 | Frontend | React 19, TypeScript 7, Vite 8, Tailwind 4, Zustand 5, hls.js (light), lucide-react | `frontend/src` |
 | API | Python 3.15, FastAPI, Pydantic v2, async throughout | `backend/api` |
-| Device client | httpx with small in-memory TTL caches | `backend/hdhomerun/client.py` |
+| Device client | httpx with small in-memory TTL caches, one per HDHomeRun | `backend/hdhomerun/client.py` |
+| Device pool | merges several HDHomeRuns: lineup, guide, tuner choice, which devices are reachable | `backend/hdhomerun/pool.py` |
 | Streaming | ffmpeg subprocesses, HLS output | `backend/hdhomerun/streams.py` |
 | Storage | SQLite via SQLAlchemy async + aiosqlite. Schema version in `PRAGMA user_version`; ordered `MIGRATIONS` in `backend/database.py`; a pre-upgrade backup (SQLite backup API) is taken before any pending migration; zip backup/restore in `backend/backup.py` | `backend/models.py` |
 | Auth | bcrypt + JWT in an httpOnly cookie | `backend/auth.py` |
@@ -180,14 +181,56 @@ without audio instead of failing, and the tile shows "No audio (AC-4)". HEVC
 list shows a small "ATSC 3.0" hint when the lineup codecs are HEVC/AC-4. The fake
 tuner serves test channels 8.1 and 8.2 (10-bit) built this way.
 
+## Several HDHomeRuns (device pool)
+
+```mermaid
+flowchart LR
+  API[API routes] --> Pool[DevicePool]
+  Pool --> A[client A<br/>2 tuners]
+  Pool --> B[client B<br/>4 tuners]
+  SM[StreamManager<br/>one ChannelSource per channel] -- "candidates: [(B, url), (A, url)]" --> A & B
+```
+
+`HDHOMERUN_HOST` (or Settings → HDHomeRun) holds a list of `host[:port]`. The
+**pool** (`DevicePool`) owns one `HDHomeRunClient` per device, each with its own
+cache, and is rebuilt only when the list changes (clients of unchanged devices
+are kept).
+
+- **Lineup**: the union of all lineups by `GuideNumber`, in number order. The
+  first device that carries a channel supplies its name and HD/DRM flags. Each
+  merged channel records the devices that carry it (`devices` in `/api/tv/channels`)
+  and `available`: false when every device carrying it is unreachable (the
+  channel stays listed, from the device's last known lineup, and starting it
+  gives a clear "only on …, which can't be reached" error).
+- **Allocation**: starting a *new* channel asks the pool for `candidates`: the
+  devices carrying it that answer, best first. "Best" = the most free tuners as
+  the device itself reports them (`/status.json`, so TVs and other apps count),
+  minus our own streams that are still connecting; ties by list order. The
+  `ChannelSource` tries them in that order: a 503/busy answer or a connection
+  error moves on to the next device, and only when every device refused does it
+  retry (1.5 s, 3 s) and finally report "all tuners busy". The source remembers
+  the device it ended up on (`device` in `/api/streams`).
+- **Sharing** is unchanged: one source per channel, whichever device serves it.
+- **Reachability**: a device that fails a call is skipped for 5 s, then probed
+  with `/discover.json` before it is used again, so one dead box neither slows
+  the others nor needs a restart to come back.
+- **Guide**: fetched per device (each with its own `DeviceAuth`, which never
+  leaves the server) and merged by `GuideNumber`; programmes are de-duplicated
+  by start time. A device with no guide contributes nothing.
+- **Admin actions** (firmware install, channel scan, scan status) are per device:
+  `/api/tv/devices/{id}/…`. The old un-suffixed routes work only with a single
+  device.
+
 ## Stream limit
 
 ```
-effective limit = min(MAX_STREAMS setting (1–4), device TunerCount)
+effective limit = min(MAX_STREAMS cap (default 32 = no cap), total TunerCount of the reachable devices)
 ```
 
 The limit is global across all users, because tuners are a shared physical
-resource. Failed sessions don't count toward it.
+resource. Failed sessions don't count toward it. The cap is optional: by default
+every tuner of every reachable device may be used. (The Watch screen still shows
+at most 4 tiles; more tuners serve more people, M3U players and other browsers.)
 
 ### When the tuner refuses
 
@@ -236,7 +279,7 @@ Fields pinned by an environment variable are shown read-only in the UI.
 
 | What | Where | Persistent? |
 |---|---|---|
-| Users, roles, favorites, settings | `/data/tunerdeck.db` | yes, mount a volume |
+| Users, roles, favorites, settings (incl. the device list, `hdhomerun_hosts`) | `/data/tunerdeck.db` | yes, mount a volume |
 | Session signing key (if `JWT_SECRET` unset) | `/data/.jwt_secret` | yes |
 | Live video segments | `/tmp/tunerdeck-hls` | no, tmpfs recommended |
 | Guide | memory, 15 min cache | no |
@@ -273,5 +316,4 @@ Mobile details that matter:
 
 - Recording / DVR: the HDHomeRun DVR or Channels/Plex already do it well.
 - Hardware transcoding (VAAPI/QSV/NVENC). See the roadmap in the README issues.
-- Multiple HDHomeRun devices.
 - Horizontal scaling: sessions live in one process, so run 1 replica.

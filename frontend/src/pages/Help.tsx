@@ -219,24 +219,31 @@ const TOPICS: Topic[] = [
     title: 'For admins: tuner, users and limits',
     icon: Shield,
     adminOnly: true,
-    keywords: 'backup restore upgrade download admin administrator settings hdhomerun ip address find discover scan users accounts viewer role password reset limit streams public_url environment',
+    keywords: 'backup restore upgrade download admin administrator settings hdhomerun several multiple two devices ip address find discover scan users accounts viewer role password reset limit streams public_url environment',
     body: (
       <div className="space-y-4">
         <Q q="Connect the HDHomeRun">
-          Settings → Admin → <Key>HDHomeRun</Key> → <Key>Find my HDHomeRun</Key>, pick it, then <Key>Save</Key>. Or type its IP
+          Settings → Admin → <Key>HDHomeRun</Key> → <Key>Find my HDHomeRuns</Key>, add yours, then <Key>Save</Key>. Or type its IP
           address (look in your router's device list). Fields greyed out are set by environment variables.
         </Q>
-        <Q q="Channels missing?">Run <Key>Scan channels</Key> on the same page. It takes a few minutes.</Q>
+        <Q q="More than one HDHomeRun">
+          Add each one on the same page (<Key>Add another HDHomeRun</Key>). TunerDeck uses them all as one big set of tuners:
+          you see one channel list, and each channel you open is played from a device that has a free tuner. If a channel is
+          on both devices, TunerDeck picks the one with more tuners free. If one device is switched off, its channels show up
+          as unavailable and everything on the others keeps working.
+        </Q>
+        <Q q="Channels missing?">Run <Key>Scan channels</Key> on the same page (once per HDHomeRun). It takes a few minutes.</Q>
         <Q q="Users">
           Settings → Admin → <Key>Users</Key>. <i>Viewers</i> can watch, use the guide, favorites and their own app links.{' '}
           <i>Admins</i> can also change device settings, stop anyone's stream and manage users. <Key>Reset password</Key> makes
           that person pick a new one at their next sign-in.
         </Q>
         <Q q="Stream limit">
-          <Key>Max tuners TunerDeck may use</Key> is shared by everyone, including other apps, and can never be more than your
-          tuner count. People watching the same channel share one tuner. See who's watching under <Key>Active streams</Key>,
+          <Key>Most tuners TunerDeck may use</Key> is shared by everyone. By default TunerDeck may use every tuner of every
+          HDHomeRun it can reach; pick a smaller number to leave some for TVs and other apps. People watching the same channel
+          share one tuner. See who's watching under <Key>Active streams</Key>,
           and stop streams there; <Key>Stop channel</Key> frees the tuner straight away. The counter at the top shows the tuners
-          TunerDeck uses; hover over it to see how many the HDHomeRun has free (TVs and other apps use tuners too).
+          TunerDeck uses; hover over it to see how many your HDHomeRuns have free (TVs and other apps use tuners too).
         </Q>
         <Q q="Busy server">
           Turning live video into something a browser can play takes processor power. TunerDeck runs at most 4 of these at once
@@ -284,8 +291,8 @@ const TOPICS: Topic[] = [
           (or pull the new image tag in Kubernetes). Your users, settings and favorites are kept.
         </Q>
         <Q q="Update the HDHomeRun firmware">
-          Press <Key>Install and reboot</Key>. The tuner restarts, and every stream, including on TVs and other apps, stops for
-          about a minute.
+          Press <Key>Install and reboot</Key> (each HDHomeRun has its own button). That tuner restarts, and every stream from it,
+          including on TVs and other apps, stops for about a minute. Your other HDHomeRuns keep playing.
         </Q>
       </div>
     ),
@@ -300,6 +307,10 @@ const TOPICS: Topic[] = [
         <Q q="“All tuners are in use”">
           Every tuner is busy, maybe with a TV, the HDHomeRun app or another program. Stop a stream (✕) and try again. Admins
           can see what each tuner is doing in Settings → HDHomeRun.
+        </Q>
+        <Q q="“…can't be reached right now”">
+          That channel is only on an HDHomeRun that is switched off or off the network. Other channels still work. It comes back
+          by itself a few seconds after the device does.
         </Q>
         <Q q="“The server is busy”">
           The server is already converting as many channels as it is set up for. Pick a lower quality, or a channel someone is

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,12 +10,15 @@ from backend.database import get_db
 from backend.deps import get_settings
 from backend.hdhomerun.client import cloud_discover
 from backend.models import User
-from backend.settings_store import AppSettings, save_settings
+from backend.settings_store import MAX_DEVICES, AppSettings, parse_endpoint, save_settings
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 
 
 class SettingsUpdate(BaseModel):
+    # One address per device: "host" or "host:port".
+    hdhomerun_hosts: list[str] | None = Field(default=None, max_length=MAX_DEVICES)
+    # Older single-device form: host (+ port) replaces the list with one device.
     hdhomerun_host: str | None = Field(default=None, max_length=255)
     hdhomerun_port: int | None = Field(default=None, ge=1, le=65535)
     max_streams: int | None = Field(default=None, ge=1, le=config.STREAM_LIMIT_CEILING)
@@ -36,6 +39,12 @@ async def update_settings(
     updates = body.model_dump(exclude_none=True)
     if "hdhomerun_host" in updates:
         updates["hdhomerun_host"] = updates["hdhomerun_host"].strip()
+    for entry in [
+        *updates.get("hdhomerun_hosts", []),
+        *([updates["hdhomerun_host"]] if updates.get("hdhomerun_host") else []),
+    ]:
+        if entry.strip() and parse_endpoint(entry) is None:
+            raise HTTPException(status_code=422, detail=f"'{entry}' is not a valid address (use host or host:port)")
     saved = await save_settings(db, updates)
     return {**saved.as_dict(), "version": config.VERSION}
 

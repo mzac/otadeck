@@ -17,6 +17,13 @@ channel name burned in. Like the real thing, a request beyond TUNER_COUNT
 concurrent streams gets HTTP 503. Set FAKE_CAPTION_SAMPLE=<path to a .ts with
 CEA-608 captions> to add channel 3.1 that loops that recording.
 
+To imitate several devices, start one instance per device, each with its own FAKE_BASE_URL, FAKE_DEVICE_ID,
+TUNER_COUNT and FAKE_CHANNELS (comma-separated GuideNumbers this device carries, default: all of them; a
+number the fake doesn't know, like 6.1, becomes a plain test-pattern channel):
+
+    FAKE_DEVICE_ID=1050A001 TUNER_COUNT=2 FAKE_CHANNELS=2.1,3.1,5.1,6.1 FAKE_BASE_URL=http://127.0.0.1:5501 \
+        uvicorn fake_hdhomerun:app --port 5501
+
     pip install fastapi uvicorn
     FAKE_BASE_URL=http://localhost:5004 uvicorn fake_hdhomerun:app --port 5004
 """
@@ -36,6 +43,7 @@ from fastapi.responses import StreamingResponse
 
 BASE_URL = os.getenv("FAKE_BASE_URL", "http://localhost:5004").rstrip("/")
 TUNER_COUNT = int(os.getenv("TUNER_COUNT", "4"))
+DEVICE_ID = os.getenv("FAKE_DEVICE_ID", "FAKE1234")
 WIDTH, HEIGHT = 1280, 720
 
 # (number, name, lavfi video source, tone Hz)
@@ -61,6 +69,12 @@ if CAPTION_SAMPLE:
 ATSC3 = {"8.1": (1920, 1080, "yuv420p"), "8.2": (1920, 1080, "yuv420p10le")}
 CHANNELS.append(("8.1", "ATSC3 TEST", "testsrc2", 0))
 CHANNELS.append(("8.2", "ATSC3 10-BIT", "smptehdbars", 0))
+
+# FAKE_CHANNELS: only the listed channels, in that order (unknown numbers become test-pattern channels).
+_wanted = [n.strip() for n in os.getenv("FAKE_CHANNELS", "").split(",") if n.strip()]
+if _wanted:
+    _known = {c[0]: c for c in CHANNELS}
+    CHANNELS[:] = [_known.get(n) or (n, f"FAKE {n}", "testsrc2", 300 + 20 * i) for i, n in enumerate(_wanted)]
 
 SHOWS = [
     ("Morning Report", "Local news, weather and traffic."),
@@ -97,11 +111,11 @@ def _channel(number: str) -> tuple[str, str, str, int] | None:
 @app.get("/discover.json")
 async def discover():
     return {
-        "FriendlyName": "HDHomeRun FAKE",
+        "FriendlyName": "HDHomeRun FAKE" if DEVICE_ID == "FAKE1234" else f"HDHomeRun FAKE {DEVICE_ID[-4:]}",
         "ModelNumber": "HDFK-4DUO",
         "FirmwareName": "hdhomerun_fake",
         "FirmwareVersion": "20261128",
-        "DeviceID": "FAKE1234",
+        "DeviceID": DEVICE_ID,
         "DeviceAuth": "fake-device-auth",
         "BaseURL": BASE_URL,
         "LineupURL": f"{BASE_URL}/lineup.json",

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowUpCircle, Check, CheckCircle2, ClipboardCopy, ExternalLink, Loader2 } from 'lucide-react'
-import { api } from '../api'
+import { api, DeviceInfo } from '../api'
 import { useAuth } from '../store/auth'
 import { useTv } from '../store/tv'
 
@@ -31,19 +31,19 @@ export async function copyText(text: string): Promise<boolean> {
 const yn = (v: unknown) => (v ? 'yes' : 'no')
 
 function diagnosticsMarkdown(d: Record<string, any>): string {
-  const dev = d.device ?? {}
-  const device = !dev.configured
-    ? 'not configured'
-    : dev.online
+  const list: Record<string, any>[] = d.devices?.length ? d.devices : d.device?.configured ? [d.device] : []
+  const describe = (dev: Record<string, any>) =>
+    dev.online
       ? `online, ${dev.ModelNumber ?? '?'} fw ${dev.FirmwareVersion ?? '?'}, ${dev.TunerCount ?? '?'} tuners`
       : `offline${dev.error ? ` (${dev.error})` : ''}`
+  const device = list.length === 0 ? 'not configured' : list.length === 1 ? describe(list[0]) : list.map((x, i) => `\n  - #${i + 1}: ${describe(x)}`).join('')
   return [
     '### TunerDeck diagnostics',
     `- Version: ${d.version}`,
     `- ffmpeg: ${d.ffmpeg?.found ? d.ffmpeg.version ?? 'found' : 'not found'}`,
     `- Data dir writable: ${yn(d.data_dir_writable)}`,
     `- HLS dir writable: ${yn(d.hls_dir_writable)}`,
-    `- Device: ${device}`,
+    `- ${list.length > 1 ? 'Devices' : 'Device'}: ${device}`,
     `- Guide: ${d.guide?.available ? 'available' : `unavailable (${d.guide?.reason ?? 'unknown'})`}`,
     `- Streams: ${d.streams?.active}/${d.streams?.limit}`,
     `- Settings locked by env: ${(d.locked ?? []).join(', ') || 'none'}`,
@@ -57,7 +57,7 @@ function diagnosticsMarkdown(d: Record<string, any>): string {
 export function UpdatesSection() {
   const user = useAuth((s) => s.user)
   const { version, device, load, loadVersion } = useTv()
-  const [installing, setInstalling] = useState(false)
+  const [installing, setInstalling] = useState<string | null>(null)
   const [message, setMessage] = useState('')
   const [diag, setDiag] = useState<'idle' | 'busy' | 'copied' | 'failed'>('idle')
 
@@ -72,23 +72,23 @@ export function UpdatesSection() {
     window.setTimeout(() => setDiag('idle'), 2000)
   }
 
-  async function install() {
+  async function install(dev: DeviceInfo) {
     if (!window.confirm(
-      `Install HDHomeRun firmware ${device?.firmware_update}?\n\nThe tuner reboots. Every stream stops for about a minute, including on TVs and other apps.`,
+      `Install HDHomeRun firmware ${dev.firmware_update} on ${dev.FriendlyName ?? dev.name}?\n\nThe tuner reboots. Every stream from it stops for about a minute, including on TVs and other apps.`,
     )) return
-    setInstalling(true)
+    setInstalling(dev.id)
     setMessage('')
     try {
-      await api.installFirmware()
+      await api.installFirmware(dev.id)
       setMessage('Installing… the HDHomeRun is rebooting. This page updates in about a minute.')
-      window.setTimeout(() => { load(); setInstalling(false) }, 60_000)
+      window.setTimeout(() => { load(); setInstalling(null) }, 60_000)
     } catch (e) {
       setMessage(e instanceof Error ? e.message : 'Install failed')
-      setInstalling(false)
+      setInstalling(null)
     }
   }
 
-  const fw = device?.firmware_update
+  const onlineDevices = (device?.devices ?? []).filter((x) => x.online)
   return (
     <section id="updates">
       <h2 className="section-title">Updates</h2>
@@ -125,37 +125,40 @@ export function UpdatesSection() {
           )}
         </div>
 
-        {/* HDHomeRun firmware (admins) */}
-        {user?.is_admin && device?.online && (
-          <div className="p-4 flex flex-wrap items-start gap-3">
-            <div className="flex-1 min-w-[12rem]">
-              <div className="font-medium">HDHomeRun firmware</div>
-              <div className="text-sm text-muted">
-                {device.FriendlyName} · running <span className="font-mono text-gray-200">{device.FirmwareVersion ?? '?'}</span>
+        {/* HDHomeRun firmware, one row per device (admins) */}
+        {user?.is_admin && onlineDevices.map((dev) => {
+          const fw = dev.firmware_update
+          return (
+            <div key={dev.id} className="p-4 flex flex-wrap items-start gap-3">
+              <div className="flex-1 min-w-[12rem]">
+                <div className="font-medium">HDHomeRun firmware</div>
+                <div className="text-sm text-muted">
+                  {dev.FriendlyName ?? dev.name} · running <span className="font-mono text-gray-200">{dev.FirmwareVersion ?? '?'}</span>
+                </div>
               </div>
+              {fw ? (
+                <div className="text-sm space-y-2 sm:text-right">
+                  <div className="flex items-center gap-1.5 text-warning font-medium sm:justify-end">
+                    <ArrowUpCircle className="w-4 h-4" /> {fw === 'available' ? 'An update' : fw} is ready to install
+                  </div>
+                  <div className="flex flex-wrap gap-2 sm:justify-end">
+                    <button className="btn-primary py-1.5" disabled={installing !== null} onClick={() => install(dev)}>
+                      {installing === dev.id && <Loader2 className="w-4 h-4 animate-spin" />} Install and reboot
+                    </button>
+                    {dev.BaseURL && (
+                      <a className="btn-ghost py-1.5" href={dev.BaseURL} target="_blank" rel="noreferrer">
+                        Device page <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5 text-sm text-success"><CheckCircle2 className="w-4 h-4" /> Up to date</div>
+              )}
             </div>
-            {fw ? (
-              <div className="text-sm space-y-2 sm:text-right">
-                <div className="flex items-center gap-1.5 text-warning font-medium sm:justify-end">
-                  <ArrowUpCircle className="w-4 h-4" /> {fw === 'available' ? 'An update' : fw} is ready to install
-                </div>
-                <div className="flex flex-wrap gap-2 sm:justify-end">
-                  <button className="btn-primary py-1.5" disabled={installing} onClick={install}>
-                    {installing && <Loader2 className="w-4 h-4 animate-spin" />} Install and reboot
-                  </button>
-                  {device.BaseURL && (
-                    <a className="btn-ghost py-1.5" href={device.BaseURL} target="_blank" rel="noreferrer">
-                      Device page <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <div className="flex items-center gap-1.5 text-sm text-success"><CheckCircle2 className="w-4 h-4" /> Up to date</div>
-            )}
-            {message && <div className="basis-full text-sm text-muted">{message}</div>}
-          </div>
-        )}
+          )
+        })}
+        {user?.is_admin && message && <div className="p-4 text-sm text-muted">{message}</div>}
       </div>
       {user?.is_admin && (
         <div className="mt-2 flex flex-wrap items-center gap-3">

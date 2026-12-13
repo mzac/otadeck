@@ -35,8 +35,28 @@ def _m1_playlist_key(conn) -> None:
     conn.exec_driver_sql("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_playlist_key ON users (playlist_key)")
 
 
+def _m2_device_list(conn) -> None:
+    """Settings hdhomerun_host + hdhomerun_port -> hdhomerun_hosts (a JSON list of "host[:port]")."""
+    import json
+
+    rows = dict(
+        conn.exec_driver_sql(
+            "SELECT key, value FROM settings WHERE key IN ('hdhomerun_host', 'hdhomerun_port', 'hdhomerun_hosts')"
+        ).fetchall()
+    )
+    host = (rows.get("hdhomerun_host") or "").strip()
+    port = (rows.get("hdhomerun_port") or "").strip()
+    if host and "hdhomerun_hosts" not in rows:
+        entry = f"{host}:{port}" if port.isdigit() and port != "80" and ":" not in host else host
+        conn.exec_driver_sql(
+            "INSERT INTO settings (key, value, updated_at) VALUES ('hdhomerun_hosts', ?, CURRENT_TIMESTAMP)",
+            (json.dumps([entry]),),
+        )
+    conn.exec_driver_sql("DELETE FROM settings WHERE key IN ('hdhomerun_host', 'hdhomerun_port')")
+
+
 # Ordered; migration N is MIGRATIONS[N - 1]. Append only, never reorder. Each must be idempotent.
-MIGRATIONS = [_m1_playlist_key]
+MIGRATIONS = [_m1_playlist_key, _m2_device_list]
 LATEST_SCHEMA = len(MIGRATIONS)
 KEEP_BACKUPS = 5
 

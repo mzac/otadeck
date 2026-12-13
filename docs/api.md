@@ -22,18 +22,20 @@ Errors are `{"detail": "message"}` with a meaningful HTTP status.
 
 | Method | Path | Who | Description |
 |---|---|---|---|
-| GET | `/api/tv/device` | user | `{configured, online, FriendlyName, ModelNumber, FirmwareVersion, TunerCount, …}` |
-| GET | `/api/tv/channels` | user | `{channels: [{GuideNumber, GuideName, HD, Favorite, DRM, VideoCodec, AudioCodec}]}` |
-| GET | `/api/tv/tuners` | user | `{tuners: [{number, VctNumber, VctName, SignalStrengthPercent, …}]}` |
+| GET | `/api/tv/device` | user | `{configured, online, FriendlyName, ModelNumber, FirmwareVersion, TunerCount, firmware_update, devices: [...], …}`: the first reachable device's fields on top, `firmware_update` set when any device has one waiting, and `devices` with every device: `{id, host, name, online, free, FriendlyName, ModelNumber, FirmwareVersion, TunerCount, firmware_update, error?}`. `id` is the device's address (`host` or `host:port`) |
+| GET | `/api/tv/devices` | user | `{devices: [...]}` as above |
+| GET | `/api/tv/channels` | user | `{channels: [{GuideNumber, GuideName, HD, Favorite, DRM, VideoCodec, AudioCodec, devices: [ids], available}]}`: the union of all devices' lineups, once per channel |
+| GET | `/api/tv/tuners?device=<id>` | user | `{tuners: [{device, number, VctNumber, VctName, SignalStrengthPercent, …}]}` for every device (or one) |
 | GET | `/api/tv/guide?start=<unix>` | user | `{guide: [{GuideNumber, GuideName, ImageURL, Guide: [{StartTime, EndTime, Title, EpisodeTitle, Synopsis, …}]}], unavailable?, reason?}` |
-| GET | `/api/tv/lineup_status` | admin | Scan status from the device |
-| POST | `/api/tv/scan` | admin | Start a channel scan |
+| GET | `/api/tv/devices/{id}/lineup_status` | admin | Scan status from one device |
+| POST | `/api/tv/devices/{id}/scan` | admin | Start a channel scan on one device |
+| GET | `/api/tv/lineup_status`, POST `/api/tv/scan` | admin | Same, for a setup with a single device (400 when several are configured) |
 
 ## Streams
 
 | Method | Path | Who | Description |
 |---|---|---|---|
-| GET | `/api/streams` | user | `{active, tuners_in_use, tuners_free, limit, viewers, streams: [...]}` (your own; admins see all). `tuners_free` = idle tuners per the device's `/status.json` (TVs and other apps count as busy), `null` if unavailable |
+| GET | `/api/streams` | user | `{active, tuners_in_use, tuners_free, limit, viewers, devices, streams: [...]}` (your own; admins see all). `limit` = total tuners of the reachable devices, capped by `MAX_STREAMS`. `tuners_free` = idle tuners summed over the devices per their `/status.json` (TVs and other apps count as busy), `null` if unavailable. `devices` = `[{id, name, host, online, tuners, in_use, free}]` (`in_use` = TunerDeck's own). Each stream has `device: {id, name}`, the HDHomeRun serving it |
 | POST | `/api/streams` | user | `{channel: "5.1", quality?: "low"\|"medium"\|"high"}` → 201 `StreamInfo`. 404 unknown channel, 422 DRM, 429 limit reached or `The server is busy` (transcode budget full). `quality` in the response is the quality actually served (it differs from the request when the viewer joined an existing encoder; `requested_quality` then says what was asked). `audio_unsupported` is `"AC-4"` for ATSC 3.0 channels, which play video-only |
 | GET | `/api/streams/{id}/index.m3u8` | owner/admin | HLS playlist. The first request waits (≤30 s, including tuner retries) for the stream to start. 410 if the stream died (with the reason) |
 | GET | `/api/streams/{id}/seg_NNNNN.ts` | owner/admin | MPEG-TS segment |
@@ -76,7 +78,7 @@ Any playlist or segment request keeps the stream alive. After
 | Method | Path | Who | Description |
 |---|---|---|---|
 | GET | `/api/system/version` | user | `{version, release_build, check_enabled, latest: {version, url, published_at} \| null, update_available}` |
-| POST | `/api/tv/firmware/install` | admin | Install the HDHomeRun firmware update that's waiting (the tuner reboots). 409 if there's none |
+| POST | `/api/tv/devices/{id}/firmware/install` | admin | Install the firmware update that's waiting on that HDHomeRun (it reboots). 409 if there's none. `POST /api/tv/firmware/install` does it for a single-device setup (400 with several) |
 
 `GET /api/tv/device` also returns `firmware_update`: the waiting version, `"available"` on older models, or `null`.
 
@@ -84,9 +86,9 @@ Any playlist or segment request keeps the stream alive. After
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/settings` | `{hdhomerun_host, hdhomerun_port, max_streams, default_quality, locked: [...], version}` |
-| PUT | `/api/settings` | Any subset of the fields above (fields in `locked` are ignored) |
-| GET | `/api/settings/discover` | `{devices: [{DeviceID, LocalIP}]}` via SiliconDust's discovery service |
+| GET | `/api/settings` | `{hdhomerun_hosts: ["host[:port]", …], hdhomerun_host, hdhomerun_port, max_streams, default_quality, locked: [...], version}`. `hdhomerun_host`/`hdhomerun_port` are the first device (for older clients); when `HDHOMERUN_HOST` is set, `hdhomerun_hosts` and `hdhomerun_host` are in `locked` |
+| PUT | `/api/settings` | Any subset of the fields above (fields in `locked` are ignored). `hdhomerun_hosts` replaces the device list (422 on a bad address); sending the older `hdhomerun_host` (+ `hdhomerun_port`) means a one-device list |
+| GET | `/api/settings/discover` | `{devices: [{DeviceID, LocalIP}]}`: every HDHomeRun on your network, via SiliconDust's discovery service |
 
 ## Users (admin)
 

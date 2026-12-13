@@ -7,8 +7,9 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
 from backend.auth import get_current_user, require_admin
-from backend.deps import get_device, get_settings, get_streams
-from backend.hdhomerun.client import DeviceError, HDHomeRunClient
+from backend.deps import get_pool, get_settings, get_streams
+from backend.hdhomerun.client import DeviceError
+from backend.hdhomerun.pool import DevicePool
 from backend.hdhomerun.streams import (
     MASTER_NAME,
     label_captions,
@@ -38,33 +39,81 @@ def _owned(manager: StreamManager, sid: str, user: User) -> Viewer:
     return viewer
 
 
-async def _effective_limit(settings: AppSettings, dev: HDHomeRunClient) -> int:
+async def _effective_limit(settings: AppSettings, pool: DevicePool) -> int:
+    """Total tuners of the reachable devices, capped by the admin's optional MAX_STREAMS."""
     limit = settings.max_streams
     try:
-        tuner_count = int((await dev.discover()).get("TunerCount") or 0)
-        if tuner_count > 0:
-            limit = min(limit, tuner_count)
+        total = await pool.tuner_total()
+        if total > 0:
+            limit = min(limit, total)
     except (DeviceError, ValueError):
         pass
     return limit
+
+
+def _device_ref(manager: StreamManager, pool: DevicePool, viewer_public: dict) -> dict:
+    """Replace the viewer's device id by {id, name} (null when unknown)."""
+    did = viewer_public.pop("device_id", None)
+    return {**viewer_public, "device": {"id": did, "name": pool.name_of(did)} if did else None}
+
+
+async def allocate(manager: StreamManager, pool: DevicePool, channel: dict) -> list[tuple[str, str]]:
+    """Devices to try for a new source of `channel` (best first)."""
+    return await pool.candidates(channel, manager.pending_by_device())
+
+
+async def find_playable(pool: DevicePool, number: str) -> dict:
+    """The merged-lineup entry for a channel number, or an HTTPException the API can return as-is."""
+    try:
+        channel = await pool.find_channel(number)
+    except DeviceError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+    if channel is None or not channel.get("URL"):
+        raise HTTPException(status_code=404, detail=f"Channel {number} not found")
+    if channel.get("DRM"):
+        raise HTTPException(status_code=422, detail="This channel is copy-protected (DRM) and can't be streamed")
+    if not channel.get("_available", True):
+        names = ", ".join(pool.name_of(did) for did, _u, _ok in channel.get("_sources", []))
+        raise HTTPException(
+            status_code=503, detail=f"Channel {number} is only on {names}, which can't be reached right now"
+        )
+    return channel
 
 
 @router.get("")
 async def list_streams(
     manager: StreamManager = Depends(get_streams),
     settings: AppSettings = Depends(get_settings),
-    dev: HDHomeRunClient = Depends(get_device),
+    pool: DevicePool = Depends(get_pool),
     user: User = Depends(get_current_user),
 ):
-    visible = [manager.public(v) for v in manager.viewers.values() if user.is_admin or v.username == user.username]
+    visible = [
+        _device_ref(manager, pool, manager.public(v))
+        for v in manager.viewers.values()
+        if user.is_admin or v.username == user.username
+    ]
     in_use = manager.tuners_in_use()
+    usage = manager.device_usage()
+    states = await pool.snapshot()
     return {
-        "limit": await _effective_limit(settings, dev),
+        "limit": await _effective_limit(settings, pool),
         "tuners_in_use": in_use,
-        # Idle tuners according to the device itself (counts TVs and other apps too); null if unknown.
-        "tuners_free": await dev.tuners_free(),
+        # Idle tuners according to the devices themselves (counts TVs and other apps too); null if unknown.
+        "tuners_free": await pool.tuners_free(),
         "viewers": manager.viewer_count(),
         "active": in_use,  # compatibility: what "active" meant before tuner sharing
+        "devices": [
+            {
+                "id": d.id,
+                "name": d.name,
+                "host": d.host,
+                "online": d.online,
+                "tuners": d.tuners,
+                "in_use": usage.get(d.id, 0),
+                "free": d.free,
+            }
+            for d in states
+        ],
         "streams": visible,
     }
 
@@ -74,18 +123,10 @@ async def start_stream(
     body: StartStreamRequest,
     manager: StreamManager = Depends(get_streams),
     settings: AppSettings = Depends(get_settings),
-    dev: HDHomeRunClient = Depends(get_device),
+    pool: DevicePool = Depends(get_pool),
     user: User = Depends(get_current_user),
 ):
-    try:
-        channel = await dev.find_channel(body.channel)
-    except DeviceError as exc:
-        raise HTTPException(status_code=502, detail=str(exc))
-    if channel is None or not channel.get("URL"):
-        raise HTTPException(status_code=404, detail=f"Channel {body.channel} not found")
-    if channel.get("DRM"):
-        raise HTTPException(status_code=422, detail="This channel is copy-protected (DRM) and can't be streamed")
-
+    channel = await find_playable(pool, body.channel)
     try:
         viewer = await manager.start(
             username=user.username,
@@ -93,14 +134,15 @@ async def start_stream(
             channel_name=str(channel.get("GuideName", "")),
             source_url=str(channel["URL"]),
             quality=body.quality or settings.default_quality,
-            limit=await _effective_limit(settings, dev),
+            limit=await _effective_limit(settings, pool),
             audio_codec=str(channel.get("AudioCodec") or ""),
+            candidates=await allocate(manager, pool, channel),
         )
     except StreamLimitError as exc:
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
     except RuntimeError as exc:
         raise HTTPException(status_code=500, detail=str(exc))
-    return manager.public(viewer)
+    return _device_ref(manager, pool, manager.public(viewer))
 
 
 @router.post("/channel/{channel}/stop")

@@ -57,7 +57,7 @@ async def test_settings_save_and_clamp(client):
     body = r.json()
     assert body["hdhomerun_host"] == "10.0.0.5"
     assert body["default_quality"] == "high"
-    assert (await client.put("/api/settings", json={"max_streams": 9})).status_code == 422
+    assert (await client.put("/api/settings", json={"max_streams": 99})).status_code == 422
 
 
 async def test_env_override_locks_field(client, monkeypatch):

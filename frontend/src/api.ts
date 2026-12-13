@@ -62,6 +62,10 @@ export interface Channel {
   DRM?: number
   VideoCodec?: string
   AudioCodec?: string
+  /** ids of the devices that carry the channel */
+  devices?: string[]
+  /** false while every device carrying it is unreachable */
+  available?: boolean
 }
 
 export interface Program {
@@ -82,8 +86,28 @@ export interface GuideChannel {
   Guide: Program[]
 }
 
+/** One HDHomeRun of the pool. `id` is its address ("host" or "host:port"). */
+export interface DeviceInfo {
+  id: string
+  host: string
+  name: string
+  online: boolean
+  error?: string
+  /** idle tuners according to the device itself (TVs and other apps count as busy) */
+  free?: number | null
+  FriendlyName?: string
+  ModelNumber?: string
+  FirmwareVersion?: string
+  DeviceID?: string
+  TunerCount?: number
+  firmware_update?: string | null
+  BaseURL?: string
+}
+
 export interface Device {
   configured: boolean
+  /** every configured HDHomeRun; the fields below are the first reachable one's */
+  devices?: DeviceInfo[]
   online?: boolean
   error?: string
   host?: string
@@ -109,6 +133,8 @@ export interface VersionInfo {
 
 export interface Tuner {
   number: number
+  /** id of the device this tuner belongs to */
+  device?: string
   VctNumber?: string
   VctName?: string
   SignalStrengthPercent?: number
@@ -160,6 +186,19 @@ export interface StreamInfo {
   source: SourceInfo | null
   /** how many OTHER viewers are on the same channel (one tuner serves them all) */
   shared_with: number
+  /** the HDHomeRun serving this channel */
+  device?: { id: string; name: string } | null
+}
+
+export interface StreamsResponse {
+  active: number
+  tuners_in_use: number
+  /** idle tuners summed over the devices; null = unknown */
+  tuners_free: number | null
+  viewers: number
+  limit: number
+  devices: { id: string; name: string; host: string; online: boolean; tuners: number | null; in_use: number; free: number | null }[]
+  streams: StreamInfo[]
 }
 
 export interface PlaylistInfo {
@@ -169,6 +208,8 @@ export interface PlaylistInfo {
 }
 
 export interface Settings {
+  /** one "host" or "host:port" per HDHomeRun */
+  hdhomerun_hosts: string[]
   hdhomerun_host: string
   hdhomerun_port: number
   max_streams: number
@@ -191,16 +232,16 @@ export const api = {
 
   device: () => request<Device>('/api/tv/device'),
   channels: () => request<{ channels: Channel[] }>('/api/tv/channels'),
-  tuners: () => request<{ tuners: Tuner[] }>('/api/tv/tuners'),
+  tuners: (device?: string) => request<{ tuners: Tuner[] }>(`/api/tv/tuners${device ? `?device=${encodeURIComponent(device)}` : ''}`),
   guide: (start?: number) =>
     request<{ guide: GuideChannel[]; unavailable?: boolean; reason?: string }>(`/api/tv/guide${start ? `?start=${start}` : ''}`),
-  lineupStatus: () => request<LineupStatus>('/api/tv/lineup_status'),
-  scan: () => request('/api/tv/scan', json('POST')),
-  installFirmware: () => request<{ ok: boolean }>('/api/tv/firmware/install', json('POST')),
+  lineupStatus: (device: string) => request<LineupStatus>(`/api/tv/devices/${encodeURIComponent(device)}/lineup_status`),
+  scan: (device: string) => request(`/api/tv/devices/${encodeURIComponent(device)}/scan`, json('POST')),
+  installFirmware: (device: string) => request<{ ok: boolean }>(`/api/tv/devices/${encodeURIComponent(device)}/firmware/install`, json('POST')),
   version: () => request<VersionInfo>('/api/system/version'),
   diagnostics: () => request<Record<string, any>>('/api/system/diagnostics'),
 
-  streams: () => request<{ active: number; tuners_in_use: number; tuners_free: number | null; viewers: number; limit: number; streams: StreamInfo[] }>('/api/streams'),
+  streams: () => request<StreamsResponse>('/api/streams'),
   /** Browser tiles always get an HLS playlist. */
   startStream: (channel: string, quality?: Quality) =>
     request<StreamInfo & { kind: 'hls'; playlist: string }>('/api/streams', json('POST', { channel, quality })),

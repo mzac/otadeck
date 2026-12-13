@@ -27,13 +27,14 @@
 - **Up to 4 streams at once** in an automatic grid. Tap a tile to hear it.
 - **Pause live TV** and pick up where you left off (about a minute of buffer), or jump back to live.
 - **Program guide.** What's on now and next, with a scrollable grid you can tap to watch.
-- **Accounts.** Every viewer signs in. *Admins* manage the tuner and users; *viewers* just watch.
+- **Accounts.** Every viewer signs in. *Admins* manage the tuners and users; *viewers* just watch.
 - **Favorites, search, dark/light theme**, and "Add to Home Screen" on phones. Star channels in the list or the guide; favorites follow your account, while quality, captions and theme are remembered per device.
 - **Watch away from home.** Connected to your home network over a VPN (Tailscale, WireGuard, your router's VPN), your phone or laptop gets your home TV anywhere, in the browser. See [Watch away from home](#watch-away-from-home).
 - **Use it in other apps.** Personal M3U playlists (all channels or favorites), an XMLTV guide and per-channel links for VLC, Kodi, TiviMate, Jellyfin and other IPTV players. Choose original quality (no CPU) or a smaller transcode.
 - **Update notices.** Admins see when a new TunerDeck release or HDHomeRun firmware is out, and can install the firmware from TunerDeck.
 - **Built-in help.** A searchable Help page covers everything from first steps to error messages.
-- **Shares the tuners fairly.** A global stream limit (≤ tuner count), and streams nobody is watching stop automatically.
+- **Shares the tuners fairly.** A global stream limit (by default every tuner you have), and streams nobody is watching stop automatically.
+- **Several HDHomeRuns, one pool.** List more than one device and TunerDeck merges their channels and uses all their tuners, picking the device with the most free tuners and falling back to another when one is busy or switched off.
 - **One small container** for Docker or Kubernetes. Runs as non-root, stores its data in SQLite, and needs no external database.
 
 <table>
@@ -63,7 +64,8 @@ your own password, and you're watching. The hint disappears once the password is
 <p align="center"><img src="docs/images/login.png" alt="First-run login page showing the default credentials" width="560"></p>
 
 > Don't know your HDHomeRun's IP? Leave out `HDHOMERUN_HOST`, sign in, go to
-> **Settings → Find my HDHomeRun**.
+> **Settings → Find my HDHomeRuns**. More than one device? Use a comma-separated list:
+> `HDHOMERUN_HOST=192.168.1.100,192.168.1.101`.
 
 <details>
 <summary><b>Docker Compose</b></summary>
@@ -175,9 +177,9 @@ Everything is optional. Settings marked ⚙️ can also be changed from the admi
 
 | Variable | Default | Description |
 |---|---|---|
-| `HDHOMERUN_HOST` ⚙️ | — | IP or hostname of your HDHomeRun |
-| `HDHOMERUN_PORT` ⚙️ | `80` | Its HTTP port |
-| `MAX_STREAMS` ⚙️ | `4` | Max tuners TunerDeck may use, for everyone combined (1–4; also capped by the device's tuner count). Viewers of the same channel share one tuner |
+| `HDHOMERUN_HOST` ⚙️ | — | IP or hostname of your HDHomeRun, or a comma-separated list of `host[:port]` for several (all their tuners are used together) |
+| `HDHOMERUN_PORT` ⚙️ | `80` | HTTP port for list entries without one |
+| `MAX_STREAMS` ⚙️ | no cap | Optional cap on tuners TunerDeck may use, for everyone combined (1–32). By default it may use every tuner of the reachable devices. Viewers of the same channel share one tuner |
 | `MAX_TRANSCODES` | `4` | Max ffmpeg transcodes running at once (shared HLS encoders + transcoded M3U streams). `0` = unlimited. When full, a new viewer joins the channel's existing encoder at another quality if there is one, otherwise gets "The server is busy" |
 | `DEFAULT_QUALITY` ⚙️ | `medium` | `low` 360p · `medium` 540p · `high` 720p |
 | `ADMIN_USERNAME` | `admin` | Name of the first admin account |
@@ -216,7 +218,7 @@ TunerDeck converts the broadcast (MPEG-2 or H.264, usually 1080i, with AC-3 audi
    └──── index.m3u8 + .ts ◀────┘  deinterlace → scale → H.264/AAC → 2 s HLS segments
 ```
 
-Each tile you open starts one ffmpeg process that pulls the channel from the HDHomeRun and writes HLS segments to RAM. Closing the tile, the tab, or just walking away (30 s with no requests) stops it and frees the tuner.
+Each tile you open starts one ffmpeg process that pulls the channel from an HDHomeRun (with several, the one with the most free tuners that carries it) and writes HLS segments to RAM. Closing the tile, the tab, or just walking away (30 s with no requests) stops it and frees the tuner.
 
 Read more in [docs/architecture.md](docs/architecture.md).
 

@@ -15,6 +15,8 @@ Three terminals:
 python -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
 cd tools/fake-hdhomerun && FAKE_BASE_URL=http://127.0.0.1:5004 uvicorn fake_hdhomerun:app --port 5004
+# Several devices: one instance each, with its own FAKE_BASE_URL, FAKE_DEVICE_ID, TUNER_COUNT and FAKE_CHANNELS
+# (comma list of the GuideNumbers it carries), then HDHOMERUN_HOST=127.0.0.1:5501,127.0.0.1:5502
 
 # 2. backend on :8000 (auto-reload)
 DATA_DIR=./data HDHOMERUN_HOST=127.0.0.1 HDHOMERUN_PORT=5004 \

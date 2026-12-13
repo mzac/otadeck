@@ -90,7 +90,7 @@ export function Layout() {
               className={`text-xs px-2 py-1 rounded-full border tabular-nums ${
                 activeStreams >= streamLimit ? 'border-warning/50 text-warning' : 'border-surface-4 text-muted'
               }`}
-              title={`Tuners TunerDeck is using (all users) out of the most it may use. Viewers on the same channel share one tuner.${tunersFree != null ? ` The device has ${tunersFree} ${tunersFree === 1 ? 'tuner' : 'tuners'} free right now, counting TVs and other apps.` : ''}`}
+              title={`Tuners TunerDeck is using (all users) out of the most it may use. Viewers on the same channel share one tuner.${tunersFree != null ? ` Your HDHomeRun${(device?.devices?.length ?? 1) > 1 ? 's have' : ' has'} ${tunersFree} ${tunersFree === 1 ? 'tuner' : 'tuners'} free right now, counting TVs and other apps.` : ''}`}
             >
               {activeStreams}/{streamLimit}
               <span className="hidden sm:inline"> tuners</span>

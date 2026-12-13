@@ -366,6 +366,7 @@ class ChannelSource:
         channel: str,
         url: str,
         *,
+        candidates: list[tuple[str, str]] | None = None,
         retry_delays: tuple[float, ...] = (1.5, 3.0),
         linger: float = LINGER_SECONDS,
         unsub_linger: float | None = None,
@@ -375,6 +376,10 @@ class ChannelSource:
     ):
         self.channel = channel
         self.url = url
+        # Devices that can serve the channel, best first: [(device id, URL)]. A refusal or a connection error
+        # moves on to the next one. `device_id` is the device being (or last) tried.
+        self.candidates = candidates or [("", url)]
+        self.device_id = self.candidates[0][0]
         self.retry_delays = retry_delays
         self.linger = linger  # grace for a source nobody has subscribed to yet
         # Grace after the LAST subscriber leaves (default: same). The manager uses 0: its encoders already linger.
@@ -491,38 +496,44 @@ class ChannelSource:
         async with httpx.AsyncClient(timeout=timeout, transport=self.transport) as client:
             while True:
                 self.attempts += 1
-                delay: float | None = None
-                try:
-                    async with client.stream("GET", self.url) as resp:
-                        if resp.status_code >= 400:
-                            message, permanent = describe_refusal(resp)
-                            used = self.attempts - 1
-                            if not permanent and used < len(self.retry_delays):
-                                delay = self.retry_delays[used]
-                                logger.info("Source %s: tuner refused, retrying in %.1fs", self.channel, delay)
-                            else:
-                                self.error = message
-                                logger.warning("Source %s refused: %s", self.channel, message)
-                                return
-                        else:
+                busy: str | None = None  # a refusal that may pass (tuner still being released): retry the round
+                failure: str | None = None
+                for device_id, url in self.candidates:
+                    self.device_id = device_id
+                    try:
+                        async with client.stream("GET", url) as resp:
+                            if resp.status_code >= 400:
+                                message, permanent = describe_refusal(resp)
+                                logger.warning(
+                                    "Source %s refused by %s: %s", self.channel, device_id or "tuner", message
+                                )
+                                if permanent:
+                                    failure = failure or message
+                                else:
+                                    busy = busy or message
+                                continue  # the next device carrying the channel may have a free tuner
                             self.opened.set()
                             logger.info("Source %s open (%d subscribers)", self.channel, len(self.subscribers))
                             await self._pump(resp)
                             return
-                except httpx.TimeoutException:
-                    self.error = (
-                        "The tuner stopped sending video." if self.opened.is_set() else "Could not reach the HDHomeRun."
-                    )
-                    return
-                except (httpx.HTTPError, OSError) as exc:
-                    logger.warning("Source %s failed: %s", self.channel, exc)
-                    self.error = (
-                        "The connection to the HDHomeRun was lost."
-                        if self.opened.is_set()
-                        else "Could not reach the HDHomeRun."
-                    )
-                    return
-                await asyncio.sleep(delay or 0)
+                    except httpx.TimeoutException:
+                        if self.opened.is_set():
+                            self.error = "The tuner stopped sending video."
+                            return
+                        failure = failure or "Could not reach the HDHomeRun."
+                    except (httpx.HTTPError, OSError) as exc:
+                        logger.warning("Source %s failed: %s", self.channel, exc)
+                        if self.opened.is_set():
+                            self.error = "The connection to the HDHomeRun was lost."
+                            return
+                        failure = failure or "Could not reach the HDHomeRun."
+                used = self.attempts - 1
+                if busy is not None and used < len(self.retry_delays):
+                    logger.info("Source %s: tuners busy, retrying in %.1fs", self.channel, self.retry_delays[used])
+                    await asyncio.sleep(self.retry_delays[used])
+                    continue
+                self.error = busy or failure
+                return
 
     async def _pump(self, resp: httpx.Response) -> None:
         buf = bytearray()
@@ -925,6 +936,26 @@ class StreamManager:
     def tuners_in_use(self) -> int:
         return sum(1 for s in self.sources.values() if s.live)
 
+    def device_usage(self) -> dict[str, int]:
+        """Tuners TunerDeck holds per device id."""
+        out: dict[str, int] = {}
+        for s in self.sources.values():
+            if s.live:
+                out[s.device_id] = out.get(s.device_id, 0) + 1
+        return out
+
+    def pending_by_device(self) -> dict[str, int]:
+        """Sources still connecting, per device: the device doesn't count their tuner yet."""
+        out: dict[str, int] = {}
+        for s in self.sources.values():
+            if s.live and not s.opened.is_set():
+                out[s.device_id] = out.get(s.device_id, 0) + 1
+        return out
+
+    def device_of(self, viewer: Viewer) -> str | None:
+        source = viewer.encoder.source if viewer.encoder is not None else viewer.sub.source if viewer.sub else None
+        return source.device_id if source is not None and source.device_id else None
+
     def active_count(self) -> int:
         return self.tuners_in_use()
 
@@ -969,6 +1000,7 @@ class StreamManager:
             "error": viewer.error,
             "kind": viewer.kind,
             "shared_with": self.shared_with(viewer),
+            "device_id": self.device_of(viewer),
             "source": self.source_info(viewer),
             "playlist": f"/api/streams/{viewer.id}/{MASTER_NAME}" if viewer.kind == "hls" else None,
         }
@@ -1033,7 +1065,9 @@ class StreamManager:
                 return True
         return False
 
-    def _source_for(self, channel: str, url: str, limit: int) -> ChannelSource:
+    def _source_for(
+        self, channel: str, url: str, limit: int, candidates: list[tuple[str, str]] | None = None
+    ) -> ChannelSource:
         source = self.sources.get(channel)
         if source is not None and source.live:
             return source
@@ -1042,6 +1076,7 @@ class StreamManager:
         source = ChannelSource(
             channel,
             url,
+            candidates=candidates,
             retry_delays=self.retry_delays,
             linger=self.linger,
             unsub_linger=0.0,  # encoders linger already; the source follows its last subscriber at once
@@ -1063,6 +1098,7 @@ class StreamManager:
         quality: str,
         limit: int,
         audio_codec: str = "",
+        candidates: list[tuple[str, str]] | None = None,
     ) -> Viewer:
         """A browser tile joins a channel (HLS). Shares the channel's source and (channel, quality)'s encoder.
 
@@ -1083,7 +1119,7 @@ class StreamManager:
                 elif not await self._free_transcode_slot():
                     logger.warning("Transcode budget (%d) full: refusing a new encoder", self.max_transcodes)
                     raise StreamLimitError(TRANSCODES_BUSY)
-            source = self._source_for(channel, source_url, limit)
+            source = self._source_for(channel, source_url, limit, candidates)
             key = (channel, quality)
             if enc is not None and enc.source is not source:
                 self.encoders.pop(key, None)
@@ -1128,6 +1164,7 @@ class StreamManager:
         quality: str,
         limit: int,
         audio_codec: str = "",
+        candidates: list[tuple[str, str]] | None = None,
     ) -> Viewer:
         """An external player (M3U link) joins a channel.
 
@@ -1140,7 +1177,7 @@ class StreamManager:
             if transcoded and self._budget_full() and not await self._free_transcode_slot():
                 logger.warning("Transcode budget (%d) full: refusing a transcoded stream", self.max_transcodes)
                 raise StreamLimitError(TRANSCODES_BUSY)
-            source = self._source_for(channel, source_url, limit)
+            source = self._source_for(channel, source_url, limit, candidates)
             viewer = Viewer(
                 id=uuid.uuid4().hex,
                 username=username,
