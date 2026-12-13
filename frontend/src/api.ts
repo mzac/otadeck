@@ -118,6 +118,19 @@ export interface Tuner {
   NetworkRate?: number
 }
 
+export interface SourceInfo {
+  codec: string
+  codec_label: string
+  width: number
+  height: number
+  fps: number | null
+  interlaced: boolean
+  /** "4K", "1080i", "720p"… */
+  label: string
+  audio_codec: string | null
+  audio_channels: number | null
+}
+
 export interface StreamInfo {
   id: string
   username: string
@@ -131,6 +144,7 @@ export interface StreamInfo {
   /** "hls" = a browser tile, "direct" = an external player via an M3U link */
   kind: 'hls' | 'direct'
   playlist: string | null
+  source: SourceInfo | null
 }
 
 export interface PlaylistInfo {

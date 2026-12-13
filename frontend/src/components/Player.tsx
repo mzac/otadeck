@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Hls from 'hls.js'
 import { AlertCircle, Loader2, Maximize, Pause, Play, RotateCw, Volume2, VolumeX, X, Captions } from 'lucide-react'
-import { api, ApiError, GuideChannel, Quality } from '../api'
+import { api, ApiError, GuideChannel, Quality, SourceInfo } from '../api'
 import { CaptionMode } from '../store/watch'
 import { currentProgram, fmtTime, isAppleMobile, progress } from '../lib/time'
 import { ChannelLogo } from './ChannelLogo'
@@ -47,6 +47,7 @@ export function Player({ channel, channelName, guide, quality, captions, audible
   const userPaused = useRef(false)
   const [paused, setPaused] = useState(false)
   const [behind, setBehind] = useState(0)
+  const [source, setSource] = useState<SourceInfo | null>(null)
 
   // ── Stream session + playback ─────────────────────────────────────────────
   useEffect(() => {
@@ -55,7 +56,9 @@ export function Player({ channel, channelName, guide, quality, captions, audible
     let cancelled = false
     let sid: string | null = null
     let hls: Hls | null = null
+    let sourceTimer: number | undefined
 
+    setSource(null)
     setStatus('starting')
     setError(null)
     userPaused.current = false
@@ -91,6 +94,21 @@ export function Player({ channel, channelName, guide, quality, captions, audible
         }
         sid = s.id
         liveSessions.add(s.id)
+
+        // Learn the source format (480i/1080i/…); poll only until it is known.
+        if (s.source) setSource(s.source)
+        else {
+          let tries = 0
+          sourceTimer = window.setInterval(async () => {
+            tries += 1
+            try {
+              const mine = (await api.streams()).streams.find((x) => x.id === s.id)
+              if (cancelled) return
+              if (mine?.source) setSource(mine.source)
+              if (mine?.source || !mine || mine.error || tries >= 40) window.clearInterval(sourceTimer)
+            } catch { /* keep trying */ }
+          }, 1500)
+        }
 
         // iOS/iPadOS: native HLS (AirPlay, battery, fullscreen all just work).
         // Everything else: hls.js on Media Source Extensions.
@@ -134,6 +152,7 @@ export function Player({ channel, channelName, guide, quality, captions, audible
 
     return () => {
       cancelled = true
+      window.clearInterval(sourceTimer)
       video.removeEventListener('playing', onPlaying)
       hls?.destroy()
       hlsRef.current = null
@@ -330,6 +349,16 @@ export function Player({ channel, channelName, guide, quality, captions, audible
           <ChannelLogo src={guide?.ImageURL} size="sm" />
           <span className="font-mono text-xs text-white/70">{channel}</span>
           <span className="text-sm font-semibold truncate">{channelName}</span>
+          {source && (
+            <span
+              data-testid="source-badge"
+              title={`${source.codec_label} ${source.width}x${source.height}${source.fps ? ` @ ${Math.round(source.fps)} fps` : ''}`}
+              className="shrink-0 inline-flex items-center gap-1 rounded border border-white/30 bg-black/40 px-1.5 py-px text-[10px] font-semibold leading-tight text-white/90"
+            >
+              <span>{source.label}</span>
+              <span className="font-normal text-white/70">{source.codec_label}</span>
+            </span>
+          )}
         </div>
         {prog && (
           <div className="mt-1 max-w-md">
