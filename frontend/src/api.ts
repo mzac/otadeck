@@ -7,6 +7,15 @@ export class ApiError extends Error {
   }
 }
 
+let onUnauthorized: (() => void) | null = null
+
+/** Called (idempotently) when a request other than login/me/setup returns 401. */
+export function setUnauthorizedHandler(fn: (() => void) | null) {
+  onUnauthorized = fn
+}
+
+const AUTH_EXEMPT = ['/api/auth/login', '/api/auth/me', '/api/auth/setup']
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(path, {
     ...options,
@@ -14,6 +23,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     headers: { 'Content-Type': 'application/json', ...options.headers },
   })
   if (!res.ok) {
+    if (res.status === 401 && !AUTH_EXEMPT.some((p) => path === p || path.startsWith(p + '?'))) onUnauthorized?.()
     let msg = `Request failed (${res.status})`
     try {
       const body = await res.json()
