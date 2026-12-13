@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ListVideo, Settings as SettingsIcon, Headphones, Square, Tv, X } from 'lucide-react'
 import { useAuth } from '../store/auth'
 import { useTv } from '../store/tv'
@@ -17,6 +17,19 @@ export function WatchPage() {
     .map((num) => channels.find((c) => c.GuideNumber === num))
     .filter((c): c is NonNullable<typeof c> => !!c && !c.DRM)
     .slice(0, 4)
+
+  // Bookmarkable link: /?ch=5.1 tunes that channel once the lineup is loaded, then cleans the URL.
+  const [params] = useSearchParams()
+  const navigate = useNavigate()
+  const wanted = params.get('ch')
+  const handled = useRef(false)
+  useEffect(() => {
+    if (wanted === null || handled.current || channels.length === 0) return
+    handled.current = true
+    const c = channels.find((x) => x.GuideNumber === wanted)
+    if (c && !c.DRM) tune(c.GuideNumber)
+    navigate('/', { replace: true })
+  }, [wanted, channels, tune, navigate])
 
   // Keep the stream counter fresh.
   useEffect(() => {
