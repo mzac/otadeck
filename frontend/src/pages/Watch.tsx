@@ -5,13 +5,18 @@ import { useAuth } from '../store/auth'
 import { useTv } from '../store/tv'
 import { useWatch } from '../store/watch'
 import { Player } from '../components/Player'
+import { ChannelLogo } from '../components/ChannelLogo'
 import { ChannelList } from '../components/ChannelList'
 
 export function WatchPage() {
-  const { tiles, audioKey, soundOn, quality, captions, focus, remove, removeAll, setSoundOn, hearAll: hearAllPref, setHearAll } = useWatch()
+  const { tiles, audioKey, soundOn, quality, captions, focus, remove, tune, recent, removeAll, setSoundOn, hearAll: hearAllPref, setHearAll } = useWatch()
   const { device, channels, guideMap, loading, error, refreshStreams } = useTv()
   const user = useAuth((s) => s.user)
   const [sheet, setSheet] = useState(false)
+  const recentChannels = recent
+    .map((num) => channels.find((c) => c.GuideNumber === num))
+    .filter((c): c is NonNullable<typeof c> => !!c && !c.DRM)
+    .slice(0, 4)
 
   // Keep the stream counter fresh.
   useEffect(() => {
@@ -49,6 +54,25 @@ export function WatchPage() {
             <button className="btn-primary lg:hidden mt-2" onClick={() => setSheet(true)}>
               <ListVideo className="w-4 h-4" /> Browse channels
             </button>
+            {recentChannels.length > 0 && (
+              <div className="mt-4 w-full max-w-md">
+                <div className="text-xs uppercase tracking-wide mb-2">Recently watched</div>
+                <div className="flex flex-wrap justify-center gap-2">
+                  {recentChannels.map((c) => (
+                    <button
+                      key={c.GuideNumber}
+                      className="btn-ghost py-1.5 px-3 text-sm gap-2 max-w-full"
+                      onClick={() => tune(c.GuideNumber)}
+                      title={`Watch ${c.GuideName}`}
+                    >
+                      <ChannelLogo src={guideMap.get(c.GuideNumber)?.ImageURL} size="sm" />
+                      <span className="text-muted">{c.GuideNumber}</span>
+                      <span className="truncate text-gray-200">{c.GuideName}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             {loading && <div className="text-xs">Loading channels…</div>}
             {error && <div className="text-xs text-danger">{error}</div>}
           </div>
