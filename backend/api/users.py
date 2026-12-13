@@ -8,6 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.api.auth import MIN_PASSWORD_LENGTH, clear_default_login
 from backend.auth import hash_password, require_admin
 from backend.database import get_db
+from backend.deps import get_streams
+from backend.hdhomerun.streams import StreamManager
 from backend.models import User
 
 router = APIRouter(prefix="/api/users", tags=["users"])
@@ -64,6 +66,7 @@ async def update_user(
     body: UpdateUserRequest,
     db: AsyncSession = Depends(get_db),
     admin: User = Depends(require_admin),
+    manager: StreamManager = Depends(get_streams),
 ):
     user = await db.get(User, user_id)
     if user is None:
@@ -82,15 +85,24 @@ async def update_user(
         user.must_change_password = user.id != admin.id
         await clear_default_login(db, user)
     await db.commit()
+    if body.is_active is False:
+        await manager.stop_user(user.username)
     return _out(user)
 
 
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_user(user_id: int, db: AsyncSession = Depends(get_db), admin: User = Depends(require_admin)):
+async def delete_user(
+    user_id: int,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin),
+    manager: StreamManager = Depends(get_streams),
+):
     user = await db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
     if user.id == admin.id:
         raise HTTPException(status_code=400, detail="You can't delete yourself")
+    username = user.username
     await db.delete(user)
     await db.commit()
+    await manager.stop_user(username)

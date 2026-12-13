@@ -105,17 +105,28 @@ async def playlist_info(request: Request, user: User = Depends(get_current_user)
 
 
 @api_router.post("/key")
-async def create_key(request: Request, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+async def create_key(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+    manager: StreamManager = Depends(get_streams),
+):
     """Create or regenerate the key. Regenerating revokes every old link."""
     user.playlist_key = secrets.token_urlsafe(32)
     await db.commit()
+    await manager.stop_user(user.username, "direct")
     return {"enabled": True, "key": user.playlist_key, "links": _links(request, user.playlist_key)}
 
 
 @api_router.delete("/key")
-async def delete_key(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+async def delete_key(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+    manager: StreamManager = Depends(get_streams),
+):
     user.playlist_key = None
     await db.commit()
+    await manager.stop_user(user.username, "direct")
     return {"enabled": False}
 
 
