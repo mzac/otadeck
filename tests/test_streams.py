@@ -172,6 +172,25 @@ async def test_streams_are_private(client, stub_device):
 
 
 @pytest.mark.asyncio
+async def test_viewer_sees_and_stops_only_own_streams(client, stub_device):
+    await login(client)
+    await client.post("/api/users", json={"username": "kid", "password": "cartoons", "role": "viewer"})
+    admin_stream = (await client.post("/api/streams", json={"channel": "2.1"})).json()
+    client.cookies.clear()
+    await login(client, "kid", "cartoons")
+    mine = (await client.post("/api/streams", json={"channel": "4.1"})).json()
+    listing = (await client.get("/api/streams")).json()
+    assert [s["id"] for s in listing["streams"]] == [mine["id"]]
+    assert all(s["username"] == "kid" for s in listing["streams"])
+    assert (await client.delete(f"/api/streams/{admin_stream['id']}")).status_code == 404
+    assert (await client.delete(f"/api/streams/{mine['id']}")).status_code == 204
+    assert (await client.get("/api/streams")).json()["streams"] == []
+    client.cookies.clear()
+    await login(client)
+    assert [s["id"] for s in (await client.get("/api/streams")).json()["streams"]] == [admin_stream["id"]]
+
+
+@pytest.mark.asyncio
 async def test_manager_retries_transient_refusal(tmp_path):
     m = StreamManager(hls_root=tmp_path, ffmpeg=str(FAKE_FFMPEG))
     m.retry_delays = (0.05, 0.05)

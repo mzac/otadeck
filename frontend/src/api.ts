@@ -7,6 +7,15 @@ export class ApiError extends Error {
   }
 }
 
+let onUnauthorized: (() => void) | null = null
+
+/** Called (idempotently) when a request other than login/me/setup returns 401. */
+export function setUnauthorizedHandler(fn: (() => void) | null) {
+  onUnauthorized = fn
+}
+
+const AUTH_EXEMPT = ['/api/auth/login', '/api/auth/me', '/api/auth/setup']
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(path, {
     ...options,
@@ -14,6 +23,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     headers: { 'Content-Type': 'application/json', ...options.headers },
   })
   if (!res.ok) {
+    if (res.status === 401 && !AUTH_EXEMPT.some((p) => path === p || path.startsWith(p + '?'))) onUnauthorized?.()
     let msg = `Request failed (${res.status})`
     try {
       const body = await res.json()
@@ -108,6 +118,15 @@ export interface Tuner {
   NetworkRate?: number
 }
 
+export interface LineupStatus {
+  ScanInProgress?: number
+  ScanPossible?: number
+  Progress?: number
+  Found?: number
+  Source?: string
+  SourceList?: string[]
+}
+
 export interface StreamInfo {
   id: string
   username: string
@@ -155,9 +174,11 @@ export const api = {
   tuners: () => request<{ tuners: Tuner[] }>('/api/tv/tuners'),
   guide: (start?: number) =>
     request<{ guide: GuideChannel[]; unavailable?: boolean; reason?: string }>(`/api/tv/guide${start ? `?start=${start}` : ''}`),
+  lineupStatus: () => request<LineupStatus>('/api/tv/lineup_status'),
   scan: () => request('/api/tv/scan', json('POST')),
   installFirmware: () => request<{ ok: boolean }>('/api/tv/firmware/install', json('POST')),
   version: () => request<VersionInfo>('/api/system/version'),
+  diagnostics: () => request<Record<string, any>>('/api/system/diagnostics'),
 
   streams: () => request<{ active: number; limit: number; streams: StreamInfo[] }>('/api/streams'),
   /** Browser tiles always get an HLS playlist. */

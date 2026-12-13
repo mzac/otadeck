@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { CalendarX, Loader2, Play, Plus, Star, X } from 'lucide-react'
+import { CalendarX, Clock, Loader2, Play, Plus, Star, X } from 'lucide-react'
 import { api, Program } from '../api'
 import { useTv } from '../store/tv'
 import { MAX_TILES, useWatch } from '../store/watch'
@@ -61,10 +61,38 @@ export function GuidePage() {
 
   // Start scrolled to "now".
   const hasData = guide.length > 0
+  function scrollToNow() {
+    if (scrollRef.current) scrollRef.current.scrollLeft = Math.max(0, x(now) - 30 * PX_PER_MIN)
+  }
   useEffect(() => {
-    if (scrollRef.current && hasData) scrollRef.current.scrollLeft = Math.max(0, x(now) - 30 * PX_PER_MIN)
+    if (hasData) scrollToNow()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasData, narrow])
+
+  // Mouse drag-to-scroll (touch keeps native scrolling). A click right after a drag is swallowed.
+  const dragged = useRef(false)
+  function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return
+    const el = e.currentTarget
+    const sx = e.clientX, sy = e.clientY, sl = el.scrollLeft, st = el.scrollTop
+    dragged.current = false
+    const move = (ev: PointerEvent) => {
+      const dx = ev.clientX - sx, dy = ev.clientY - sy
+      if (!dragged.current && Math.abs(dx) + Math.abs(dy) < 5) return
+      dragged.current = true
+      el.scrollLeft = sl - dx
+      el.scrollTop = st - dy
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+      if (dragged.current) window.setTimeout(() => { dragged.current = false }, 0)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+  }
 
   async function loadMore() {
     const start = lastEnd - SLOT
@@ -102,11 +130,18 @@ export function GuidePage() {
       <div className="flex-shrink-0 flex items-center gap-2 px-3 py-2 border-b border-surface-4 bg-surface-1 text-xs">
         <button
           onClick={() => setFavoritesOnly(!favoritesOnly)}
+          aria-pressed={favoritesOnly}
           className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border transition-colors ${
             favoritesOnly ? 'border-warning text-warning bg-warning/10' : 'border-surface-4 text-muted hover:text-gray-200'
           }`}
         >
           <Star className={`w-3.5 h-3.5 ${favoritesOnly ? 'fill-current' : ''}`} /> Favorites
+        </button>
+        <button
+          onClick={scrollToNow}
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-surface-4 text-muted hover:text-gray-200 transition-colors"
+        >
+          <Clock className="w-3.5 h-3.5" /> Now
         </button>
         <span className="text-muted ml-auto">{rows.length} channels</span>
       </div>
@@ -126,6 +161,10 @@ export function GuidePage() {
       <div
         ref={scrollRef}
         className="h-full overflow-auto overscroll-contain"
+        onPointerDown={onPointerDown}
+        onClickCapture={(e) => {
+          if (dragged.current) { e.preventDefault(); e.stopPropagation(); dragged.current = false }
+        }}
         onScroll={(e) => {
           const el = e.currentTarget
           if (el.scrollWidth - el.scrollLeft - el.clientWidth < 1200) loadMore()
@@ -228,6 +267,11 @@ export function GuidePage() {
               </button>
               <button className="icon-btn -mt-1 -mr-1" onClick={() => setDetail(null)} aria-label="Close"><X className="w-5 h-5" /></button>
             </div>
+            {!!detail.prog.OriginalAirdate && (
+              <div className="text-xs text-muted">
+                Originally aired {new Date(detail.prog.OriginalAirdate * 1000).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' })}
+              </div>
+            )}
             {detail.prog.Synopsis && <p className="text-sm text-muted leading-relaxed">{detail.prog.Synopsis}</p>}
             {watchable.has(detail.channel) && (
               <div className="flex gap-2 pt-1">

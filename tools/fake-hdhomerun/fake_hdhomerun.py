@@ -70,6 +70,8 @@ FONT = next(
 )
 
 app = FastAPI(title="Fake HDHomeRun")
+SCAN_SECONDS = 8
+_scan_started: float | None = None  # monotonic time the fake scan began
 _active: dict[int, str] = {}  # tuner index -> channel number
 
 
@@ -110,11 +112,18 @@ async def lineup():
 
 @app.get("/lineup_status.json")
 async def lineup_status():
-    return {"ScanInProgress": 0, "ScanPossible": 1, "Source": "Antenna", "SourceList": ["Antenna", "Cable"]}
+    base = {"ScanPossible": 1, "Source": "Antenna", "SourceList": ["Antenna", "Cable"]}
+    if _scan_started is not None and time.monotonic() - _scan_started < SCAN_SECONDS:
+        progress = int((time.monotonic() - _scan_started) / SCAN_SECONDS * 100)
+        return {"ScanInProgress": 1, "Progress": progress, "Found": len(CHANNELS) * progress // 100, **base}
+    return {"ScanInProgress": 0, **base}
 
 
 @app.post("/lineup.post")
-async def lineup_post():
+async def lineup_post(scan: str | None = None):
+    global _scan_started
+    if scan == "start" and (_scan_started is None or time.monotonic() - _scan_started >= SCAN_SECONDS):
+        _scan_started = time.monotonic()
     return {}
 
 
@@ -161,6 +170,8 @@ async def guide(Start: int | None = None):
                 prog["EpisodeTitle"] = f"Episode {rng.randint(1, 120)}"
             if rng.random() < 0.3:
                 prog["Filter"] = ["New"]
+            if rng.random() < 0.4:
+                prog["OriginalAirdate"] = (t - rng.randint(30, 3000) * 86400) // 86400 * 86400
             progs.append(prog)
             t += length
         result.append({"GuideNumber": num, "GuideName": name, "Guide": progs})

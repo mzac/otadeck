@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import time
 from collections import defaultdict, deque
 from datetime import UTC, datetime, timedelta
@@ -39,9 +40,15 @@ def verify_password(plain: str, hashed: str) -> bool:
         return False
 
 
-def create_access_token(username: str) -> str:
+def password_version(hashed_password: str) -> str:
+    """Short fingerprint of the password hash; changing the password changes it."""
+    return hashlib.sha256(hashed_password.encode()).hexdigest()[:16]
+
+
+def create_access_token(user: User) -> str:
     payload: dict[str, Any] = {
-        "sub": username,
+        "sub": user.username,
+        "pv": password_version(user.hashed_password),
         "exp": datetime.now(UTC) + timedelta(hours=config.JWT_EXPIRE_HOURS),
     }
     return jwt.encode(payload, config.JWT_SECRET, algorithm=JWT_ALGORITHM)
@@ -80,24 +87,51 @@ def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def check_login_allowed(request: Request) -> None:
-    q = _failures[_client_ip(request)]
-    now = time.monotonic()
+_MAX_TRACKED_USERS = 1000
+_user_failures: dict[str, deque[float]] = {}  # per lowercased username, any IP
+
+
+def _throttled() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        detail="Too many failed logins — wait a minute and try again",
+    )
+
+
+def _too_many(q: deque[float], now: float) -> bool:
     while q and now - q[0] > _LOGIN_WINDOW_SECONDS:
         q.popleft()
-    if len(q) >= _LOGIN_MAX_FAILURES:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Too many failed logins — wait a minute and try again",
-        )
+    return len(q) >= _LOGIN_MAX_FAILURES
 
 
-def record_login_failure(request: Request) -> None:
-    _failures[_client_ip(request)].append(time.monotonic())
+def _user_key(username: str) -> str:
+    return username.strip().lower()
 
 
-def reset_login_failures(request: Request) -> None:
+def check_login_allowed(request: Request, username: str = "") -> None:
+    now = time.monotonic()
+    if _too_many(_failures[_client_ip(request)], now):
+        raise _throttled()
+    q = _user_failures.get(_user_key(username))
+    if q is not None and _too_many(q, now):
+        raise _throttled()
+
+
+def record_login_failure(request: Request, username: str = "") -> None:
+    now = time.monotonic()
+    _failures[_client_ip(request)].append(now)
+    key = _user_key(username)
+    if key not in _user_failures and len(_user_failures) >= _MAX_TRACKED_USERS:
+        for k in [k for k, q in _user_failures.items() if not q or now - q[-1] > _LOGIN_WINDOW_SECONDS]:
+            del _user_failures[k]
+        while len(_user_failures) >= _MAX_TRACKED_USERS:  # still full: drop the oldest key
+            del _user_failures[next(iter(_user_failures))]
+    _user_failures.setdefault(key, deque()).append(now)
+
+
+def reset_login_failures(request: Request, username: str = "") -> None:
     _failures.pop(_client_ip(request), None)
+    _user_failures.pop(_user_key(username), None)
 
 
 # ── Dependencies ──────────────────────────────────────────────────────────────
@@ -111,13 +145,17 @@ async def get_current_user(
     if not td_session:
         raise unauthorized
     try:
-        username = decode_token(td_session).get("sub")
+        claims = decode_token(td_session)
     except jwt.PyJWTError:
         raise unauthorized
+    username = claims.get("sub")
     if not username:
         raise unauthorized
     user = (await db.execute(select(User).where(User.username == username))).scalar_one_or_none()
     if user is None or not user.is_active:
+        raise unauthorized
+    pv = claims.get("pv")  # tokens issued before this claim existed stay valid
+    if pv is not None and pv != password_version(user.hashed_password):
         raise unauthorized
     return user
 
