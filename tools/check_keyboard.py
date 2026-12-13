@@ -90,7 +90,7 @@ def main() -> None:
         wait_playing(page, 1)
 
         # Two tiles: "2" selects the second one.
-        page.locator("[aria-label='Open in a new tile']:visible").nth(2).click()
+        page.locator("[aria-label^='Open in a new tile']:visible").nth(2).click()
         wait_playing(page, 2)
         sel = "JSON.parse(sessionStorage.getItem('td-watch')).state"
         wait_for(page, f"{sel}.audioKey === {sel}.tiles[1].key", "new tile selected")

@@ -73,6 +73,7 @@ export function Player({ channel, channelName, guide, quality, captions, audible
   const [error, setError] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [controls, setControls] = useState(true)
+  const [focusIn, setFocusIn] = useState(false)
   const hideTimer = useRef<number | undefined>(undefined)
   const hlsRef = useRef<Hls | null>(null)
   // Set when the *user* pauses, so nothing auto-resumes behind their back.
@@ -471,15 +472,22 @@ export function Player({ channel, channelName, guide, quality, captions, audible
   const prog = currentProgram(guide)
   const next = compact ? undefined : nextProgram(guide)
   const muted = isMuted
-  const show = controls || status !== 'playing' || paused
+  const show = controls || focusIn || status !== 'playing' || paused
+  const tileState = status === 'starting' ? 'tuning' : status === 'error' ? 'error' : paused ? 'paused' : 'playing'
   const isBehind = paused || behind > BEHIND_THRESHOLD
 
   return (
     <div
       ref={boxRef}
-      className={`relative bg-black overflow-hidden rounded-lg aspect-video ring-2 transition-shadow ${
+      tabIndex={0}
+      role="group"
+      aria-label={`${channel} ${channelName}, ${tileState}`}
+      className={`relative bg-black overflow-hidden rounded-lg aspect-video ring-2 transition-shadow focus-visible:outline-none focus-visible:ring-accent ${
         audible && compact ? 'ring-accent' : 'ring-transparent'
       }`}
+      onFocus={() => setFocusIn(true)}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusIn(false) }}
+      onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) { e.preventDefault(); onSelect(); poke() } }}
       onPointerMove={poke}
       onClick={() => { onSelect(); poke() }}
       onDoubleClick={fullscreen}
@@ -487,17 +495,17 @@ export function Player({ channel, channelName, guide, quality, captions, audible
       <video ref={videoRef} className="absolute inset-0 w-full h-full object-contain" playsInline autoPlay muted />
 
       {status === 'starting' && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-white/80 text-sm">
+        <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-white/80 text-sm">
           <Loader2 className="w-7 h-7 animate-spin" />
           Tuning {channelName || channel}…
         </div>
       )}
 
       {status === 'error' && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center bg-black/80">
+        <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center bg-black/80">
           <AlertCircle className="w-7 h-7 text-danger" />
           <div className="text-sm text-white/90 max-w-xs">{error}</div>
-          <button className="btn-ghost text-white border-white/30" onClick={(e) => { e.stopPropagation(); setAttempt((a) => a + 1) }}>
+          <button className="btn-ghost text-white border-white/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={(e) => { e.stopPropagation(); setAttempt((a) => a + 1) }}>
             <RotateCw className="w-4 h-4" /> Try again
           </button>
         </div>
@@ -549,7 +557,7 @@ export function Player({ channel, channelName, guide, quality, captions, audible
       {/* Paused: big play button */}
       {status === 'playing' && paused && (
         <button
-          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 flex items-center justify-center rounded-full bg-black/70 text-white backdrop-blur hover:bg-black/80"
+          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 flex items-center justify-center rounded-full bg-black/70 text-white backdrop-blur hover:bg-black/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           onClick={(e) => { e.stopPropagation(); onSelect(); togglePause() }}
           aria-label="Resume"
         >
@@ -559,7 +567,7 @@ export function Player({ channel, channelName, guide, quality, captions, audible
 
       {status === 'playing' && !paused && audible && !soundOn && (
         <button
-          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center gap-2 px-4 py-2.5 rounded-full bg-black/70 text-white text-sm font-medium backdrop-blur hover:bg-black/80"
+          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center gap-2 px-4 py-2.5 rounded-full bg-black/70 text-white text-sm font-medium backdrop-blur hover:bg-black/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           onClick={(e) => { e.stopPropagation(); onSelect(); onUnmute() }}
         >
           <VolumeX className="w-5 h-5" /> Tap to unmute
@@ -589,7 +597,7 @@ export function Player({ channel, channelName, guide, quality, captions, audible
             </CtrlButton>
             {isBehind ? (
               <button
-                className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-semibold"
+                className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 onClick={(e) => { e.stopPropagation(); goLive() }}
                 title="Jump to the live picture"
               >
@@ -640,7 +648,7 @@ function CtrlButton({ label, onClick, pressed, children }: { label: string; onCl
       title={label}
       aria-label={label}
       aria-pressed={pressed}
-      className={`w-10 h-10 inline-flex items-center justify-center rounded-full text-white hover:bg-white/15 active:bg-white/25 ${
+      className={`w-10 h-10 inline-flex items-center justify-center rounded-full text-white hover:bg-white/15 active:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
         pressed ? 'bg-white/25 ring-1 ring-accent text-accent' : ''
       }`}
       onClick={(e) => { e.stopPropagation(); onClick() }}

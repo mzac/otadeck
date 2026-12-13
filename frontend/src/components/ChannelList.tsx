@@ -38,6 +38,7 @@ export function ChannelList({ onPicked }: { onPicked?: () => void }) {
         <div className="flex items-center gap-2 text-xs">
           <button
             onClick={() => setFavOnly(!favOnly)}
+            aria-pressed={favOnly}
             className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border transition-colors ${
               favOnly ? 'border-warning text-warning bg-warning/10' : 'border-surface-4 text-muted hover:text-gray-200'
             }`}
@@ -83,7 +84,7 @@ export function ChannelList({ onPicked }: { onPicked?: () => void }) {
                   )}
                 </div>
               </button>
-              <button className="px-2 text-muted hover:text-warning" onClick={() => toggleFav(c.GuideNumber)} aria-label={fav ? 'Remove favorite' : 'Add favorite'}>
+              <button className="px-2 text-muted hover:text-warning" onClick={() => toggleFav(c.GuideNumber)} aria-label={`${fav ? 'Remove favorite' : 'Add favorite'}: ${c.GuideName}`}>
                 <Star className={`w-4 h-4 ${fav ? 'fill-warning text-warning' : ''}`} />
               </button>
               <button
@@ -91,7 +92,7 @@ export function ChannelList({ onPicked }: { onPicked?: () => void }) {
                 disabled={full || !!c.DRM || isPlaying}
                 onClick={() => { add(c.GuideNumber); onPicked?.() }}
                 title={isPlaying ? 'Already on screen' : full ? `Up to ${MAX_TILES} streams at once` : 'Open in a new tile'}
-                aria-label="Open in a new tile"
+                aria-label={`Open in a new tile: ${c.GuideName}`}
               >
                 <Plus className="w-5 h-5" />
               </button>
