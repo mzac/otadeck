@@ -137,11 +137,13 @@ export function CaptionOverlay({
         {lines.map((line, i) => (
           <div key={i}>
             <span
-              className="text-white rounded-[0.2em] px-[0.4em] py-[0.05em]"
+              className="text-white px-[0.2em]"
               style={{
-                backgroundColor: 'rgba(0, 0, 0, 0.78)',
-                boxDecorationBreak: 'clone',
-                WebkitBoxDecorationBreak: 'clone',
+                // Netflix-style: no box — white text with a soft dark glow
+                // plus a slight drop shadow, readable on any picture.
+                textShadow:
+                  '0 0 0.12em rgba(0,0,0,0.95), 0 0 0.3em rgba(0,0,0,0.75), 0.06em 0.06em 0.12em rgba(0,0,0,0.9)',
+                fontWeight: 500,
                 fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
               }}
             >
