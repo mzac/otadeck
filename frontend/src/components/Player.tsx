@@ -58,6 +58,11 @@ interface Props {
   onClose: () => void
 }
 
+// Media Session is page-global: track which tile holds it so a released tile
+// never wipes another's, and a remaining audible tile can take over.
+let sessionOwner: object | null = null
+const sessionClaimants = new Set<() => void>()
+
 export function Player({ channel, channelName, guide, quality, captions, audible, soundOn, compact, onSelect, onUnmute, onMuteToggle, onClose }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
@@ -369,24 +374,33 @@ export function Player({ channel, channelName, guide, quality, captions, audible
   useEffect(() => {
     const ms = typeof navigator !== 'undefined' ? navigator.mediaSession : undefined
     if (!ownsSession || !ms || typeof MediaMetadata === 'undefined') return
-    try {
-      ms.metadata = new MediaMetadata({
-        title: sessionTitle,
-        artist: sessionArtist,
-        artwork: sessionArt ? [{ src: sessionArt }] : [],
-      })
-      ms.setActionHandler('play', () => {
-        userPaused.current = false
-        videoRef.current?.play().catch(() => {})
-      })
-      ms.setActionHandler('pause', () => {
-        userPaused.current = true
-        videoRef.current?.pause()
-      })
-    } catch {
-      /* unsupported action or metadata: ignore */
+    const token = {}
+    const apply = () => {
+      try {
+        ms.metadata = new MediaMetadata({
+          title: sessionTitle,
+          artist: sessionArtist,
+          artwork: sessionArt ? [{ src: sessionArt }] : [],
+        })
+        ms.setActionHandler('play', () => {
+          userPaused.current = false
+          videoRef.current?.play().catch(() => {})
+        })
+        ms.setActionHandler('pause', () => {
+          userPaused.current = true
+          videoRef.current?.pause()
+        })
+        sessionOwner = token
+      } catch {
+        /* unsupported action or metadata: ignore */
+      }
     }
+    sessionClaimants.add(apply)
+    apply()
     return () => {
+      sessionClaimants.delete(apply)
+      if (sessionOwner !== token) return
+      sessionOwner = null
       try {
         ms.metadata = null
         ms.setActionHandler('play', null)
@@ -394,6 +408,9 @@ export function Player({ channel, channelName, guide, quality, captions, audible
       } catch {
         /* ignore */
       }
+      // Another audible tile (e.g. Hear all) takes the session over.
+      const next = Array.from(sessionClaimants).pop()
+      next?.()
     }
   }, [ownsSession, sessionTitle, sessionArtist, sessionArt])
 
