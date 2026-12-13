@@ -91,8 +91,11 @@ chosen quality, and lower `MAX_TRANSCODES` on a small machine.
 
 ## Reverse proxies and HTTPS
 
-To use TunerDeck away from home, put it behind HTTPS (or a VPN such as
-Tailscale or WireGuard). Ready-to-use configs:
+The simplest and safest way to watch away from home is a VPN to your home network
+(Tailscale, WireGuard, OpenVPN): nothing is exposed to the internet and no proxy is needed. See
+[Watch away from home](../README.md#watch-away-from-home). If you want access without a VPN, put
+TunerDeck behind HTTPS with a reverse proxy. Never forward the plain HTTP port on your router.
+Ready-to-use configs:
 
 - [Caddy](../examples/caddy) (automatic certificates, easiest)
 - [nginx](../examples/nginx/tunerdeck.conf)
@@ -104,7 +107,6 @@ Checklist:
 2. Disable response buffering for `/api/streams/`.
 3. Allow up to ~35 s for the first playlist request (tuner lock, ffmpeg start, retries).
 4. Set `COOKIE_SECURE=true`.
-
 5. Set `TRUSTED_PROXIES` to the proxy's address.
 
 TunerDeck believes `X-Forwarded-For` / `X-Forwarded-Proto` **only** when the

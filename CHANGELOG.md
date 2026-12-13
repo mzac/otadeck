@@ -8,6 +8,7 @@ All notable changes are documented here. This project follows [Semantic Versioni
 - **Trusted proxies**: the image no longer trusts `X-Forwarded-For` from everyone (it ran uvicorn with `--forwarded-allow-ips "*"`, so any client could fake its IP and dodge the login throttle). New `TRUSTED_PROXIES` (IPs/CIDRs, default empty = ignore proxy headers). **If you run behind a reverse proxy, set it** (e.g. `172.16.0.0/12`), otherwise all users share the proxy's IP for login throttling. Examples and the Kubernetes ConfigMap are updated.
 
 ### Added
+- **Watch away from home** docs: README, Help and deployment guide explain using a VPN (Tailscale, WireGuard, OpenVPN) to watch from anywhere, with data use per quality and why not to forward the port.
 - **Transcode budget**: `MAX_TRANSCODES` (default 4, `0` = unlimited) caps concurrent ffmpeg transcodes (shared HLS encoders and transcoded M3U streams). When it is full, a viewer joins the channel's existing encoder at another quality (the tile shows the quality it got), otherwise sees "The server is busy". x264 uses `-threads 2` (`FFMPEG_THREADS`).
 - **Free tuners from the device**: `GET /api/streams` returns `tuners_free` (from the HDHomeRun's `/status.json`, so TVs and other apps count); the header counter's tooltip shows it.
 - **ATSC 3.0**: channels with HEVC video and AC-4 audio play video-only with a "No audio (AC-4)" badge instead of failing, and the channel list shows an "ATSC 3.0" hint. The fake tuner has test channels 8.1 and 8.2 (10-bit HEVC).

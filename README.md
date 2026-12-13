@@ -29,6 +29,7 @@
 - **Program guide.** What's on now and next, with a scrollable grid you can tap to watch.
 - **Accounts.** Every viewer signs in. *Admins* manage the tuner and users; *viewers* just watch.
 - **Favorites, search, dark/light theme**, and "Add to Home Screen" on phones. Star channels in the list or the guide; favorites follow your account, while quality, captions and theme are remembered per device.
+- **Watch away from home.** Connected to your home network over a VPN (Tailscale, WireGuard, your router's VPN), your phone or laptop gets your home TV anywhere, in the browser. See [Watch away from home](#watch-away-from-home).
 - **Use it in other apps.** Personal M3U playlists (all channels or favorites), an XMLTV guide and per-channel links for VLC, Kodi, TiviMate, Jellyfin and other IPTV players. Choose original quality (no CPU) or a smaller transcode.
 - **Update notices.** Admins see when a new TunerDeck release or HDHomeRun firmware is out, and can install the firmware from TunerDeck.
 - **Built-in help.** A searchable Help page covers everything from first steps to error messages.
@@ -130,6 +131,43 @@ Browsers block autoplay with sound, so streams start muted. Tap **Tap to unmute*
     <td><img src="docs/images/help.png" alt="Built-in help" width="420"></td>
   </tr>
 </table>
+
+## Watch away from home
+
+Away from home, connect to your home network with a **VPN**. TunerDeck then works exactly
+as it does on your couch: open the same address in the browser on your phone, tablet or laptop,
+and watch live TV, the guide and your favorites, on hotel Wi-Fi or mobile data.
+
+1. **Set up a VPN to your home** if you don't have one. Any of these works:
+   - [Tailscale](https://tailscale.com): the easiest. Install it on the TunerDeck server (or one
+     machine at home as a subnet router) and on your phone, and sign in on both.
+   - **WireGuard** or **OpenVPN** on your router or firewall (many have it built in:
+     UniFi, OPNsense, pfSense, Fritz!Box, ASUS…), or in Home Assistant.
+2. **Connect the VPN** on your phone or laptop.
+3. **Open TunerDeck at its home address** (e.g. `http://192.168.1.10:8080`, or the server's
+   Tailscale name) and sign in.
+4. On mobile data, pick a smaller quality in **Settings → Playback**:
+
+   | Quality | Picture | Data per hour (about) |
+   |---|---|---|
+   | Low | 360p | 0.4 GB |
+   | Medium | 540p | 0.9 GB |
+   | High | 720p | 1.6 GB |
+
+   Settings → Playback is remembered per device, so your phone can use Low while the TV at
+   home stays on High.
+
+Your playlist links (**Settings → Other apps**) work over the VPN too, so TiviMate or VLC on
+your phone can play your home channels. Choose **Low** or **Medium** in the link, not
+**Original** (8–19 Mbit/s).
+
+Away viewers use your tuners like anyone at home: if someone at home is already watching that
+channel, you share their tuner.
+
+> [!WARNING]
+> **Don't forward TunerDeck's port on your router.** That puts your sign-in page on the open
+> internet. If you really want access without a VPN, put TunerDeck behind HTTPS with a reverse
+> proxy, give everyone a strong password, and read [Reverse proxies and HTTPS](docs/deployment.md#reverse-proxies-and-https).
 
 ## Configuration
 

@@ -5,6 +5,7 @@ import {
   ArrowUpCircle,
   CalendarDays,
   ExternalLink,
+  Globe,
   Info,
   ListVideo,
   MonitorPlay,
@@ -165,6 +166,49 @@ const TOPICS: Topic[] = [
             The links contain a private key: anyone who has them can watch through your account. Share them like a password.{' '}
             <Key>New key</Key> stops all old links, and <Key>Turn off</Key> disables them. Streams from other apps count toward the
             stream limit like any other.
+          </div>
+        </div>
+      </div>
+    ),
+  },
+  {
+    id: 'away',
+    title: 'Watching away from home',
+    icon: Globe,
+    keywords: 'away remote outside travel vacation hotel vpn tailscale wireguard openvpn mobile data cellular 4g 5g lte internet abroad',
+    body: (
+      <div className="space-y-4">
+        <p>
+          Connect to your home network with a <b>VPN</b>, then open TunerDeck at the same address you use at home. Everything
+          works as on your couch: live TV, the guide and your favorites.
+        </p>
+        <Q q="Which VPN?">
+          <a className="text-accent hover:underline" href="https://tailscale.com" target="_blank" rel="noreferrer">
+            Tailscale
+          </a>{' '}
+          is the easiest: install it on the TunerDeck server and on your phone, and sign in on both. WireGuard or OpenVPN on
+          your router or firewall works just as well (many routers have one built in).
+        </Q>
+        <Q q="How much data does it use?">
+          About 0.4 GB per hour at <Key>Low · 360p</Key>, 0.9 GB at <Key>Medium · 540p</Key> and 1.6 GB at{' '}
+          <Key>High · 720p</Key>. Pick it in{' '}
+          <Link className="text-accent hover:underline" to="/settings/playback">
+            Settings → Playback
+          </Link>
+          ; it's remembered per device, so your phone can use Low while the TV at home stays on High.
+        </Q>
+        <Q q="Can I use my playlist links away from home?">
+          Yes, over the VPN. Choose <Key>Low</Key> or <Key>Medium</Key> in the link rather than <Key>Original</Key>, which uses
+          8–19 Mbit/s.
+        </Q>
+        <Q q="Does it use a tuner?">
+          Yes, like anyone at home. If someone at home is already watching that channel, you share their tuner.
+        </Q>
+        <div className="flex gap-2 rounded-md border border-warning/40 bg-warning/10 p-3">
+          <Shield className="w-4 h-4 text-warning flex-shrink-0 mt-0.5" />
+          <div>
+            Don't forward TunerDeck's port on your router: that puts your sign-in page on the open internet. Without a VPN, your
+            admin should put TunerDeck behind HTTPS with a reverse proxy (see the deployment guide).
           </div>
         </div>
       </div>
