@@ -32,7 +32,8 @@ import httpx
 
 logger = logging.getLogger(__name__)
 
-PLAYLIST_NAME = "index.m3u8"
+PLAYLIST_NAME = "index.m3u8"  # variant playlist (what ffmpeg rolls)
+MASTER_NAME = "master.m3u8"  # declares CLOSED-CAPTIONS for native HLS (iPhone); what clients load
 SEGMENT_SECONDS = 2
 # Segments kept on disk per stream: 30 × 2 s = 60 s, so a paused viewer can
 # resume where they left off. ~15 MB per stream at medium quality.
@@ -65,6 +66,7 @@ def build_ffmpeg_cmd(
     quality: str,
     preset: str = "veryfast",
     output: str = "hls",
+    audio: bool = True,
 ) -> list[str]:
     """Build the ffmpeg argv for one session. Pure function — unit tested.
 
@@ -151,7 +153,16 @@ def build_ffmpeg_cmd(
         "mpegts",
         "-hls_segment_filename",
         str(out_dir / "seg_%05d.ts"),
-        str(out_dir / PLAYLIST_NAME),
+        # Master playlist declaring CEA-608 (CC1) so Safari/iOS native HLS offers captions.
+        # name:index makes %v expand to "index" → the variant stays index.m3u8.
+        "-master_pl_name",
+        MASTER_NAME,
+        "-var_stream_map",
+        # a:0 only when the source has audio; _watch_loop retries with audio=False.
+        "v:0,a:0,ccgroup:cc,name:index" if audio else "v:0,ccgroup:cc,name:index",
+        "-cc_stream_map",
+        "ccgroup:cc,instreamid:CC1,language:en",
+        str(out_dir / "%v.m3u8"),
     ]
 
 
@@ -240,6 +251,8 @@ class StreamSession:
     attempts: int = 0
     # One extra immediate attempt when the probe finds the tuner free again.
     bonus_retry_used: bool = False
+    # Cleared when the source turns out to have no audio (var_stream_map can't map a:0).
+    has_audio: bool = True
     stderr_tail: deque[str] = field(default_factory=lambda: deque(maxlen=20))
     _tasks: list[asyncio.Task] = field(default_factory=list)
     # Set when a direct stream is stopped (admin Stop, reaper, shutdown).
@@ -247,7 +260,12 @@ class StreamSession:
 
     @property
     def playlist_path(self) -> Path:
+        # The variant appears after the master, so its existence means both are ready.
         return self.out_dir / PLAYLIST_NAME
+
+    @property
+    def master_path(self) -> Path:
+        return self.out_dir / MASTER_NAME
 
     @property
     def running(self) -> bool:
@@ -267,7 +285,7 @@ class StreamSession:
             "running": self.running,
             "error": self.error,
             "kind": self.kind,
-            "playlist": f"/api/streams/{self.id}/{PLAYLIST_NAME}" if self.kind == "hls" else None,
+            "playlist": f"/api/streams/{self.id}/{MASTER_NAME}" if self.kind == "hls" else None,
         }
 
 
@@ -409,20 +427,22 @@ class StreamManager:
         """Wait until ffmpeg has written the first playlist (or failed)."""
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
-            if session.playlist_path.exists():
+            if session.playlist_path.exists() and session.master_path.exists():
                 return True
             if session.error is not None:
                 return False
             session.touch()
             await asyncio.sleep(0.25)
-        return session.playlist_path.exists()
+        return session.playlist_path.exists() and session.master_path.exists()
 
     # ── internals ─────────────────────────────────────────────────────────────
 
     async def _spawn(self, session: StreamSession) -> None:
         session.attempts += 1
         session.stderr_tail.clear()
-        cmd = build_ffmpeg_cmd(self.ffmpeg, session.source_url, session.out_dir, session.quality, self.preset)
+        cmd = build_ffmpeg_cmd(
+            self.ffmpeg, session.source_url, session.out_dir, session.quality, self.preset, audio=session.has_audio
+        )
         session.proc = await asyncio.create_subprocess_exec(
             *cmd,
             stdin=asyncio.subprocess.DEVNULL,
@@ -475,6 +495,13 @@ class StreamManager:
                 return
 
             lines = list(session.stderr_tail)
+            if session.has_audio and any("Unable to map stream at a:0" in ln for ln in lines):
+                # Video-only source: the HLS variant map can't include audio.
+                session.has_audio = False
+                logger.info("Stream %s: no audio stream, retrying video-only", session.id)
+                if not await self._respawn(session):
+                    return
+                continue
             message = explain_ffmpeg_error(lines, rc)
             # Only refusals while starting are retried; a stream that was
             # already playing and then died is reported straight away.
@@ -524,7 +551,7 @@ class StreamManager:
 
 
 def is_safe_segment_name(name: str) -> bool:
-    """Only serve files ffmpeg wrote: seg_00001.ts or index.m3u8."""
-    if name == PLAYLIST_NAME:
+    """Only serve files ffmpeg wrote: seg_00001.ts, master.m3u8 or index.m3u8."""
+    if name in (MASTER_NAME, PLAYLIST_NAME):
         return True
     return name.startswith("seg_") and name.endswith(".ts") and name[4:-3].isdigit() and os.sep not in name

@@ -10,6 +10,7 @@ from backend.auth import get_current_user
 from backend.deps import get_device, get_settings, get_streams
 from backend.hdhomerun.client import DeviceError, HDHomeRunClient
 from backend.hdhomerun.streams import (
+    MASTER_NAME,
     PLAYLIST_NAME,
     StreamLimitError,
     StreamManager,
@@ -119,11 +120,11 @@ async def stream_file(
         # Gone for good (tuner lost, ffmpeg died) — tell the player why.
         raise HTTPException(status_code=status.HTTP_410_GONE, detail=session.error)
 
-    if name == PLAYLIST_NAME:
+    if name in (MASTER_NAME, PLAYLIST_NAME):
         if not await manager.wait_for_playlist(session):
             raise HTTPException(status_code=502, detail=session.error or "Stream did not start in time")
         return Response(
-            content=session.playlist_path.read_bytes(),
+            content=(session.out_dir / name).read_bytes(),
             media_type="application/vnd.apple.mpegurl",
             headers=_NO_CACHE,
         )

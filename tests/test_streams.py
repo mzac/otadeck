@@ -54,7 +54,10 @@ def test_ffmpeg_cmd_profiles(tmp_path: Path):
     assert "http://h/auto/v5.1" in cmd
     assert r"min(ih\,360)" in joined
     assert "800k" in cmd
-    assert cmd[-1] == str(tmp_path / "index.m3u8")
+    assert cmd[-1] == str(tmp_path / "%v.m3u8")
+    assert cmd[cmd.index("-master_pl_name") + 1] == "master.m3u8"
+    assert cmd[cmd.index("-var_stream_map") + 1] == "v:0,a:0,ccgroup:cc,name:index"
+    assert "instreamid:CC1" in cmd[cmd.index("-cc_stream_map") + 1]
     assert "libx264" in cmd and "aac" in cmd and "hls" in cmd
     # unknown quality falls back to medium
     assert r"min(ih\,540)" in " ".join(build_ffmpeg_cmd("ffmpeg", "u", tmp_path, "ultra"))
@@ -70,6 +73,7 @@ def test_explain_errors():
     "name,ok",
     [
         ("index.m3u8", True),
+        ("master.m3u8", True),
         ("seg_00001.ts", True),
         ("../x.ts", False),
         ("seg_..ts", False),
@@ -137,7 +141,11 @@ async def test_stream_api_flow(client, stub_device):
     pl = await client.get(s["playlist"])
     assert pl.status_code == 200
     assert pl.headers["content-type"].startswith("application/vnd.apple.mpegurl")
-    assert "seg_00000.ts" in pl.text
+    assert s["playlist"].endswith("/master.m3u8")
+    assert "index.m3u8" in pl.text  # master points at the variant
+    variant = await client.get(f"/api/streams/{s['id']}/index.m3u8")
+    assert variant.status_code == 200 and "seg_00000.ts" in variant.text
+    assert (await client.get(f"/api/streams/{s['id']}/other.m3u8")).status_code == 404
     seg = await client.get(f"/api/streams/{s['id']}/seg_00000.ts")
     assert seg.status_code == 200 and seg.content == b"segment"
 
@@ -222,3 +230,10 @@ async def test_stop_during_retry_leaves_no_ffmpeg(tmp_path):
     await asyncio.sleep(0.5)  # past the retry delay
     assert s.attempts == 1  # no respawn after stop
     assert s.proc is None or s.proc.returncode is not None
+
+
+def test_hls_cmd_without_audio_omits_audio_from_variant_map(tmp_path):
+    cmd = build_ffmpeg_cmd("ffmpeg", "u", tmp_path, "low", audio=False)
+    assert cmd[cmd.index("-var_stream_map") + 1] == "v:0,ccgroup:cc,name:index"
+    cmd = build_ffmpeg_cmd("ffmpeg", "u", tmp_path, "low")
+    assert cmd[cmd.index("-var_stream_map") + 1].startswith("v:0,a:0,")
