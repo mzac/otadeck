@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Hls from 'hls.js'
-import { AlertCircle, Loader2, Maximize, Pause, Play, RotateCw, Volume2, VolumeX, X, Captions } from 'lucide-react'
+import { AlertCircle, Loader2, Maximize, Pause, Play, RotateCw, Volume2, VolumeX, X, Captions, Info } from 'lucide-react'
 import { api, ApiError, GuideChannel, Quality, SourceInfo } from '../api'
 import { CaptionMode } from '../store/watch'
 import { currentProgram, fmtTime, isAppleMobile, progress } from '../lib/time'
 import { ChannelLogo } from './ChannelLogo'
+import { FragSample, StatsOverlay } from './StatsOverlay'
 
 // Streams this tab owns — stopped with sendBeacon if the tab is closed so
 // tuners are freed immediately instead of after the idle timeout.
@@ -47,6 +48,9 @@ export function Player({ channel, channelName, guide, quality, captions, audible
   const [paused, setPaused] = useState(false)
   const [behind, setBehind] = useState(0)
   const [source, setSource] = useState<SourceInfo | null>(null)
+  const [stats, setStats] = useState(false) // per tile, off by default, not persisted
+  const frags = useRef<FragSample[]>([])
+  const [usingHls, setUsingHls] = useState(false)
 
   // ── Stream session + playback ─────────────────────────────────────────────
   useEffect(() => {
@@ -58,6 +62,8 @@ export function Player({ channel, channelName, guide, quality, captions, audible
     let sourceTimer: number | undefined
 
     setSource(null)
+    setUsingHls(false)
+    frags.current = []
     setStatus('starting')
     setError(null)
     userPaused.current = false
@@ -132,6 +138,13 @@ export function Player({ channel, channelName, guide, quality, captions, audible
             if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls?.recoverMediaError()
             else fail('Stream stopped')
           })
+          hls.on(Hls.Events.FRAG_LOADED, (_e, data) => {
+            const now = performance.now()
+            const list = frags.current
+            list.push({ t: now, bytes: data.frag.stats.total })
+            while (list.length && now - list[0].t > 30_000) list.shift()
+          })
+          setUsingHls(true)
           hls.loadSource(s.playlist)
           hls.attachMedia(video)
           hlsRef.current = hls
@@ -374,6 +387,10 @@ export function Player({ channel, channelName, guide, quality, captions, audible
         </button>
       )}
 
+      {stats && status === 'playing' && (
+        <StatsOverlay channel={channel} videoRef={videoRef} frags={frags} hasHls={usingHls} source={source} quality={quality} behind={behind} />
+      )}
+
       {ccHint && (
         <div className="absolute left-1/2 bottom-14 -translate-x-1/2 px-3 py-1.5 rounded-full bg-black/80 text-white text-xs pointer-events-none" role="status">
           No captions on this channel
@@ -411,6 +428,9 @@ export function Player({ channel, channelName, guide, quality, captions, audible
         {compact && audible && soundOn && (
           <span className="hidden sm:inline mr-1 text-[10px] uppercase tracking-wide font-semibold text-accent">Audio</span>
         )}
+        <CtrlButton label="Stats" pressed={stats} onClick={() => setStats(!stats)}>
+          <Info className="w-5 h-5" />
+        </CtrlButton>
         <CtrlButton label="Captions" pressed={ccOn} onClick={() => setCcOverride(!ccOn)}>
           <Captions className="w-5 h-5" />
         </CtrlButton>
