@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { api, User } from '../api'
+import { api, setUnauthorizedHandler, User } from '../api'
 
 interface AuthState {
   user: User | null
@@ -30,3 +30,7 @@ export const useAuth = create<AuthState>((set) => ({
   },
   setUser: (user) => set({ user }),
 }))
+
+setUnauthorizedHandler(() => {
+  if (useAuth.getState().user) useAuth.setState({ user: null })
+})

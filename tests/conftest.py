@@ -41,6 +41,7 @@ async def client(tmp_path):
         await conn.run_sync(Base.metadata.create_all)
     await bootstrap_admin()
     auth_mod._failures.clear()
+    auth_mod._user_failures.clear()
     app.state.device = None
     app.state.streams = StreamManager(hls_root=tmp_path / "hls", ffmpeg=str(FAKE_FFMPEG), idle_timeout=30)
     app.state.streams.hls_root.mkdir(parents=True)

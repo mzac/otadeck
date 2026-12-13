@@ -418,6 +418,12 @@ class StreamManager:
         async with self._lock:
             return await self._stop_locked(sid)
 
+    async def stop_user(self, username: str, kind: str | None = None) -> int:
+        """Stop a user's sessions (all, or only one kind). Returns how many were stopped."""
+        async with self._lock:
+            ids = [s.id for s in self.sessions.values() if s.username == username and kind in (None, s.kind)]
+            return sum([await self._stop_locked(sid) for sid in ids])
+
     def get(self, sid: str) -> StreamSession | None:
         return self.sessions.get(sid)
 

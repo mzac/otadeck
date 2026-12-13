@@ -204,3 +204,66 @@ async def test_stream_rejects_unknown_and_drm(client, device):
     assert (await client.get(f"/m3u/{key}/stream/99.9.ts")).status_code == 404
     assert (await client.get(f"/m3u/{key}/stream/9.1.ts")).status_code == 422
     assert (await client.get(f"/m3u/{key}/stream/2.1.ts?quality=8k")).status_code == 422
+
+
+async def _two_sessions(username: str):
+    m = app.state.streams
+    direct = await m.start_direct(
+        username=username, channel="2.1", channel_name="", source_url="http://h/2", quality="source", limit=9
+    )
+    hls = await m.start(
+        username=username, channel="4.1", channel_name="", source_url="http://h/4", quality="low", limit=9
+    )
+    return direct, hls
+
+
+async def _setup_revoke(client):
+    await login(client)
+    r = await client.post("/api/users", json={"username": "bob", "password": "bobpass123", "role": "viewer"})
+    assert r.status_code == 201, r.text
+    uid = r.json()["id"]
+    direct, hls = await _two_sessions("bob")
+    other_direct, other_hls = await _two_sessions("admin")
+    return uid, direct, hls, (other_direct, other_hls)
+
+
+def _ids(*sessions):
+    return {s.id for s in sessions}
+
+
+async def test_delete_key_stops_only_direct(client):
+    _uid, direct, hls, others = await _setup_revoke(client)
+    # delete_key acts on the signed-in user, so use admin's sessions
+    r = await client.delete("/api/playlists/key")
+    assert r.status_code == 200
+    sessions = app.state.streams.sessions
+    assert others[0].cancel.is_set() and others[0].id not in sessions
+    assert others[1].id in sessions
+    assert direct.id in sessions and hls.id in sessions and not direct.cancel.is_set()
+
+
+async def test_regenerate_key_stops_only_direct(client):
+    _uid, direct, hls, others = await _setup_revoke(client)
+    assert (await client.post("/api/playlists/key")).status_code == 200
+    sessions = app.state.streams.sessions
+    assert others[0].cancel.is_set() and others[0].id not in sessions
+    assert others[1].id in sessions
+    assert direct.id in sessions and hls.id in sessions
+
+
+async def test_disable_user_stops_all_their_streams(client):
+    uid, direct, hls, others = await _setup_revoke(client)
+    assert (await client.put(f"/api/users/{uid}", json={"role": "admin"})).status_code == 200
+    assert direct.id in app.state.streams.sessions  # role change doesn't stop
+    assert (await client.put(f"/api/users/{uid}", json={"is_active": False})).status_code == 200
+    sessions = app.state.streams.sessions
+    assert direct.id not in sessions and hls.id not in sessions and direct.cancel.is_set()
+    assert _ids(*others) <= set(sessions)
+
+
+async def test_delete_user_stops_all_their_streams(client):
+    uid, direct, hls, others = await _setup_revoke(client)
+    assert (await client.delete(f"/api/users/{uid}")).status_code == 204
+    sessions = app.state.streams.sessions
+    assert direct.id not in sessions and hls.id not in sessions and direct.cancel.is_set()
+    assert _ids(*others) <= set(sessions)
