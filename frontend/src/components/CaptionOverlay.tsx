@@ -23,7 +23,14 @@ function cueLines(track: TextTrack): string[] {
   const cues = track.activeCues
   if (!cues) return []
   const lines: string[] = []
-  for (const cue of Array.from(cues)) {
+  // 608 decoders emit one cue per screen row, in no guaranteed order:
+  // put them back top-to-bottom by their row ("line"), then by start time.
+  const rowOf = (c: TextTrackCue) => {
+    const line = (c as VTTCue).line
+    return typeof line === 'number' ? line : 0
+  }
+  const ordered = Array.from(cues).sort((a, b) => rowOf(a) - rowOf(b) || a.startTime - b.startTime)
+  for (const cue of ordered) {
     const text = (cue as VTTCue).text ?? ''
     for (const raw of text.split('\n')) {
       // Strip WebVTT/608 markup like <c.white> or {\an7}; keep the words.
