@@ -4,7 +4,9 @@ on:
   push:
     branches: [main]
   release:
-    types: [released]
+    # "published" includes pre-releases (e.g. v1.0.0-rc.1) so release
+    # candidates get an image too; only real releases move :latest (below).
+    types: [published]
   workflow_dispatch:
 
 env:
@@ -30,11 +32,17 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          # main → :edge (never :latest, so merging work-in-progress can't reach
+          # users); releases → :X.Y.Z, :X.Y, :X and :latest; pre-releases
+          # (X.Y.Z-rc.N) → only their exact version tag.
+          flavor: |
+            latest=false
           tags: |
-            type=ref,event=branch
+            type=raw,value=edge,enable=${{ github.ref == 'refs/heads/main' }}
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable=${{ github.event_name == 'release' || github.ref == 'refs/heads/main' }}
+            type=semver,pattern={{major}}
+            type=raw,value=latest,enable=${{ github.event_name == 'release' && !github.event.release.prerelease }}
             type=sha,prefix=sha-
       - uses: docker/build-push-action@v7
         with:

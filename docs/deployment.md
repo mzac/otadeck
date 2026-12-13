@@ -3,8 +3,10 @@
 TunerDeck ships as one multi-arch image (`linux/amd64`, `linux/arm64`):
 
 ```
-ghcr.io/mzac/tunerdeck:latest     # latest release / main
-ghcr.io/mzac/tunerdeck:0.1.0      # pinned release
+ghcr.io/mzac/tunerdeck:latest     # newest stable release (recommended)
+ghcr.io/mzac/tunerdeck:1          # newest 1.x release — features and fixes, no breaking changes
+ghcr.io/mzac/tunerdeck:1.0.0      # one exact release
+ghcr.io/mzac/tunerdeck:edge       # current main branch — for testing only, may break
 ```
 
 Requirements:
