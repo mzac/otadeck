@@ -171,7 +171,7 @@ async def guide(Start: int | None = None):
             if rng.random() < 0.3:
                 prog["Filter"] = ["New"]
             if rng.random() < 0.4:
-                prog["OriginalAirdate"] = t - rng.randint(30, 3000) * 86400
+                prog["OriginalAirdate"] = (t - rng.randint(30, 3000) * 86400) // 86400 * 86400
             progs.append(prog)
             t += length
         result.append({"GuideNumber": num, "GuideName": name, "Guide": progs})

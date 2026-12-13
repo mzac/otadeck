@@ -267,9 +267,9 @@ export function GuidePage() {
               </button>
               <button className="icon-btn -mt-1 -mr-1" onClick={() => setDetail(null)} aria-label="Close"><X className="w-5 h-5" /></button>
             </div>
-            {detail.prog.OriginalAirdate && (
+            {!!detail.prog.OriginalAirdate && (
               <div className="text-xs text-muted">
-                Originally aired {new Date(detail.prog.OriginalAirdate * 1000).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
+                Originally aired {new Date(detail.prog.OriginalAirdate * 1000).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' })}
               </div>
             )}
             {detail.prog.Synopsis && <p className="text-sm text-muted leading-relaxed">{detail.prog.Synopsis}</p>}
