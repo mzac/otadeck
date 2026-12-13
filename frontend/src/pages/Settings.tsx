@@ -6,6 +6,7 @@ import {
   Archive,
   Download,
   Check,
+  ClipboardCopy,
   ChevronRight,
   KeyRound,
   ListVideo,
@@ -28,6 +29,7 @@ import { useTv } from '../store/tv'
 import { CaptionMode, useWatch } from '../store/watch'
 import { ChangePasswordModal } from '../components/ChangePasswordModal'
 import { ExternalAppsSection } from '../components/ExternalApps'
+import { copyText } from '../components/Updates'
 import { UpdatesSection } from '../components/Updates'
 
 const QUALITY_LABEL: Record<Quality, string> = { low: 'Low · 360p', medium: 'Medium · 540p', high: 'High · 720p' }
@@ -71,8 +73,8 @@ function useIsDesktop() {
   return desktop
 }
 
-/** Settings, one section at a time: a menu on the left (a row of tabs on
- *  phones), each section at its own address — /settings/apps, /settings/updates… */
+/** Settings, one section at a time: a menu on the left (on phones a list of
+ *  sections that opens each one as its own page), each section at its own address — /settings/apps, /settings/updates… */
 export function SettingsPage() {
   const user = useAuth((s) => s.user)
   const { section } = useParams()
@@ -554,7 +556,18 @@ function StreamsSection() {
   )
 }
 
+const RESTORE_COMMAND = `docker compose stop
+docker compose run --rm -v "$PWD:/in" tunerdeck python -m backend.cli restore /in/tunerdeck-backup-<time>.zip
+docker compose start`
+
 function BackupSection() {
+  const [copied, setCopied] = useState(false)
+  async function copy() {
+    if (await copyText(RESTORE_COMMAND)) {
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1500)
+    }
+  }
   return (
     <Section title="Backup">
       <p className="text-sm text-muted">
@@ -566,10 +579,17 @@ function BackupSection() {
       </a>
       <div className="text-sm space-y-2">
         <div className="font-medium">Restore</div>
-        <p className="text-muted">Restoring is done on the server with TunerDeck stopped:</p>
-        <pre className="text-xs bg-surface-2 rounded-lg p-3 overflow-x-auto font-mono">{`docker compose stop
-docker compose run --rm -v "$PWD:/in" tunerdeck python -m backend.cli restore /in/tunerdeck-backup.zip
-docker compose start`}</pre>
+        <p className="text-muted">
+          Restoring is done on the server, and TunerDeck must be stopped first (the restore command can't tell if it is
+          still running). Put the downloaded file in the folder you run the commands from, and replace{' '}
+          <code className="font-mono">&lt;time&gt;</code> with the time in its name
+          (for example <code className="font-mono">tunerdeck-backup-20260101T120000Z.zip</code>).
+        </p>
+        <pre className="text-xs bg-surface-2 text-gray-200 rounded-lg p-3 font-mono whitespace-pre-wrap break-all">{RESTORE_COMMAND}</pre>
+        <button type="button" className="btn-ghost px-2 py-1 text-xs" onClick={copy}>
+          {copied ? <Check className="w-3.5 h-3.5 text-success" /> : <ClipboardCopy className="w-3.5 h-3.5" />}
+          {copied ? 'Copied' : 'Copy commands'}
+        </button>
       </div>
     </Section>
   )

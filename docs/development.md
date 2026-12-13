@@ -25,6 +25,10 @@ uvicorn backend.main:app --reload --port 8000
 cd frontend && npm install && npm run dev
 ```
 
+Running bare `uvicorn` does not trust `X-Forwarded-For` from `127.0.0.1` the way uvicorn normally does:
+only `TRUSTED_PROXIES` (empty by default) decides, whatever `--forwarded-allow-ips` or `FORWARDED_ALLOW_IPS`
+say. Set `TRUSTED_PROXIES=127.0.0.1` to try a local reverse proxy.
+
 Open http://localhost:5173 and sign in with admin / admin. To test on your phone,
 open `http://<your-computer-ip>:5173` (Vite listens on all interfaces).
 

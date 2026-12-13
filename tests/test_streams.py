@@ -1004,3 +1004,22 @@ async def test_streams_report_tuners_free_from_device_status(client, stub_device
 
     app.dependency_overrides[get_device] = lambda: Down(host="hdhr")
     assert (await client.get("/api/streams")).json()["tuners_free"] is None
+
+
+@pytest.mark.asyncio
+async def test_cancelled_watch_loop_leaves_no_pending_cut_task(tmp_path):
+    """Cancelling the encoder's watch task must cancel its 'cut' (sub.dropped.wait) task too."""
+    up = FakeUpstream()
+    m = make_manager(tmp_path, up)
+    v = await m.start(**join_kw())
+    enc = v.encoder
+    assert enc is not None and enc._task is not None
+    await asyncio.sleep(0.1)
+    enc._task.cancel()
+    await asyncio.gather(enc._task, return_exceptions=True)
+    await asyncio.sleep(0)
+    leftover = [
+        t for t in asyncio.all_tasks() if not t.done() and getattr(t.get_coro(), "__qualname__", "") == "Event.wait"
+    ]
+    assert leftover == []
+    await m.shutdown()

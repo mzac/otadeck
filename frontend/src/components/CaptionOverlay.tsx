@@ -1,7 +1,7 @@
 import { RefObject, useEffect, useState } from 'react'
 
-/** Draws closed captions ourselves — big, bottom-centred, on a dark box — the
- *  way Netflix/YouTube do, instead of letting the browser render CEA-608 cues
+/** Draws closed captions ourselves — big, bottom-centred, white text with a soft
+ *  dark shadow and no box — the way Netflix does, instead of letting the browser render CEA-608 cues
  *  small and wherever the broadcaster positioned them (often top-left).
  *
  *  The browser's caption tracks stay in mode "hidden": cues keep arriving and

@@ -624,7 +624,7 @@ export function Player({ channel, channelName, guide, quality, captions, audible
         </button>
       )}
 
-      {status === 'playing' && !paused && audible && !soundOn && (
+      {status === 'playing' && !paused && audible && !soundOn && !noAudio && (
         <button
           className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center gap-2 px-4 py-2.5 rounded-full bg-black/70 text-white text-sm font-medium backdrop-blur hover:bg-black/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           onClick={(e) => { e.stopPropagation(); onSelect(); onUnmute() }}
@@ -671,7 +671,7 @@ export function Player({ channel, channelName, guide, quality, captions, audible
           </>
         )}
         <div className="flex-1" />
-        {compact && audible && soundOn && (
+        {compact && audible && soundOn && !noAudio && (
           <span className="hidden sm:inline mr-1 text-[10px] uppercase tracking-wide font-semibold text-accent">Audio</span>
         )}
         <CtrlButton label="Stats" pressed={stats} onClick={() => setStats(!stats)}>
@@ -680,20 +680,22 @@ export function Player({ channel, channelName, guide, quality, captions, audible
         <CtrlButton label="Captions" pressed={ccOn} onClick={() => setCcOverride(!ccOn)}>
           <Captions className="w-5 h-5" />
         </CtrlButton>
-        <CtrlButton
-          label={muted ? 'Unmute' : 'Mute'}
-          onClick={() => {
-            if (!audible) {
-              // Moving audio to this tile always turns sound on.
-              onSelect()
-              if (!soundOn) onUnmute()
-            } else {
-              onMuteToggle()
-            }
-          }}
-        >
-          {muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
-        </CtrlButton>
+        {!noAudio && (
+          <CtrlButton
+            label={muted ? 'Unmute' : 'Mute'}
+            onClick={() => {
+              if (!audible) {
+                // Moving audio to this tile always turns sound on.
+                onSelect()
+                if (!soundOn) onUnmute()
+              } else {
+                onMuteToggle()
+              }
+            }}
+          >
+            {muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
+          </CtrlButton>
+        )}
         <CtrlButton label="Fullscreen" onClick={fullscreen}><Maximize className="w-5 h-5" /></CtrlButton>
         <CtrlButton label="Stop" onClick={onClose}><X className="w-5 h-5" /></CtrlButton>
       </div>

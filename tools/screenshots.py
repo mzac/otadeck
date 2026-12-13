@@ -119,7 +119,11 @@ def main() -> None:
 
         # Other apps: create links, show the M3U/XMLTV section
         page.locator("aside >> text=Other apps").click()
-        page.click("button:has-text('Create my links')")
+        create = page.locator("button:has-text('Create my links')")
+        links = page.locator("text=All channels (M3U playlist)")
+        create.or_(links).first.wait_for()  # the section loads its state first
+        if create.count():  # on a second run against the same instance the links already exist
+            create.click()
         page.locator("text=All channels (M3U playlist)").wait_for()
         page.click("text=Link for a single channel")
         time.sleep(0.5)

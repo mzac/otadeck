@@ -124,6 +124,36 @@ def test_only_newest_five_backups_kept(tmp_path, monkeypatch):
     assert left == sorted(made)[-5:]
 
 
+def test_prune_orders_by_time_not_schema_number(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(config, "DATABASE_PATH", str(tmp_path / "x.db"))
+    con = sqlite3.connect(tmp_path / "x.db")
+    con.execute("CREATE TABLE t (a)")
+    con.commit()
+    con.close()
+    root = tmp_path / "backups"
+    # Older backups at schemas 9, 8, 7, 6, 5 and a newer one at schema 10 (as after restore + re-upgrade).
+    for i, n in enumerate([9, 8, 7, 6, 5]):
+        (root / f"pre-upgrade-{n}-2026010{i + 1}T000000000000Z").mkdir(parents=True)
+    newest = database.pre_upgrade_backup(10)
+    left = sorted(p.name for p in root.iterdir())
+    assert len(left) == 5
+    assert newest.name in left
+    assert not any(n.startswith("pre-upgrade-9-") for n in left)  # the oldest went, not the newest
+    # Restore-then-upgrade: a lower schema number taken later must also survive.
+    latest = database.pre_upgrade_backup(9)
+    assert latest.name in {p.name for p in root.iterdir()}
+    assert newest.name in {p.name for p in root.iterdir()}
+
+
+def test_pre_upgrade_db_copy_is_private(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(config, "DATABASE_PATH", str(tmp_path / "x.db"))
+    sqlite3.connect(tmp_path / "x.db").close()
+    folder = database.pre_upgrade_backup(0)
+    assert (folder / "tunerdeck.db").stat().st_mode & 0o777 == 0o600
+
+
 @pytest.mark.asyncio
 async def test_backup_endpoint_admin_only(client):
     assert (await login(client)).status_code == 200

@@ -5,6 +5,9 @@
 #  - MPEG-TS-to-stdout mode (pipe:1): emits some bytes and finishes without reading stdin.
 for last; do :; done
 if [ "$last" = "pipe:1" ]; then
+  if [ -n "$FAKE_AC4" ]; then
+    case " $* " in *" 0:a:0? "*) echo "[error] Decoding requested, but no decoder found for: ac4" >&2; exit 1;; esac
+  fi
   head -c 4096 /dev/zero | tr '\000' 'G'
   exit 0
 fi

@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import secrets
 import shutil
 from collections.abc import AsyncIterator
@@ -257,48 +258,75 @@ async def _passthrough(viewer: Viewer) -> AsyncIterator[bytes]:
         yield chunk
 
 
+_AUDIO_FAILURE = re.compile(r"Unable to map stream at a:0|no decoder found for:? ?(\w+)|Decoder \(codec (\w+)\)")
+
+
+def _audio_failure(tail: list[str]) -> str | None:
+    """Codec name (or "audio") when ffmpeg's last lines say the audio could not be mapped/decoded."""
+    for line in tail:
+        m = _AUDIO_FAILURE.search(line)
+        if m:
+            return (m.group(1) or m.group(2) or "audio").upper()
+    return None
+
+
 async def _transcoded(viewer: Viewer, ffmpeg: str, preset: str, threads: int = 2) -> AsyncIterator[bytes]:
-    """H.264/AAC MPEG-TS from this viewer's own ffmpeg (fed from the shared source) — plays on anything."""
+    """H.264/AAC MPEG-TS from this viewer's own ffmpeg (fed from the shared source) — plays on anything.
+
+    If ffmpeg dies before sending anything because of the audio (and the lineup gave no AudioCodec hint),
+    it is retried once without audio, like the HLS path."""
     assert viewer.sub is not None
-    cmd = build_ffmpeg_cmd(
-        ffmpeg, None, viewer.quality, preset, output="mpegts", threads=threads, audio=not viewer.audio_unsupported
-    )
-    proc = await asyncio.create_subprocess_exec(
-        *cmd, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
-    )
-    viewer.proc = proc  # lets stop() kill it
-    tail: list[str] = []
+    for attempt in range(2):
+        cmd = build_ffmpeg_cmd(
+            ffmpeg, None, viewer.quality, preset, output="mpegts", threads=threads, audio=not viewer.audio_unsupported
+        )
+        proc = await asyncio.create_subprocess_exec(
+            *cmd, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+        )
+        viewer.proc = proc  # lets stop() kill it
+        tail: list[str] = []
 
-    async def drain_stderr() -> None:
-        assert proc.stderr is not None
-        async for line in proc.stderr:
-            tail.append(line.decode(errors="replace").strip())
-            del tail[:-10]
+        async def drain_stderr() -> None:
+            assert proc.stderr is not None
+            async for line in proc.stderr:
+                tail.append(line.decode(errors="replace").strip())
+                del tail[:-10]
 
-    drain = asyncio.create_task(drain_stderr())
-    feeder = asyncio.create_task(pump_to_stdin(viewer.sub, proc))
-    try:
-        assert proc.stdout is not None
-        while not viewer.cancel.is_set():
-            chunk = await proc.stdout.read(_CHUNK)
-            if not chunk:
-                break
-            viewer.touch()
-            yield chunk
-        # stdout ended without a stop request: ffmpeg failed or the tuner went away.
-        if not viewer.cancel.is_set() and not viewer.sub.error:
-            rc = await proc.wait()
-            if rc not in (0, -15):
-                viewer.fail = explain_ffmpeg_error(tail, rc)
-    finally:
-        feeder.cancel()
-        drain.cancel()
-        if proc.returncode is None:
-            try:
-                proc.kill()
-            except ProcessLookupError:
-                pass
-            await proc.wait()
+        drain = asyncio.create_task(drain_stderr())
+        feeder = asyncio.create_task(pump_to_stdin(viewer.sub, proc))
+        sent = False
+        retry = False
+        try:
+            assert proc.stdout is not None
+            while not viewer.cancel.is_set():
+                chunk = await proc.stdout.read(_CHUNK)
+                if not chunk:
+                    break
+                sent = True
+                viewer.touch()
+                yield chunk
+            # stdout ended without a stop request: ffmpeg failed or the tuner went away.
+            if not viewer.cancel.is_set() and not viewer.sub.error:
+                rc = await proc.wait()
+                await asyncio.gather(drain, return_exceptions=True)
+                failed_audio = _audio_failure(tail) if rc not in (0, -15) and not sent else None
+                if failed_audio and attempt == 0 and not viewer.audio_unsupported:
+                    viewer.audio_unsupported = failed_audio
+                    logger.info("Direct %s: audio %s failed, retrying video-only", viewer.channel, failed_audio)
+                    retry = True
+                elif rc not in (0, -15):
+                    viewer.fail = explain_ffmpeg_error(tail, rc)
+        finally:
+            feeder.cancel()
+            drain.cancel()
+            if proc.returncode is None:
+                try:
+                    proc.kill()
+                except ProcessLookupError:
+                    pass
+                await proc.wait()
+        if not retry:
+            return
 
 
 @public_router.get("/{key}/stream/{channel}.ts", include_in_schema=False)

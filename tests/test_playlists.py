@@ -179,6 +179,14 @@ async def test_transcoded_stream(client, device):
     assert app.state.streams.viewers == {}
 
 
+async def test_transcoded_retries_without_audio_when_ffmpeg_fails_on_it(client, device, monkeypatch):
+    monkeypatch.setenv("FAKE_AC4", "1")
+    key = await _key(client)  # the lineup has no AudioCodec hint for this channel
+    r = await client.get(f"/m3u/{key}/stream/2.1.ts?quality=low")
+    assert r.status_code == 200
+    assert r.content == b"G" * 4096
+
+
 async def test_transcoded_shares_tuner_with_passthrough(client, device, upstream):
     key = await _key(client)
     m = app.state.streams

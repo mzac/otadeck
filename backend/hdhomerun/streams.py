@@ -759,8 +759,10 @@ class HlsEncoder:
             stderr_task = asyncio.create_task(self._read_stderr(proc))
             waiter = asyncio.create_task(proc.wait())
             cut = asyncio.create_task(sub.dropped.wait())
-            await asyncio.wait({waiter, feeder, cut}, return_when=asyncio.FIRST_COMPLETED)
-            cut.cancel()
+            try:
+                await asyncio.wait({waiter, feeder, cut}, return_when=asyncio.FIRST_COMPLETED)
+            finally:
+                cut.cancel()  # also when this task is cancelled, or it is destroyed while pending
             if self.closing:
                 return
             if not waiter.done() and sub.error:

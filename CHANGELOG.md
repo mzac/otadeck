@@ -7,6 +7,14 @@ All notable changes are documented here. This project follows [Semantic Versioni
 ### Security
 - **Trusted proxies**: the image no longer trusts `X-Forwarded-For` from everyone (it ran uvicorn with `--forwarded-allow-ips "*"`, so any client could fake its IP and dodge the login throttle). New `TRUSTED_PROXIES` (IPs/CIDRs, default empty = ignore proxy headers). **If you run behind a reverse proxy, set it** (e.g. `172.16.0.0/12`), otherwise all users share the proxy's IP for login throttling. Examples and the Kubernetes ConfigMap are updated.
 
+### Fixed
+- Backup pruning keeps the newest five pre-upgrade backups by time, not by schema number (a restore followed by an upgrade could delete the newest); the copied database in those folders is private (0600).
+- Settings → Backup: the restore command uses the real downloaded file name pattern, wraps on narrow screens, has a Copy button and is readable in light mode; docs say to stop TunerDeck first.
+- ATSC 3.0 (AC-4) tiles no longer show a "Tap to unmute" prompt or mute button that did nothing; the "No audio (AC-4)" badge stays.
+- Transcoded M3U streams retry once without audio if ffmpeg fails on the audio of a channel with no codec hint.
+- `TRUSTED_PROXIES` is the only thing deciding whether `X-Forwarded-For` is believed, also under bare `uvicorn` (which used to trust 127.0.0.1).
+- Stopping a stream no longer logs "Task was destroyed but it is pending!".
+
 ### Added
 - **Watch away from home** docs: README, Help and deployment guide explain using a VPN (Tailscale, WireGuard, OpenVPN) to watch from anywhere, with data use per quality and why not to forward the port.
 - **Transcode budget**: `MAX_TRANSCODES` (default 4, `0` = unlimited) caps concurrent ffmpeg transcodes (shared HLS encoders and transcoded M3U streams). When it is full, a viewer joins the channel's existing encoder at another quality (the tile shows the quality it got), otherwise sees "The server is busy". x264 uses `-threads 2` (`FFMPEG_THREADS`).

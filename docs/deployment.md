@@ -140,9 +140,11 @@ Everything TunerDeck stores lives in `/data`: `tunerdeck.db` (users, favorites, 
 docker exec tunerdeck python -m backend.cli backup                 # -> /data/backups/tunerdeck-backup-<time>.zip
 docker exec tunerdeck python -m backend.cli backup /data/my.zip    # or choose a file
 
-# restore (stop TunerDeck first; the command refuses if it is still running, unless --force)
+# restore: stop TunerDeck first. Downloads are named tunerdeck-backup-<UTC time>.zip, so use the real
+# name of your file. ('docker compose run' starts a new container and cannot see a server that is still
+# running, so it cannot refuse for you; only `docker exec ... restore` detects a running server.)
 docker compose stop
-docker compose run --rm -v "$PWD:/in" tunerdeck python -m backend.cli restore /in/tunerdeck-backup.zip
+docker compose run --rm -v "$PWD:/in" tunerdeck python -m backend.cli restore /in/tunerdeck-backup-<time>.zip
 docker compose start
 ```
 

@@ -7,7 +7,7 @@ import { useTv } from '../store/tv'
 const REPO_URL = 'https://github.com/mzac/tunerdeck'
 
 /** Clipboard write with the CopyField fallback (select + execCommand) for plain-HTTP origins. */
-async function copyText(text: string): Promise<boolean> {
+export async function copyText(text: string): Promise<boolean> {
   try {
     if (navigator.clipboard && window.isSecureContext) {
       await navigator.clipboard.writeText(text)

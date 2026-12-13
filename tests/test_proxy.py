@@ -55,3 +55,26 @@ async def test_spoofed_chain_uses_rightmost_untrusted():
 async def test_parse_drops_blanks_and_garbage():
     assert proxy.parse_trusted_proxies(" 10.0.0.1, ,nope,172.16.0.0/12,::1 ") == ["10.0.0.1", "172.16.0.0/12", "::1"]
     assert proxy.parse_trusted_proxies("") == []
+
+
+async def test_bare_uvicorn_ignores_forwarded_for_when_unset():
+    """uvicorn's own proxy middleware (trusts 127.0.0.1 by default) must follow TRUSTED_PROXIES, not its default."""
+    import uvicorn
+
+    for trusted, expected in (("", "127.0.0.1"), ("127.0.0.1", "9.9.9.9")):
+        app = _app(trusted)  # installs the uvicorn hook too
+        loaded = uvicorn.Config(app, forwarded_allow_ips="127.0.0.1")
+        loaded.load()  # what `uvicorn backend.main:app` does: wraps the app in its proxy middleware
+        seen = {}
+
+        async def inner(scope, receive, send):
+            seen["client"] = scope["client"][0]
+
+        loaded.loaded_app.app = inner  # observe the scope after uvicorn's middleware, before the app
+        scope = {
+            "type": "http",
+            "client": ("127.0.0.1", 5000),
+            "headers": [(b"x-forwarded-for", b"9.9.9.9")],
+        }
+        await loaded.loaded_app(scope, None, None)
+        assert seen["client"] == expected

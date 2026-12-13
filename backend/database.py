@@ -66,6 +66,12 @@ def backup_database(dest: Path) -> None:
         src.close()
 
 
+def _backup_sort_key(p: Path) -> tuple[str, str]:
+    """pre-upgrade-<schema>-<stamp> -> (stamp, name); folders with odd names sort oldest."""
+    parts = p.name.split("-", 3)
+    return (parts[3] if len(parts) == 4 else "", p.name)
+
+
 def pre_upgrade_backup(from_version: int) -> Path:
     """Copy the database and login secret into DATA_DIR/backups/pre-upgrade-<schema>-<UTC time>/."""
     root = Path(config.DATA_DIR) / "backups"
@@ -73,10 +79,12 @@ def pre_upgrade_backup(from_version: int) -> Path:
     folder = root / f"pre-upgrade-{from_version}-{stamp}"
     folder.mkdir(parents=True)
     backup_database(folder / "tunerdeck.db")
+    (folder / "tunerdeck.db").chmod(0o600)
     secret = Path(config.DATA_DIR) / ".jwt_secret"
     if secret.exists():
         shutil.copy2(secret, folder / ".jwt_secret")
-    old = sorted(p for p in root.glob("pre-upgrade-*") if p.is_dir())
+    # Newest last, by the UTC timestamp (not the schema number: "10" sorts before "9" as text).
+    old = sorted((p for p in root.glob("pre-upgrade-*") if p.is_dir()), key=_backup_sort_key)
     for p in old[:-KEEP_BACKUPS]:
         shutil.rmtree(p, ignore_errors=True)
     logger.info("Database schema %s -> %s: backup saved in %s", from_version, LATEST_SCHEMA, folder)

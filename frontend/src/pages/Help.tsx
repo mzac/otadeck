@@ -247,8 +247,9 @@ const TOPICS: Topic[] = [
         <Q q="Backups and upgrades">
           Settings → Admin → <Key>Backup</Key> → <Key>Download backup</Key> saves a zip with your users, favorites, settings and
           sign-in secret. Keep it private. Before an upgrade that changes the database, TunerDeck also saves a copy by itself in the{' '}
-          <code className="font-mono text-gray-200">backups</code> folder of its data. To restore, stop TunerDeck and run{' '}
-          <code className="font-mono text-gray-200">python -m backend.cli restore FILE.zip</code> on the server (see the
+          <code className="font-mono text-gray-200">backups</code> folder of its data. The downloaded file is named like{' '}
+          <code className="font-mono text-gray-200">tunerdeck-backup-20260101T120000Z.zip</code>. To restore, stop TunerDeck first and run{' '}
+          <code className="font-mono text-gray-200">python -m backend.cli restore /in/YOUR-FILE.zip</code> on the server (see the
           deployment guide). Going back to an older version is not supported.
         </Q>
         <Q q="Behind a reverse proxy and sign-in blocks everyone at once?">
@@ -310,7 +311,7 @@ const TOPICS: Topic[] = [
         </Q>
         <Q q="“No audio (AC-4)” on a channel">
           Some ATSC 3.0 (NextGen TV) channels use AC-4 sound, which TunerDeck can't play yet. The picture plays, without sound.
-          Another app or your TV can play the sound.
+          Another app or your TV can play the sound. Those tiles have no sound or mute button, because there is nothing to turn on.
         </Q>
         <Q q="“Stream limit reached”">The household limit is reached. Close a tile, or ask an admin to raise the limit.</Q>
         <Q q="“Couldn't lock onto this channel” / “no video”">
