@@ -97,3 +97,35 @@ async def test_lineup_refetched_during_and_after_scan():
     assert (await c.lineup())[0]["GuideNumber"] == "3"
     await c.lineup_status()  # idle: cache kept
     assert (await c.lineup())[0]["GuideNumber"] == "3"
+
+
+def _guide_client(seen: list):
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/discover.json":
+            return httpx.Response(200, json={"DeviceAuth": "x"})
+        seen.append(int(request.url.params["Start"]) if "Start" in request.url.params else None)
+        return httpx.Response(200, json=[])
+
+    return make(handler)
+
+
+async def test_guide_start_is_clamped():
+    import time
+
+    seen: list = []
+    c = _guide_client(seen)
+    await c.guide(start=1000)
+    await c.guide(start=int(time.time()) + 365 * 86400)
+    now = time.time()
+    assert now - 86400 - 5 <= seen[0] <= now - 86400 + 5
+    assert now + 14 * 86400 - 5 <= seen[1] <= now + 14 * 86400 + 5
+
+
+async def test_cache_is_bounded():
+    import time
+
+    c = _guide_client([])
+    base = int(time.time())
+    for i in range(500):
+        await c.guide(start=base + i * 1800 % (14 * 86400))
+    assert 0 < len(c._cache) <= 200

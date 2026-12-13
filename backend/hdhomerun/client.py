@@ -29,6 +29,11 @@ class DeviceError(Exception):
     """The HDHomeRun could not be reached or returned garbage."""
 
 
+_CACHE_MAX_ENTRIES = 200
+_GUIDE_PAST = 86400
+_GUIDE_FUTURE = 14 * 86400
+
+
 @dataclass
 class _CacheEntry:
     value: object
@@ -58,7 +63,12 @@ class HDHomeRunClient:
         return None
 
     def _store(self, key: str, value: object, ttl: float) -> None:
-        self._cache[key] = _CacheEntry(value, time.monotonic() + ttl)
+        now = time.monotonic()
+        for k in [k for k, e in self._cache.items() if e.expires <= now]:
+            del self._cache[k]
+        self._cache[key] = _CacheEntry(value, now + ttl)
+        while len(self._cache) > _CACHE_MAX_ENTRIES:
+            del self._cache[next(iter(self._cache))]  # oldest inserted
 
     async def _get_json(self, path: str) -> object:
         if not self.host:
@@ -157,6 +167,9 @@ class HDHomeRunClient:
         Never raises — a cloud outage must not break live TV.
         Responses are cached per 30-minute bucket of `start`.
         """
+        if start:
+            now = int(time.time())
+            start = max(now - _GUIDE_PAST, min(now + _GUIDE_FUTURE, start))
         bucket = (start // 1800) if start else 0
         key = f"guide:{bucket}"
         if (hit := self._cached(key)) is not None:
