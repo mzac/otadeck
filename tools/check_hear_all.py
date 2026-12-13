@@ -40,7 +40,7 @@ def main() -> None:
             assert page.get_by_role("button", name="Hear all").count() == 0, "toggle visible with one tile"
             if label == "phone":
                 page.click("button:has-text('Channels'):visible")
-            adds = page.locator("[aria-label='Open in a new tile']:visible")
+            adds = page.locator("[aria-label^='Open in a new tile']:visible")
             adds.nth(1).click()
             if label == "phone":
                 page.keyboard.press("Escape")

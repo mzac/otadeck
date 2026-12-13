@@ -5,6 +5,7 @@ import { api, ApiError, GuideChannel, Quality, SourceInfo } from '../api'
 import { CaptionMode } from '../store/watch'
 import { currentProgram, fmtTime, nextProgram, isAppleMobile, progress } from '../lib/time'
 import { ChannelLogo } from './ChannelLogo'
+import { ignoreKey } from '../lib/keys'
 import { FragSample, StatsOverlay } from './StatsOverlay'
 
 // Streams this tab owns — stopped with sendBeacon if the tab is closed so
@@ -50,6 +51,8 @@ interface Props {
   quality?: Quality
   captions: CaptionMode
   audible: boolean
+  /** This is the selected tile: it answers keyboard shortcuts. */
+  selected?: boolean
   soundOn: boolean
   compact: boolean
   onSelect: () => void
@@ -58,13 +61,19 @@ interface Props {
   onClose: () => void
 }
 
-export function Player({ channel, channelName, guide, quality, captions, audible, soundOn, compact, onSelect, onUnmute, onMuteToggle, onClose }: Props) {
+// Media Session is page-global: track which tile holds it so a released tile
+// never wipes another's, and a remaining audible tile can take over.
+let sessionOwner: object | null = null
+const sessionClaimants = new Set<() => void>()
+
+export function Player({ channel, channelName, guide, quality, captions, audible, selected, soundOn, compact, onSelect, onUnmute, onMuteToggle, onClose }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<Status>('starting')
   const [error, setError] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [controls, setControls] = useState(true)
+  const [focusIn, setFocusIn] = useState(false)
   const hideTimer = useRef<number | undefined>(undefined)
   const hlsRef = useRef<Hls | null>(null)
   // Set when the *user* pauses, so nothing auto-resumes behind their back.
@@ -369,24 +378,33 @@ export function Player({ channel, channelName, guide, quality, captions, audible
   useEffect(() => {
     const ms = typeof navigator !== 'undefined' ? navigator.mediaSession : undefined
     if (!ownsSession || !ms || typeof MediaMetadata === 'undefined') return
-    try {
-      ms.metadata = new MediaMetadata({
-        title: sessionTitle,
-        artist: sessionArtist,
-        artwork: sessionArt ? [{ src: sessionArt }] : [],
-      })
-      ms.setActionHandler('play', () => {
-        userPaused.current = false
-        videoRef.current?.play().catch(() => {})
-      })
-      ms.setActionHandler('pause', () => {
-        userPaused.current = true
-        videoRef.current?.pause()
-      })
-    } catch {
-      /* unsupported action or metadata: ignore */
+    const token = {}
+    const apply = () => {
+      try {
+        ms.metadata = new MediaMetadata({
+          title: sessionTitle,
+          artist: sessionArtist,
+          artwork: sessionArt ? [{ src: sessionArt }] : [],
+        })
+        ms.setActionHandler('play', () => {
+          userPaused.current = false
+          videoRef.current?.play().catch(() => {})
+        })
+        ms.setActionHandler('pause', () => {
+          userPaused.current = true
+          videoRef.current?.pause()
+        })
+        sessionOwner = token
+      } catch {
+        /* unsupported action or metadata: ignore */
+      }
     }
+    sessionClaimants.add(apply)
+    apply()
     return () => {
+      sessionClaimants.delete(apply)
+      if (sessionOwner !== token) return
+      sessionOwner = null
       try {
         ms.metadata = null
         ms.setActionHandler('play', null)
@@ -394,6 +412,9 @@ export function Player({ channel, channelName, guide, quality, captions, audible
       } catch {
         /* ignore */
       }
+      // Another audible tile (e.g. Hear all) takes the session over.
+      const next = Array.from(sessionClaimants).pop()
+      next?.()
     }
   }, [ownsSession, sessionTitle, sessionArtist, sessionArt])
 
@@ -422,18 +443,51 @@ export function Player({ channel, channelName, guide, quality, captions, audible
     }
   }
 
+  // Keyboard shortcuts for the selected tile (Watch handles 1-4, channel up/down and /).
+  const keyRef = useRef<(e: KeyboardEvent) => void>(() => {})
+  keyRef.current = (e) => {
+    if (ignoreKey(e)) return
+    const k = e.key
+    if (k === ' ' || k === 'k' || k === 'K') {
+      if (status === 'playing') togglePause()
+    } else if (k === 'm' || k === 'M') {
+      if (!audible) {
+        onSelect()
+        if (!soundOn) onUnmute()
+      } else onMuteToggle()
+    } else if (k === 'f' || k === 'F') fullscreen()
+    else if (k === 'c' || k === 'C') setCcOverride(!ccOn)
+    else if (k === 'i' || k === 'I') setStats((v) => !v)
+    else return
+    e.preventDefault()
+    poke()
+  }
+  useEffect(() => {
+    if (!selected) return
+    const h = (e: KeyboardEvent) => keyRef.current(e)
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
+  }, [selected])
+
   const prog = currentProgram(guide)
   const next = compact ? undefined : nextProgram(guide)
   const muted = isMuted
-  const show = controls || status !== 'playing' || paused
+  const show = controls || focusIn || status !== 'playing' || paused
+  const tileState = status === 'starting' ? 'tuning' : status === 'error' ? 'error' : paused ? 'paused' : 'playing'
   const isBehind = paused || behind > BEHIND_THRESHOLD
 
   return (
     <div
       ref={boxRef}
-      className={`relative bg-black overflow-hidden rounded-lg aspect-video ring-2 transition-shadow ${
+      tabIndex={0}
+      role="group"
+      aria-label={`${channel} ${channelName}, ${tileState}`}
+      className={`relative bg-black overflow-hidden rounded-lg aspect-video ring-2 transition-shadow focus-visible:outline-none focus-visible:ring-accent ${
         audible && compact ? 'ring-accent' : 'ring-transparent'
       }`}
+      onFocus={(e) => setFocusIn((e.target as HTMLElement).matches(":focus-visible"))}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusIn(false) }}
+      onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) { e.preventDefault(); onSelect(); poke() } }}
       onPointerMove={poke}
       onClick={() => { onSelect(); poke() }}
       onDoubleClick={fullscreen}
@@ -441,17 +495,17 @@ export function Player({ channel, channelName, guide, quality, captions, audible
       <video ref={videoRef} className="absolute inset-0 w-full h-full object-contain" playsInline autoPlay muted />
 
       {status === 'starting' && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-white/80 text-sm">
+        <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-white/80 text-sm">
           <Loader2 className="w-7 h-7 animate-spin" />
           Tuning {channelName || channel}…
         </div>
       )}
 
       {status === 'error' && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center bg-black/80">
+        <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center bg-black/80">
           <AlertCircle className="w-7 h-7 text-danger" />
           <div className="text-sm text-white/90 max-w-xs">{error}</div>
-          <button className="btn-ghost text-white border-white/30" onClick={(e) => { e.stopPropagation(); setAttempt((a) => a + 1) }}>
+          <button className="btn-ghost text-white border-white/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={(e) => { e.stopPropagation(); setAttempt((a) => a + 1) }}>
             <RotateCw className="w-4 h-4" /> Try again
           </button>
         </div>
@@ -503,7 +557,7 @@ export function Player({ channel, channelName, guide, quality, captions, audible
       {/* Paused: big play button */}
       {status === 'playing' && paused && (
         <button
-          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 flex items-center justify-center rounded-full bg-black/70 text-white backdrop-blur hover:bg-black/80"
+          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 flex items-center justify-center rounded-full bg-black/70 text-white backdrop-blur hover:bg-black/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           onClick={(e) => { e.stopPropagation(); onSelect(); togglePause() }}
           aria-label="Resume"
         >
@@ -513,7 +567,7 @@ export function Player({ channel, channelName, guide, quality, captions, audible
 
       {status === 'playing' && !paused && audible && !soundOn && (
         <button
-          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center gap-2 px-4 py-2.5 rounded-full bg-black/70 text-white text-sm font-medium backdrop-blur hover:bg-black/80"
+          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center gap-2 px-4 py-2.5 rounded-full bg-black/70 text-white text-sm font-medium backdrop-blur hover:bg-black/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           onClick={(e) => { e.stopPropagation(); onSelect(); onUnmute() }}
         >
           <VolumeX className="w-5 h-5" /> Tap to unmute
@@ -543,7 +597,7 @@ export function Player({ channel, channelName, guide, quality, captions, audible
             </CtrlButton>
             {isBehind ? (
               <button
-                className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-semibold"
+                className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 onClick={(e) => { e.stopPropagation(); goLive() }}
                 title="Jump to the live picture"
               >
@@ -594,7 +648,7 @@ function CtrlButton({ label, onClick, pressed, children }: { label: string; onCl
       title={label}
       aria-label={label}
       aria-pressed={pressed}
-      className={`w-10 h-10 inline-flex items-center justify-center rounded-full text-white hover:bg-white/15 active:bg-white/25 ${
+      className={`w-10 h-10 inline-flex items-center justify-center rounded-full text-white hover:bg-white/15 active:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
         pressed ? 'bg-white/25 ring-1 ring-accent text-accent' : ''
       }`}
       onClick={(e) => { e.stopPropagation(); onClick() }}

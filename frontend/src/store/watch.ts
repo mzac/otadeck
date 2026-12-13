@@ -3,6 +3,10 @@ import { createJSONStorage, persist, StateStorage } from 'zustand/middleware'
 import { Quality } from '../api'
 
 export const MAX_TILES = 4
+export const MAX_RECENT = 6
+
+const withRecent = (recent: string[], channel: string) =>
+  [channel, ...recent.filter((c) => c !== channel)].slice(0, MAX_RECENT)
 
 /** Closed captions: never, always, or only on tiles you can't hear. */
 export type CaptionMode = 'off' | 'on' | 'muted'
@@ -25,6 +29,8 @@ interface WatchState {
   /** Show only favourite channels (Watch list and Guide). */
   favoritesOnly: boolean
   captions: CaptionMode
+  /** Recently tuned channel numbers, most recent first (max 6; remembered on this device). */
+  recent: string[]
   /** Tune the selected tile (or open the first one). */
   tune: (channel: string) => void
   /** Open the channel in a new tile; returns false when the grid is full. */
@@ -90,13 +96,14 @@ export const useWatch = create<WatchState>()(
       quality: null,
       favoritesOnly: false,
       captions: 'off',
+      recent: [],
 
       tune: (channel) => {
         const { tiles, audioKey } = get()
         // Already on screen → just select that tile (no duplicate stream).
         const existing = tiles.find((t) => t.channel === channel)
         if (existing) {
-          set({ audioKey: existing.key })
+          set({ audioKey: existing.key, recent: withRecent(get().recent, channel) })
           return
         }
         const target = tiles.find((t) => t.key === audioKey) ?? tiles[0]
@@ -104,10 +111,17 @@ export const useWatch = create<WatchState>()(
           get().add(channel)
           return
         }
-        if (target.channel === channel) return
+        if (target.channel === channel) {
+          set({ recent: withRecent(get().recent, channel) })
+          return
+        }
         // New key → the old player unmounts (stops its stream) and a new one starts.
         const key = newKey()
-        set({ tiles: tiles.map((t) => (t.key === target.key ? { key, channel } : t)), audioKey: key })
+        set({
+          tiles: tiles.map((t) => (t.key === target.key ? { key, channel } : t)),
+          audioKey: key,
+          recent: withRecent(get().recent, channel),
+        })
       },
 
       add: (channel) => {
@@ -115,12 +129,12 @@ export const useWatch = create<WatchState>()(
         // The same channel twice would only waste a tuner and server CPU.
         const existing = tiles.find((t) => t.channel === channel)
         if (existing) {
-          set({ audioKey: existing.key })
+          set({ audioKey: existing.key, recent: withRecent(get().recent, channel) })
           return false
         }
         if (tiles.length >= MAX_TILES) return false
         const key = newKey()
-        set({ tiles: [...tiles, { key, channel }], audioKey: key })
+        set({ tiles: [...tiles, { key, channel }], audioKey: key, recent: withRecent(get().recent, channel) })
         return true
       },
 
@@ -149,9 +163,12 @@ export const useWatch = create<WatchState>()(
         const seen = new Set<string>()
         const tiles = (p.tiles ?? []).filter((t) => !seen.has(t.channel) && !!seen.add(t.channel))
         const audioKey = tiles.some((t) => t.key === p.audioKey) ? p.audioKey ?? null : tiles[0]?.key ?? null
-        return { ...current, ...p, tiles, audioKey }
+        const recent = Array.isArray(p.recent)
+          ? [...new Set(p.recent.filter((c) => typeof c === 'string'))].slice(0, MAX_RECENT)
+          : []
+        return { ...current, ...p, tiles, audioKey, recent }
       },
-      partialize: (s) => ({ tiles: s.tiles, audioKey: s.audioKey, hearAll: s.hearAll, quality: s.quality, favoritesOnly: s.favoritesOnly, captions: s.captions }),
+      partialize: (s) => ({ tiles: s.tiles, audioKey: s.audioKey, hearAll: s.hearAll, quality: s.quality, favoritesOnly: s.favoritesOnly, captions: s.captions, recent: s.recent }),
     },
   ),
 )

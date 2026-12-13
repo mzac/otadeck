@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, useLocation, Route, Routes } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
 import { useAuth } from './store/auth'
 import { Layout } from './components/Layout'
@@ -14,7 +14,11 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
   if (!initialized) {
     return <div className="h-[100dvh] flex items-center justify-center text-muted"><Loader2 className="w-6 h-6 animate-spin" /></div>
   }
-  return user ? <>{children}</> : <Navigate to="/login" replace />
+  const { pathname, search } = useLocation()
+  // Carry a bookmarked /?ch=5.1 through sign-in (channel number only).
+  const ch = pathname === '/' ? new URLSearchParams(search).get('ch') : null
+  const to = ch ? `/login?ch=${encodeURIComponent(ch)}` : '/login'
+  return user ? <>{children}</> : <Navigate to={to} replace />
 }
 
 export default function App() {

@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react'
-import { Navigate, useNavigate } from 'react-router-dom'
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { KeyRound, Moon, Sun } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../store/auth'
@@ -10,6 +10,8 @@ export function LoginPage() {
   const { user, login } = useAuth()
   const { theme, toggle } = useTheme()
   const navigate = useNavigate()
+  const ch = useSearchParams()[0].get('ch')
+  const home = ch ? `/?ch=${encodeURIComponent(ch)}` : '/'
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -22,7 +24,7 @@ export function LoginPage() {
     api.setupHint().then((r) => setDefaults(r.default_login)).catch(() => {})
   }, [])
 
-  if (user) return <Navigate to="/" replace />
+  if (user) return <Navigate to={home} replace />
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -30,7 +32,7 @@ export function LoginPage() {
     setBusy(true)
     try {
       await login(username.trim(), password)
-      navigate('/')
+      navigate(home)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign in failed')
     } finally {

@@ -29,7 +29,7 @@ def main() -> None:
         page.get_by_test_id("synopsis").wait_for(state="visible")
         assert page.get_by_test_id("synopsis").inner_text().strip()
         page.get_by_text(__import__("re").compile(r"^Next: ")).wait_for(state="visible")
-        page.locator("aside [aria-label='Open in a new tile']:visible").nth(1).click()
+        page.locator("aside [aria-label^='Open in a new tile']:visible").nth(1).click()
         wait_playing(page, 2)
         page.mouse.move(520, 300)
         assert page.get_by_test_id("synopsis").count() == 0, "synopsis shown with 2 tiles"
