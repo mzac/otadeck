@@ -485,7 +485,7 @@ export function Player({ channel, channelName, guide, quality, captions, audible
       className={`relative bg-black overflow-hidden rounded-lg aspect-video ring-2 transition-shadow focus-visible:outline-none focus-visible:ring-accent ${
         audible && compact ? 'ring-accent' : 'ring-transparent'
       }`}
-      onFocus={() => setFocusIn(true)}
+      onFocus={(e) => setFocusIn((e.target as HTMLElement).matches(":focus-visible"))}
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusIn(false) }}
       onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) { e.preventDefault(); onSelect(); poke() } }}
       onPointerMove={poke}
