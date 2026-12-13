@@ -12,4 +12,7 @@ data:
   DEFAULT_QUALITY: "medium"
   # Set to "true" when served over HTTPS (ingress with TLS).
   COOKIE_SECURE: "false"
+  # Comma-separated IPs/CIDRs of your ingress controller pods (the pod CIDR), so
+  # X-Forwarded-For is trusted only from them. Empty = never trust it.
+  TRUSTED_PROXIES: ""
   TZ: "America/Montreal"

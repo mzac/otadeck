@@ -145,6 +145,7 @@ Everything is optional. Settings marked ⚙️ can also be changed from the admi
 | `ADMIN_USERNAME` | `admin` | Name of the first admin account |
 | `ADMIN_PASSWORD` | — | Its password. If unset, it's `admin`, shown on the login page until changed, and must be changed at first login |
 | `COOKIE_SECURE` | `false` | Set `true` when served over HTTPS |
+| `TRUSTED_PROXIES` | — | IPs/CIDRs of your reverse proxy (e.g. `172.16.0.0/12`) whose `X-Forwarded-For` is trusted. Empty = ignore the header, so clients can't fake their IP |
 | `SESSION_HOURS` | `168` | How long a sign-in lasts |
 | `STREAM_IDLE_TIMEOUT` | `30` | Seconds before an unwatched stream is stopped |
 | `FFMPEG_PRESET` | `veryfast` | x264 preset. `ultrafast` uses less CPU, `faster` looks better |

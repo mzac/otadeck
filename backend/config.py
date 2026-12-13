@@ -40,6 +40,9 @@ LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
 # ── Auth ──────────────────────────────────────────────────────────────────────
 JWT_EXPIRE_HOURS = _int("SESSION_HOURS", 24 * 7)
 COOKIE_SECURE = _bool("COOKIE_SECURE", False)
+# Reverse proxies (IPs/CIDRs, comma-separated) whose X-Forwarded-For is believed.
+# Empty = trust none, so clients can't spoof their IP for the login throttle.
+TRUSTED_PROXIES = os.getenv("TRUSTED_PROXIES", "")
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin")
 # When set, the first-run admin gets this password and no forced change.
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")

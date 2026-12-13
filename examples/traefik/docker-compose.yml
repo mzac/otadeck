@@ -7,6 +7,8 @@ services:
     environment:
       HDHOMERUN_HOST: 192.168.1.100
       COOKIE_SECURE: "true"
+      # Believe X-Forwarded-For only from the proxy (Docker networks live in 172.16.0.0/12).
+      TRUSTED_PROXIES: 172.16.0.0/12
     volumes:
       - tunerdeck-data:/data
     tmpfs:

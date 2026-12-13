@@ -61,6 +61,7 @@ HDHomeRun firmware status comes from the device itself and needs no setting.
 | `ADMIN_PASSWORD` | — | Its password. If unset, it is `admin` and must be changed at first sign-in |
 | `SESSION_HOURS` | `168` (7 days) | Sign-in lifetime |
 | `COOKIE_SECURE` | `false` | Mark the session cookie `Secure`. Set `true` behind HTTPS |
+| `TRUSTED_PROXIES` | — | Comma-separated IPs or CIDRs of your reverse proxy (e.g. `172.16.0.0/12`). `X-Forwarded-For` / `X-Forwarded-Proto` are believed only from these addresses; empty means never. Used for the real client IP in login throttling |
 | `JWT_SECRET` | generated | Signing key for sessions. If unset, a random key is created and stored in `/data/.jwt_secret` |
 
 The session cookie is named `td_session_` plus 8 characters derived from `JWT_SECRET`. Browsers share cookies

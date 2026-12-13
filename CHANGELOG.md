@@ -4,6 +4,9 @@ All notable changes are documented here. This project follows [Semantic Versioni
 
 ## [Unreleased]
 
+### Security
+- **Trusted proxies**: the image no longer trusts `X-Forwarded-For` from everyone (it ran uvicorn with `--forwarded-allow-ips "*"`, so any client could fake its IP and dodge the login throttle). New `TRUSTED_PROXIES` (IPs/CIDRs, default empty = ignore proxy headers). **If you run behind a reverse proxy, set it** (e.g. `172.16.0.0/12`), otherwise all users share the proxy's IP for login throttling. Examples and the Kubernetes ConfigMap are updated.
+
 ### Added
 - **Transcode budget**: `MAX_TRANSCODES` (default 4, `0` = unlimited) caps concurrent ffmpeg transcodes (shared HLS encoders and transcoded M3U streams). When it is full, a viewer joins the channel's existing encoder at another quality (the tile shows the quality it got), otherwise sees "The server is busy". x264 uses `-threads 2` (`FFMPEG_THREADS`).
 - **Free tuners from the device**: `GET /api/streams` returns `tuners_free` (from the HDHomeRun's `/status.json`, so TVs and other apps count); the header counter's tooltip shows it.

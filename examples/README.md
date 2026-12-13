@@ -11,4 +11,5 @@
 
 Whatever proxy you use, the only thing TunerDeck needs is **response buffering
 off** for `/api/streams/` so video segments arrive promptly. No WebSocket
-configuration is required. Set `COOKIE_SECURE=true` once you serve it over HTTPS.
+configuration is required. Set `COOKIE_SECURE=true` once you serve it over HTTPS, and `TRUSTED_PROXIES` to the proxy's address
+or network so TunerDeck sees real client IPs (login throttling); leave it unset to ignore `X-Forwarded-For`.

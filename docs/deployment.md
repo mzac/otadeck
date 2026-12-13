@@ -80,7 +80,8 @@ If your cluster can't route to the LAN, add `hostNetwork: true` to the pod spec.
 
 **Ingress:** HLS is ordinary HTTP. No WebSocket annotations are needed. Turn
 off proxy buffering so segments aren't delayed, and set `COOKIE_SECURE: "true"`
-in the ConfigMap when using TLS.
+in the ConfigMap when using TLS. Set `TRUSTED_PROXIES` in the ConfigMap to the
+ingress controller pods' CIDR (or the cluster pod CIDR).
 
 **Resources:** each transcode is one ffmpeg using roughly 0.3–1 core and 150–250 MB
 of RAM; `MAX_TRANSCODES` (default 4) caps how many run at once. The example sets
@@ -104,8 +105,22 @@ Checklist:
 3. Allow up to ~35 s for the first playlist request (tuner lock, ffmpeg start, retries).
 4. Set `COOKIE_SECURE=true`.
 
-TunerDeck runs uvicorn with `--proxy-headers`, so client IPs (used for login
-throttling) come from `X-Forwarded-For`.
+5. Set `TRUSTED_PROXIES` to the proxy's address.
+
+TunerDeck believes `X-Forwarded-For` / `X-Forwarded-Proto` **only** when the
+connection comes from an address in `TRUSTED_PROXIES` (comma-separated IPs or
+CIDRs). It is empty by default, so the headers are ignored and every request
+counts as coming from the address that connected. Without this, a proxy
+makes all users look like one IP, so one person's failed logins can lock out
+everyone. Trusting everything (`*`) would let any client fake its IP and dodge the login throttle.
+
+| Setup | `TRUSTED_PROXIES` |
+|---|---|
+| Caddy / Traefik / nginx in the same Compose project or Docker network | `172.16.0.0/12` (all Docker-assigned networks), or the proxy container's exact IP or your network's subnet |
+| nginx on the Docker host, port published | the bridge gateway, usually `172.17.0.1`, or `172.16.0.0/12` |
+| Kubernetes ingress | the ingress controller's pod CIDR, or the cluster pod CIDR |
+
+The proxy must set `X-Forwarded-For` itself (Caddy, Traefik and the nginx example do).
 
 ## Security notes
 

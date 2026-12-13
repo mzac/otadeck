@@ -207,6 +207,12 @@ const TOPICS: Topic[] = [
           <code className="font-mono text-gray-200">python -m backend.cli restore FILE.zip</code> on the server (see the
           deployment guide). Going back to an older version is not supported.
         </Q>
+        <Q q="Behind a reverse proxy and sign-in blocks everyone at once?">
+          TunerDeck only believes the visitor's real address from a proxy you have named. Set the{' '}
+          <code className="font-mono text-gray-200">TRUSTED_PROXIES</code> environment variable to the proxy's address or network, for
+          example <code className="font-mono text-gray-200">172.16.0.0/12</code>. Left empty, everyone behind the proxy counts as one
+          visitor, so a few wrong passwords can slow sign-in for all of them.
+        </Q>
         <Q q="Locked out?">
           On the server: <code className="font-mono text-gray-200">docker exec tunerdeck python -m backend.cli reset-password admin NEWPASS</code>
         </Q>
