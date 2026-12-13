@@ -80,7 +80,7 @@ def main() -> None:
         login(page, args.url, args.user, args.password, args.new_password)
         password = args.new_password or args.password
 
-        page.evaluate("() => localStorage.removeItem('td-watch')")
+        page.evaluate("() => { localStorage.removeItem('td-watch'); sessionStorage.removeItem('td-watch') }")
         page.reload()
         page.locator("aside >> text=NEWS 5").wait_for()
         page.screenshot(path=out / "empty.png")
@@ -134,7 +134,7 @@ def main() -> None:
         page.get_by_label("Toggle theme").click()
 
         # Free the tuners before the phone session.
-        page.evaluate("() => localStorage.removeItem('td-watch')")
+        page.evaluate("() => { localStorage.removeItem('td-watch'); sessionStorage.removeItem('td-watch') }")
         page.goto("about:blank")
         ctx.close()
         time.sleep(2)
@@ -146,7 +146,7 @@ def main() -> None:
         )
         page = phone.new_page()
         login(page, args.url, args.user, password, None)
-        page.evaluate("() => localStorage.removeItem('td-watch')")
+        page.evaluate("() => { localStorage.removeItem('td-watch'); sessionStorage.removeItem('td-watch') }")
         page.reload()
         page.click("text=Browse channels")
         sheet = page.locator("div.rounded-t-2xl")
@@ -165,7 +165,7 @@ def main() -> None:
         page.locator("text=Morning Report").first.wait_for()
         time.sleep(1)
         page.screenshot(path=out / "mobile-guide.png")
-        page.evaluate("() => localStorage.removeItem('td-watch')")
+        page.evaluate("() => { localStorage.removeItem('td-watch'); sessionStorage.removeItem('td-watch') }")
         page.goto("about:blank")
         phone.close()
         browser.close()

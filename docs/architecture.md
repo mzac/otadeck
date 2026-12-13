@@ -231,6 +231,7 @@ Mobile details that matter:
 - `playsinline` and muted autoplay, with a single "Tap to unmute". Mute changes run in a layout effect so they happen inside the user's tap (iOS pauses videos unmuted outside a gesture).
 - On iOS/iPadOS the player uses **native** HLS (AirPlay, battery, iOS fullscreen); everywhere else it uses hls.js.
 - Leaving the Watch page stops its players (freeing tuners). The tiles are remembered and resume when you come back.
+- Open tiles live in `sessionStorage`: a reload restores them, but a new tab or a later visit starts empty, so TunerDeck never takes tuners on its own. Preferences (quality, favorites filter) live in `localStorage`.
 - `100dvh`, safe-area insets, 16 px inputs (no iOS zoom), a bottom tab bar, and a bottom-sheet channel picker.
 - A web app manifest, so it can be added to the home screen as an app.
 

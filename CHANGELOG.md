@@ -12,6 +12,10 @@ All notable changes are documented here. This project follows [Semantic Versioni
 - `PUID`/`PGID`: the container makes `/data` writable at startup, then drops privileges. Bind mounts owned by root now just work ([#6](https://github.com/mzac/tunerdeck/issues/6)).
 - `PUBLIC_URL` for the address written into playlist links.
 
+### Changed
+- A browser reload restores your tiles, but a new tab or a later visit starts on the empty Watch page instead of re-tuning last time's channels.
+- The same channel can't be opened in two tiles: tapping it selects the existing tile.
+
 ### Fixed
 - The 60-second pause buffer wasn't applied (the server kept 12 s), so long pauses could skip ahead.
 - The admin CLI run via `docker exec` no longer creates root-owned database files.

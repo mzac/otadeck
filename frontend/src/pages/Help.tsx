@@ -87,6 +87,8 @@ const TOPICS: Topic[] = [
         <Q q="Stop">
           Tap ✕ on a tile to stop it and free the tuner for someone else. With several tiles open, <Key>Stop all</Key> closes
           them all. Leaving the Watch page also stops your streams; they start again when you come back.
+          Reloading the page brings your tiles back, while opening TunerDeck in a new tab or another day starts with an empty
+          screen, so nothing grabs a tuner until you pick a channel.
         </Q>
         <Q q="Fullscreen">Double-click the picture, or tap ⛶.</Q>
         <Q q="Use less data on mobile">

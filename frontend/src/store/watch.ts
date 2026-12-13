@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
+import { createJSONStorage, persist, StateStorage } from 'zustand/middleware'
 import { Quality } from '../api'
 
 export const MAX_TILES = 4
@@ -32,6 +32,45 @@ interface WatchState {
 }
 
 const newKey = () => Math.random().toString(36).slice(2, 10)
+
+/** Where things are remembered:
+ *  - open tiles → sessionStorage: a reload brings them back, but a new tab or
+ *    tomorrow's visit starts empty instead of silently grabbing tuners;
+ *  - preferences (quality, favourites filter) → localStorage: kept for good.
+ *  Every access is guarded — storage can be blocked (private mode etc.). */
+const SESSION_KEYS = ['tiles', 'audioKey'] as const
+
+function safe<T>(fn: () => T, fallback: T): T {
+  try { return fn() } catch { return fallback }
+}
+
+const splitStorage: StateStorage = {
+  getItem: (name) => {
+    const prefs = safe(() => JSON.parse(localStorage.getItem(name) ?? 'null'), null)
+    const session = safe(() => JSON.parse(sessionStorage.getItem(name) ?? 'null'), null)
+    if (!prefs && !session) return null
+    const state = { ...(prefs?.state ?? {}) }
+    // Tiles saved permanently by older versions are ignored: fresh visit = empty.
+    for (const k of SESSION_KEYS) delete state[k]
+    Object.assign(state, session?.state ?? {})
+    return JSON.stringify({ state, version: prefs?.version ?? session?.version ?? 0 })
+  },
+  setItem: (name, value) => {
+    const { state, version } = JSON.parse(value)
+    const session: Record<string, unknown> = {}
+    const prefs: Record<string, unknown> = { ...state }
+    for (const k of SESSION_KEYS) {
+      session[k] = state[k]
+      delete prefs[k]
+    }
+    safe(() => sessionStorage.setItem(name, JSON.stringify({ state: session, version })), undefined)
+    safe(() => localStorage.setItem(name, JSON.stringify({ state: prefs, version })), undefined)
+  },
+  removeItem: (name) => {
+    safe(() => sessionStorage.removeItem(name), undefined)
+    safe(() => localStorage.removeItem(name), undefined)
+  },
+}
 
 export const useWatch = create<WatchState>()(
   persist(
@@ -90,6 +129,7 @@ export const useWatch = create<WatchState>()(
     }),
     {
       name: 'td-watch',
+      storage: createJSONStorage(() => splitStorage),
       // Sound always starts off after a reload — autoplay rules require a tap.
       // Drop duplicate tiles saved by older versions.
       merge: (persisted, current) => {
