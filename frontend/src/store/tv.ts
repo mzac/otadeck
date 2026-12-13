@@ -11,6 +11,7 @@ interface TvState {
   error: string | null
   streamLimit: number
   activeStreams: number
+  viewers: number
   version: VersionInfo | null
   loadVersion: () => Promise<void>
   guideLoadedAt: number
@@ -37,6 +38,7 @@ export const useTv = create<TvState>((set, get) => ({
   error: null,
   streamLimit: 4,
   activeStreams: 0,
+  viewers: 0,
   version: null,
 
   guideLoadedAt: 0,
@@ -115,7 +117,7 @@ export const useTv = create<TvState>((set, get) => ({
   refreshStreams: async () => {
     try {
       const s = await api.streams()
-      set({ streamLimit: s.limit, activeStreams: s.active })
+      set({ streamLimit: s.limit, activeStreams: s.tuners_in_use, viewers: s.viewers })
     } catch { /* ignore */ }
   },
 }))

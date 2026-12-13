@@ -123,7 +123,12 @@ async def diagnostics(
         "hls_dir_writable": _writable(config.HLS_DIR),
         "device": device,
         "guide": guide,
-        "streams": {"active": manager.active_count(), "limit": limit},
+        "streams": {
+            "active": manager.tuners_in_use(),
+            "tuners_in_use": manager.tuners_in_use(),
+            "viewers": manager.viewer_count(),
+            "limit": limit,
+        },
         "locked": settings.locked,
         "public_url_set": bool(config.PUBLIC_URL),
         "cookie_secure": config.COOKIE_SECURE,

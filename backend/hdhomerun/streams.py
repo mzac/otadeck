@@ -1,19 +1,24 @@
-"""Live stream sessions: one ffmpeg process per watched tile, output as HLS.
+"""Live streams with tuner sharing: one HDHomeRun connection per channel, any number of viewers.
 
-Why HLS (and not fMP4-over-WebSocket like UHLD)?
-    iPhone Safari has no Media Source Extensions, so the only thing that plays
-    live video on every browser — Safari/iOS natively, Chrome/Firefox/Edge/
-    Opera via hls.js — is HLS. It is also plain HTTP, so it passes through any
-    reverse proxy or Kubernetes ingress without WebSocket configuration.
+The HDHomeRun gives every HTTP connection its own tuner, even for the same
+channel, so TunerDeck opens exactly ONE connection per channel in use and
+fans the MPEG-TS out to everybody who watches it.
 
-Pipeline per session:
-    HDHomeRun (MPEG-TS, MPEG-2/AC-3, often 1080i)
-      → ffmpeg: deinterlace, scale, H.264 + AAC
-      → HLS playlist + 2 s .ts segments in HLS_DIR/<session-id>/
-      → served by FastAPI to the authenticated owner
+    HDHomeRun ──one GET──▶ ChannelSource ──┬─▶ HlsEncoder(low)    ─▶ HLS dir ─▶ viewers
+                                           ├─▶ HlsEncoder(medium) ─▶ HLS dir ─▶ viewers
+                                           ├─▶ direct passthrough viewer (external app)
+                                           └─▶ ffmpeg for a transcoded external-app viewer
 
-Sessions nobody is fetching (tab closed, phone locked) are reaped after
-STREAM_IDLE_TIMEOUT seconds so tuners are released.
+* ChannelSource  — one per channel in use (this is what occupies a tuner).
+* HlsEncoder     — one ffmpeg per (channel, quality), fed from the source.
+* Viewer         — what a browser tile / external-app connection owns.
+
+Why HLS (and not fMP4-over-WebSocket)? iPhone Safari has no Media Source
+Extensions, so HLS is the only thing that plays live video on every browser.
+
+Encoders and sources outlive their last consumer by a short linger, so a page
+reload or quick re-tune doesn't churn a tuner. Viewers nobody is fetching (tab
+closed, phone locked) are reaped after STREAM_IDLE_TIMEOUT seconds.
 """
 
 from __future__ import annotations
@@ -36,9 +41,15 @@ logger = logging.getLogger(__name__)
 PLAYLIST_NAME = "index.m3u8"  # variant playlist (what ffmpeg rolls)
 MASTER_NAME = "master.m3u8"  # declares CLOSED-CAPTIONS for native HLS (iPhone); what clients load
 SEGMENT_SECONDS = 2
-# Segments kept on disk per stream: 30 × 2 s = 60 s, so a paused viewer can
-# resume where they left off. ~15 MB per stream at medium quality.
+# Segments kept on disk per encoder: 30 × 2 s = 60 s, so a paused viewer can
+# resume where they left off. ~15 MB per encoder at medium quality.
 HLS_WINDOW_SEGMENTS = 30
+
+TS_PACKET = 188
+# How long an unused source / encoder stays open before it is closed.
+LINGER_SECONDS = 5.0
+# Chunks a subscriber may have queued before it is dropped (~16 MB of video, several seconds).
+SUBSCRIBER_QUEUE = 512
 
 
 @dataclass(frozen=True)
@@ -57,19 +68,20 @@ QUALITY_PROFILES: dict[str, QualityProfile] = {
 
 
 class StreamLimitError(Exception):
-    """All stream slots (or tuners) are in use."""
+    """All tuners TunerDeck may use are in use."""
 
 
 def build_ffmpeg_cmd(
     ffmpeg: str,
-    source_url: str,
     out_dir: Path | None,
     quality: str,
     preset: str = "veryfast",
     output: str = "hls",
     audio: bool = True,
 ) -> list[str]:
-    """Build the ffmpeg argv for one session. Pure function — unit tested.
+    """Build the ffmpeg argv for one encoder. Pure function — unit tested.
+
+    The MPEG-TS source is read from stdin (fed from the shared ChannelSource).
 
     output="hls"    → HLS playlist + segments in out_dir (browser player)
     output="mpegts" → one continuous MPEG-TS on stdout (external players)
@@ -100,8 +112,10 @@ def build_ffmpeg_cmd(
         "2000000",
         "-probesize",
         "2000000",
+        "-f",
+        "mpegts",
         "-i",
-        source_url,
+        "pipe:0",
         "-map",
         "0:v:0",
         "-map",
@@ -180,45 +194,6 @@ HDHOMERUN_ERRORS = {
 
 # Codes that won't change by trying again a moment later.
 PERMANENT_ERRORS = {"801", "811"}
-
-# ffmpeg's wording for an HTTP 5xx answer (it hides the exact code).
-_REFUSAL_PHRASES = ("Server returned 5XX", "Server returned 503", "503 Service Unavailable")
-
-PROBE_TIMEOUT = 3.0
-
-
-def is_device_refusal(lines: list[str]) -> bool:
-    """Did the tuner answer ffmpeg's request with an HTTP 5xx?"""
-    text = " ".join(lines)
-    return any(p in text for p in _REFUSAL_PHRASES)
-
-
-@dataclass(frozen=True)
-class ProbeResult:
-    ok: bool  # the tuner accepts the stream right now
-    message: str | None = None  # viewer-friendly reason when it doesn't
-    permanent: bool = False  # retrying won't help (unknown channel, DRM)
-
-
-async def probe_device_error(url: str, transport: httpx.AsyncBaseTransport | None = None) -> ProbeResult:
-    """Ask the HDHomeRun directly why it refuses a stream (ffmpeg hides the code).
-
-    Never raises: any problem probing just means "no extra information".
-    """
-    try:
-        async with httpx.AsyncClient(timeout=PROBE_TIMEOUT, transport=transport) as client:
-            async with client.stream("GET", url) as resp:
-                if resp.status_code < 400:
-                    return ProbeResult(ok=True)
-                header = resp.headers.get("X-HDHomeRun-Error", "")
-                code = header.split(" ", 1)[0]
-                message = HDHOMERUN_ERRORS.get(code) or (
-                    f"The HDHomeRun refused the stream ({header or f'HTTP {resp.status_code}'})."
-                )
-                return ProbeResult(ok=False, message=message, permanent=code in PERMANENT_ERRORS)
-    except Exception as exc:  # noqa: BLE001 — diagnostics must fail softly
-        logger.debug("Probe of %s failed: %s", url, exc)
-        return ProbeResult(ok=False)
 
 
 _LEVEL_TAG = re.compile(r"\[(info|verbose|debug|trace|warning|error|fatal|panic)\]\s?")
@@ -300,44 +275,326 @@ def source_label(source: dict | None) -> str | None:
 
 def explain_ffmpeg_error(lines: list[str], returncode: int | None) -> str:
     """Turn ffmpeg stderr into a message a viewer can understand."""
-    text = " ".join(lines)
-    if is_device_refusal(lines):
-        return "The HDHomeRun refused the stream. All tuners may be in use by another app or TV."
-    if "404" in text or "Not Found" in text:
-        return "This channel is not available right now."
-    if "Connection refused" in text or "timed out" in text.lower():
-        return "Could not reach the HDHomeRun."
     if lines:
         return f"Stream failed: {lines[-1][:200]}"
     return f"Stream ended unexpectedly (ffmpeg exit {returncode})."
 
 
-@dataclass
-class StreamSession:
-    id: str
-    username: str
-    channel: str
-    channel_name: str
-    quality: str
-    source_url: str
-    out_dir: Path
-    # "hls" = browser tile; "direct" = external player via an M3U link
-    kind: str = "hls"
-    started_at: float = field(default_factory=time.time)
-    last_access: float = field(default_factory=time.monotonic)
-    proc: asyncio.subprocess.Process | None = None
-    error: str | None = None
-    attempts: int = 0
-    # One extra immediate attempt when the probe finds the tuner free again.
-    bonus_retry_used: bool = False
-    # Cleared when the source turns out to have no audio (var_stream_map can't map a:0).
-    has_audio: bool = True
-    stderr_tail: deque[str] = field(default_factory=lambda: deque(maxlen=20))
-    # Source format learned from ffmpeg's input description (None until known).
-    source: dict | None = None
-    _tasks: list[asyncio.Task] = field(default_factory=list)
-    # Set when a direct stream is stopped (admin Stop, reaper, shutdown).
-    cancel: asyncio.Event = field(default_factory=asyncio.Event)
+def source_public(source: dict | None) -> dict | None:
+    if not source or "codec" not in source:
+        return None
+    return {
+        "codec": source["codec"],
+        "codec_label": CODEC_LABELS.get(source["codec"], source["codec"].upper()),
+        "width": source["width"],
+        "height": source["height"],
+        "fps": source.get("fps"),
+        "interlaced": source["interlaced"],
+        "label": source_label(source),
+        "audio_codec": source.get("audio_codec"),
+        "audio_channels": source.get("audio_channels"),
+    }
+
+
+# ── ChannelSource: the one upstream connection per channel ───────────────────
+
+
+class Subscription:
+    """One consumer of a ChannelSource: a bounded queue of MPEG-TS chunks.
+
+    get() returns bytes until the stream ends, then None (check .error).
+    """
+
+    def __init__(self, source: ChannelSource, maxsize: int):
+        self.source = source
+        self.queue: asyncio.Queue[bytes | None] = asyncio.Queue(maxsize)
+        self.error: str | None = None
+        self.ended = False
+        self.dropped = asyncio.Event()  # set when the source cut this subscriber off (error + queue discarded)
+
+    def offer(self, chunk: bytes) -> bool:
+        try:
+            self.queue.put_nowait(chunk)
+            return True
+        except asyncio.QueueFull:
+            return False
+
+    def end(self, error: str | None = None, discard: bool = False) -> None:
+        """No more data will arrive. Queued chunks are still delivered unless discard."""
+        if self.ended:
+            return
+        self.ended = True
+        self.error = self.error or error
+        if discard:
+            if error:
+                self.dropped.set()
+            while not self.queue.empty():
+                self.queue.get_nowait()
+        try:
+            self.queue.put_nowait(None)
+        except asyncio.QueueFull:
+            self.queue.get_nowait()
+            self.queue.put_nowait(None)
+
+    async def get(self) -> bytes | None:
+        if self.ended and self.queue.empty():
+            return None
+        return await self.queue.get()
+
+    def close(self) -> None:
+        """Consumer is done: leave the source (and wake anybody blocked in get())."""
+        self.source.unsubscribe(self)
+        self.end(discard=True)
+
+
+class ChannelSource:
+    """One streaming GET to the tuner for one channel, fanned out to subscribers.
+
+    A subscriber that falls too far behind is dropped on its own; the reader
+    never waits for anybody. With no subscribers left, the source closes after
+    `linger` seconds (a page reload or quick re-tune re-uses it).
+    """
+
+    def __init__(
+        self,
+        channel: str,
+        url: str,
+        *,
+        retry_delays: tuple[float, ...] = (1.5, 3.0),
+        linger: float = LINGER_SECONDS,
+        queue_size: int = SUBSCRIBER_QUEUE,
+        transport: httpx.AsyncBaseTransport | None = None,
+        on_closed=None,
+    ):
+        self.channel = channel
+        self.url = url
+        self.retry_delays = retry_delays
+        self.linger = linger
+        self.queue_size = queue_size
+        self.transport = transport
+        self.on_closed = on_closed
+        self.subscribers: set[Subscription] = set()
+        self.opened = asyncio.Event()
+        self.error: str | None = None
+        self.ended = False  # the upstream connection is gone (for any reason)
+        self.closing = False
+        self.attempts = 0
+        self.started_at = time.time()
+        self._task: asyncio.Task | None = None
+        self._linger_task: asyncio.Task | None = None
+
+    @property
+    def live(self) -> bool:
+        return not self.ended and not self.closing
+
+    def start(self) -> None:
+        self._task = asyncio.create_task(self._run())
+        self._arm_linger()  # closed again if nobody subscribes
+
+    def subscribe(self, maxsize: int | None = None) -> Subscription:
+        sub = Subscription(self, maxsize or self.queue_size)
+        if self.ended or self.closing:
+            sub.end(self.error or "This channel is no longer streaming.")
+            return sub
+        self.subscribers.add(sub)
+        self._cancel_linger()
+        return sub
+
+    def unsubscribe(self, sub: Subscription) -> None:
+        self.subscribers.discard(sub)
+        if not self.subscribers:
+            self._arm_linger()
+
+    def close(self) -> None:
+        if self.closing:
+            return
+        self.closing = True
+        self._cancel_linger()
+        if self._task and self._task is not asyncio.current_task():
+            self._task.cancel()
+        self._finish()
+
+    async def wait_closed(self) -> None:
+        if self._task:
+            await asyncio.gather(self._task, return_exceptions=True)
+
+    # ── internals ──
+
+    def _arm_linger(self) -> None:
+        if self.closing or self.ended or (self._linger_task and not self._linger_task.done()):
+            return
+        self._linger_task = asyncio.create_task(self._linger())
+
+    def _cancel_linger(self) -> None:
+        if self._linger_task and self._linger_task is not asyncio.current_task():
+            self._linger_task.cancel()
+        self._linger_task = None
+
+    async def _linger(self) -> None:
+        await asyncio.sleep(self.linger)
+        if not self.subscribers:
+            logger.info("Closing idle source %s", self.channel)
+            self._linger_task = None
+            self.close()
+
+    def _finish(self) -> None:
+        self.ended = True
+        for sub in list(self.subscribers):
+            sub.end(self.error)
+        self.subscribers.clear()
+        if self.on_closed:
+            self.on_closed(self)
+            self.on_closed = None
+
+    def _fanout(self, chunk: bytes) -> None:
+        for sub in list(self.subscribers):
+            if not sub.offer(chunk):
+                logger.warning("Dropping slow subscriber of channel %s", self.channel)
+                self.subscribers.discard(sub)
+                sub.end("Your connection was too slow to keep up with the stream.", discard=True)
+
+    async def _run(self) -> None:
+        try:
+            await self._read()
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # never leave subscribers hanging
+            logger.exception("Source %s crashed", self.channel)
+            self.error = self.error or "The stream failed unexpectedly."
+        finally:
+            self._cancel_linger()
+            self._finish()
+
+    async def _read(self) -> None:
+        timeout = httpx.Timeout(15.0, connect=5.0)
+        async with httpx.AsyncClient(timeout=timeout, transport=self.transport) as client:
+            while True:
+                self.attempts += 1
+                delay: float | None = None
+                try:
+                    async with client.stream("GET", self.url) as resp:
+                        if resp.status_code >= 400:
+                            message, permanent = describe_refusal(resp)
+                            used = self.attempts - 1
+                            if not permanent and used < len(self.retry_delays):
+                                delay = self.retry_delays[used]
+                                logger.info("Source %s: tuner refused, retrying in %.1fs", self.channel, delay)
+                            else:
+                                self.error = message
+                                logger.warning("Source %s refused: %s", self.channel, message)
+                                return
+                        else:
+                            self.opened.set()
+                            logger.info("Source %s open (%d subscribers)", self.channel, len(self.subscribers))
+                            await self._pump(resp)
+                            return
+                except httpx.TimeoutException:
+                    self.error = (
+                        "The tuner stopped sending video." if self.opened.is_set() else "Could not reach the HDHomeRun."
+                    )
+                    return
+                except (httpx.HTTPError, OSError) as exc:
+                    logger.warning("Source %s failed: %s", self.channel, exc)
+                    self.error = (
+                        "The connection to the HDHomeRun was lost."
+                        if self.opened.is_set()
+                        else "Could not reach the HDHomeRun."
+                    )
+                    return
+                await asyncio.sleep(delay or 0)
+
+    async def _pump(self, resp: httpx.Response) -> None:
+        buf = bytearray()
+        async for data in resp.aiter_bytes():
+            buf += data
+            n = len(buf) // TS_PACKET * TS_PACKET
+            if n:
+                chunk = bytes(buf[:n])
+                del buf[:n]
+                self._fanout(chunk)
+        self.error = "The HDHomeRun stopped sending video."
+
+
+def describe_refusal(resp: httpx.Response) -> tuple[str, bool]:
+    """(viewer-friendly message, retrying won't help) for an HTTP error from the tuner."""
+    header = resp.headers.get("X-HDHomeRun-Error", "")
+    code = header.split(" ", 1)[0]
+    if code in HDHOMERUN_ERRORS:
+        return HDHOMERUN_ERRORS[code], code in PERMANENT_ERRORS
+    if resp.status_code == 404:
+        return "This channel is not available right now.", True
+    return f"The HDHomeRun refused the stream ({header or f'HTTP {resp.status_code}'}).", False
+
+
+async def pump_to_stdin(sub: Subscription, proc: asyncio.subprocess.Process) -> None:
+    """Feed a subscription into a process's stdin until either side ends."""
+    stdin = proc.stdin
+    assert stdin is not None
+    try:
+        while True:
+            chunk = await sub.get()
+            if chunk is None:
+                break
+            stdin.write(chunk)
+            await stdin.drain()
+    except (BrokenPipeError, ConnectionResetError):
+        pass  # ffmpeg exited; the caller sees that through proc.wait()
+    finally:
+        try:
+            stdin.close()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+
+
+async def terminate(proc: asyncio.subprocess.Process | None) -> None:
+    if proc is None or proc.returncode is not None:
+        return
+    try:
+        proc.terminate()
+        await asyncio.wait_for(proc.wait(), timeout=3)
+    except (ProcessLookupError, asyncio.TimeoutError):
+        try:
+            proc.kill()
+        except ProcessLookupError:
+            pass
+
+
+# ── HlsEncoder: one ffmpeg per (channel, quality) ────────────────────────────
+
+
+class HlsEncoder:
+    def __init__(
+        self,
+        channel: str,
+        quality: str,
+        source: ChannelSource,
+        out_dir: Path,
+        ffmpeg: str,
+        preset: str,
+        linger: float = LINGER_SECONDS,
+        on_closed=None,
+    ):
+        self.id = uuid.uuid4().hex
+        self.channel = channel
+        self.quality = quality
+        self.source = source
+        self.out_dir = out_dir
+        self.ffmpeg = ffmpeg
+        self.preset = preset
+        self.linger = linger
+        self.on_closed = on_closed
+        self.viewers: set[str] = set()
+        self.proc: asyncio.subprocess.Process | None = None
+        self.error: str | None = None
+        self.closing = False
+        self.has_audio = True  # cleared when the source has no audio (var_stream_map can't map a:0)
+        self.attempts = 0
+        self.stderr_tail: deque[str] = deque(maxlen=20)
+        self.source_info: dict | None = None  # source format learned from ffmpeg's input description
+        self._sub: Subscription | None = None
+        self._feeder: asyncio.Task | None = None
+        self._task: asyncio.Task | None = None
+        self._linger_task: asyncio.Task | None = None
 
     @property
     def playlist_path(self) -> Path:
@@ -352,51 +609,213 @@ class StreamSession:
     def running(self) -> bool:
         return self.proc is not None and self.proc.returncode is None
 
+    @property
+    def dead(self) -> bool:
+        return self.closing or self.error is not None
+
+    @property
+    def ready(self) -> bool:
+        return self.playlist_path.exists() and self.master_path.exists()
+
+    async def start(self) -> None:
+        self.out_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            await self._spawn()
+        except FileNotFoundError as exc:
+            shutil.rmtree(self.out_dir, ignore_errors=True)
+            raise RuntimeError("ffmpeg is not installed") from exc
+        self._task = asyncio.create_task(self._watch())
+        self._arm_linger()
+
+    def add_viewer(self, vid: str) -> None:
+        self.viewers.add(vid)
+        if self._linger_task and self._linger_task is not asyncio.current_task():
+            self._linger_task.cancel()
+        self._linger_task = None
+
+    def remove_viewer(self, vid: str) -> None:
+        self.viewers.discard(vid)
+        if not self.viewers:
+            self._arm_linger()
+
+    async def close(self) -> None:
+        if self.closing:
+            return
+        self.closing = True
+        if self.on_closed:
+            self.on_closed(self)
+            self.on_closed = None
+        if self._linger_task and self._linger_task is not asyncio.current_task():
+            self._linger_task.cancel()
+        if self._sub:
+            self._sub.close()
+        if self._task and self._task is not asyncio.current_task():
+            self._task.cancel()
+        if self._feeder:
+            self._feeder.cancel()
+        await terminate(self.proc)
+        shutil.rmtree(self.out_dir, ignore_errors=True)
+        logger.info("Closed encoder %s/%s", self.channel, self.quality)
+
+    # ── internals ──
+
+    def _arm_linger(self) -> None:
+        if self.closing or self.viewers or (self._linger_task and not self._linger_task.done()):
+            return
+        self._linger_task = asyncio.create_task(self._linger())
+
+    async def _linger(self) -> None:
+        await asyncio.sleep(self.linger)
+        if not self.viewers:
+            self._linger_task = None
+            await self.close()
+
+    async def _spawn(self) -> None:
+        self.attempts += 1
+        self.stderr_tail.clear()
+        cmd = build_ffmpeg_cmd(self.ffmpeg, self.out_dir, self.quality, self.preset, audio=self.has_audio)
+        self.proc = await asyncio.create_subprocess_exec(
+            *cmd, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE
+        )
+        self._sub = self.source.subscribe()
+        self._feeder = asyncio.create_task(pump_to_stdin(self._sub, self.proc))
+
+    async def _watch(self) -> None:
+        try:
+            await self._watch_loop()
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # never leave an encoder stuck in "starting"
+            logger.exception("Encoder %s/%s crashed", self.channel, self.quality)
+            self.error = self.error or "Stream failed unexpectedly."
+
+    async def _read_stderr(self, proc: asyncio.subprocess.Process) -> None:
+        assert proc.stderr is not None
+        reading_input = True  # input Stream lines come before "Output #"; later ones are our own transcode
+        while True:
+            line = await proc.stderr.readline()
+            if not line:
+                return
+            level, text = split_log_level(line.decode(errors="replace").strip())
+            if not text:
+                continue
+            if level == "info" and reading_input and is_output_boundary(text):
+                reading_input = False
+            if level == "info" and reading_input:
+                found = parse_source_line(text, self.source_info)
+                if found is not None:
+                    self.source_info = found
+            if level not in _QUIET_LEVELS:
+                self.stderr_tail.append(text)
+            logger.debug("ffmpeg[%s/%s]: %s", self.channel, self.quality, text)
+
+    async def _watch_loop(self) -> None:
+        while True:
+            proc, sub, feeder = self.proc, self._sub, self._feeder
+            assert proc is not None and sub is not None and feeder is not None
+            stderr_task = asyncio.create_task(self._read_stderr(proc))
+            waiter = asyncio.create_task(proc.wait())
+            cut = asyncio.create_task(sub.dropped.wait())
+            await asyncio.wait({waiter, feeder, cut}, return_when=asyncio.FIRST_COMPLETED)
+            cut.cancel()
+            if self.closing:
+                return
+            if not waiter.done() and sub.error:
+                # The upstream ended (refused, tuner lost) or we were too slow: ffmpeg only sees EOF.
+                self.error = sub.error
+                await terminate(proc)
+                return
+            rc = await proc.wait()
+            await asyncio.gather(stderr_task, return_exceptions=True)
+            feeder.cancel()
+            sub.close()
+            if self.closing:
+                return
+            if sub.error:
+                self.error = sub.error
+                return
+            lines = list(self.stderr_tail)
+            if self.has_audio and any("Unable to map stream at a:0" in ln for ln in lines):
+                # Video-only source: the HLS variant map can't include audio.
+                self.has_audio = False
+                logger.info("Encoder %s/%s: no audio stream, retrying video-only", self.channel, self.quality)
+                try:
+                    await self._spawn()
+                except OSError as exc:
+                    self.error = f"Could not start ffmpeg: {exc}"
+                    return
+                continue
+            if rc in (0, -15, 255):
+                self.error = "Stream ended."
+            else:
+                self.error = explain_ffmpeg_error(lines, rc)
+            logger.warning("Encoder %s/%s ended: %s", self.channel, self.quality, self.error)
+            return
+
+
+# ── Viewer ───────────────────────────────────────────────────────────────────
+
+
+@dataclass
+class Viewer:
+    id: str
+    username: str
+    channel: str
+    channel_name: str
+    quality: str
+    # "hls" = browser tile; "direct" = external player via an M3U link
+    kind: str = "hls"
+    started_at: float = field(default_factory=time.time)
+    last_access: float = field(default_factory=time.monotonic)
+    encoder: HlsEncoder | None = None  # hls viewers
+    sub: Subscription | None = None  # direct viewers: their subscription to the shared source
+    proc: asyncio.subprocess.Process | None = None  # transcoded direct viewers: their own ffmpeg
+    fail: str | None = None
+    # Set when a direct viewer is stopped (admin Stop, reaper, revocation, shutdown).
+    cancel: asyncio.Event = field(default_factory=asyncio.Event)
+
     def touch(self) -> None:
         self.last_access = time.monotonic()
 
-    def source_public(self) -> dict | None:
-        src = self.source
-        if not src or "codec" not in src:
-            return None
-        return {
-            "codec": src["codec"],
-            "codec_label": CODEC_LABELS.get(src["codec"], src["codec"].upper()),
-            "width": src["width"],
-            "height": src["height"],
-            "fps": src.get("fps"),
-            "interlaced": src["interlaced"],
-            "label": source_label(src),
-            "audio_codec": src.get("audio_codec"),
-            "audio_channels": src.get("audio_channels"),
-        }
+    @property
+    def error(self) -> str | None:
+        if self.fail:
+            return self.fail
+        if self.encoder is not None:
+            return self.encoder.error
+        if self.sub is not None:
+            return self.sub.error
+        return None
 
-    def public(self) -> dict:
-        return {
-            "id": self.id,
-            "username": self.username,
-            "channel": self.channel,
-            "channel_name": self.channel_name,
-            "quality": self.quality,
-            "started_at": int(self.started_at),
-            "running": self.running,
-            "error": self.error,
-            "kind": self.kind,
-            "source": self.source_public(),
-            "playlist": f"/api/streams/{self.id}/{MASTER_NAME}" if self.kind == "hls" else None,
-        }
+    @property
+    def running(self) -> bool:
+        if self.encoder is not None:
+            return self.encoder.running
+        return self.error is None and not self.cancel.is_set()
 
 
 class StreamManager:
-    def __init__(self, hls_root: Path, ffmpeg: str = "ffmpeg", idle_timeout: int = 30, preset: str = "veryfast"):
+    def __init__(
+        self,
+        hls_root: Path,
+        ffmpeg: str = "ffmpeg",
+        idle_timeout: int = 30,
+        preset: str = "veryfast",
+        transport: httpx.AsyncBaseTransport | None = None,
+    ):
         self.hls_root = hls_root
         self.ffmpeg = ffmpeg
         self.idle_timeout = idle_timeout
         self.preset = preset
-        self.sessions: dict[str, StreamSession] = {}
+        self.transport = transport  # tests: fake upstream
+        self.viewers: dict[str, Viewer] = {}
+        self.sources: dict[str, ChannelSource] = {}
+        self.encoders: dict[tuple[str, str], HlsEncoder] = {}
         # When the tuner refuses at startup (often a tuner still being released
         # after a channel change), wait and try again before giving up.
         self.retry_delays: tuple[float, ...] = (1.5, 3.0)
+        self.linger = LINGER_SECONDS
+        self.queue_size = SUBSCRIBER_QUEUE
         self._lock = asyncio.Lock()
         self._reaper: asyncio.Task | None = None
 
@@ -412,8 +831,13 @@ class StreamManager:
         if self._reaper:
             self._reaper.cancel()
             self._reaper = None
-        for sid in list(self.sessions):
-            await self.stop(sid)
+        for vid in list(self.viewers):
+            await self.stop(vid)
+        for enc in list(self.encoders.values()):
+            await enc.close()
+        for src in list(self.sources.values()):
+            src.close()
+            await src.wait_closed()
 
     async def _reap_loop(self) -> None:
         while True:
@@ -425,16 +849,100 @@ class StreamManager:
 
     async def reap_idle(self) -> list[str]:
         now = time.monotonic()
-        stale = [s.id for s in self.sessions.values() if now - s.last_access > self.idle_timeout]
-        for sid in stale:
-            logger.info("Reaping idle stream %s", sid)
-            await self.stop(sid)
+        stale = [v.id for v in self.viewers.values() if now - v.last_access > self.idle_timeout]
+        for vid in stale:
+            logger.info("Reaping idle viewer %s", vid)
+            await self.stop(vid)
         return stale
 
-    # ── public API ────────────────────────────────────────────────────────────
+    # ── queries ───────────────────────────────────────────────────────────────
+
+    def tuners_in_use(self) -> int:
+        return sum(1 for s in self.sources.values() if s.live)
 
     def active_count(self) -> int:
-        return sum(1 for s in self.sessions.values() if s.running or s.error is None)
+        return self.tuners_in_use()
+
+    def viewer_count(self) -> int:
+        return len(self.viewers)
+
+    def get(self, vid: str) -> Viewer | None:
+        return self.viewers.get(vid)
+
+    def shared_with(self, viewer: Viewer) -> int:
+        return sum(1 for v in self.viewers.values() if v.channel == viewer.channel and v.id != viewer.id)
+
+    def source_info(self, viewer: Viewer) -> dict | None:
+        """Source format of the viewer's channel (from any encoder of it)."""
+        if viewer.encoder is not None and viewer.encoder.source_info:
+            return source_public(viewer.encoder.source_info)
+        for (channel, _q), enc in self.encoders.items():
+            if channel == viewer.channel and enc.source_info:
+                return source_public(enc.source_info)
+        return None
+
+    def public(self, viewer: Viewer) -> dict:
+        return {
+            "id": viewer.id,
+            "username": viewer.username,
+            "channel": viewer.channel,
+            "channel_name": viewer.channel_name,
+            "quality": viewer.quality,
+            "started_at": int(viewer.started_at),
+            "running": viewer.running,
+            "error": viewer.error,
+            "kind": viewer.kind,
+            "shared_with": self.shared_with(viewer),
+            "source": self.source_info(viewer),
+            "playlist": f"/api/streams/{viewer.id}/{MASTER_NAME}" if viewer.kind == "hls" else None,
+        }
+
+    # ── joining ───────────────────────────────────────────────────────────────
+
+    def _on_source_closed(self, source: ChannelSource) -> None:
+        if self.sources.get(source.channel) is source:
+            del self.sources[source.channel]
+
+    def _on_encoder_closed(self, enc: HlsEncoder) -> None:
+        key = (enc.channel, enc.quality)
+        if self.encoders.get(key) is enc:
+            del self.encoders[key]
+
+    def _evict_idle(self) -> bool:
+        """Free a tuner held only by lingering (unused) encoders/sources. True if one was freed."""
+        for source in self.sources.values():
+            if not source.live:
+                continue
+            encoders = [e for e in self.encoders.values() if e.source is source]
+            if any(e.viewers for e in encoders):
+                continue
+            consumers = {e._sub for e in encoders if e._sub}
+            if set(source.subscribers) - consumers:
+                continue  # a direct viewer still uses it
+            for enc in encoders:
+                asyncio.create_task(enc.close())
+            source.close()
+            return True
+        return False
+
+    def _source_for(self, channel: str, url: str, limit: int) -> ChannelSource:
+        source = self.sources.get(channel)
+        if source is not None and source.live:
+            return source
+        if self.tuners_in_use() >= limit and not self._evict_idle():
+            raise StreamLimitError(f"All {limit} tuners are in use — join a channel that's already playing or stop one")
+        source = ChannelSource(
+            channel,
+            url,
+            retry_delays=self.retry_delays,
+            linger=self.linger,
+            queue_size=self.queue_size,
+            transport=self.transport,
+            on_closed=self._on_source_closed,
+        )
+        self.sources[channel] = source
+        source.start()
+        return source
 
     async def start(
         self,
@@ -445,35 +953,42 @@ class StreamManager:
         source_url: str,
         quality: str,
         limit: int,
-    ) -> StreamSession:
+    ) -> Viewer:
+        """A browser tile joins a channel (HLS). Shares the channel's source and (channel, quality)'s encoder."""
+        quality = quality if quality in QUALITY_PROFILES else "medium"
         async with self._lock:
-            # Failed sessions don't hold a tuner — clean them up first.
-            for s in [s for s in self.sessions.values() if s.error is not None]:
-                await self._stop_locked(s.id)
-            if self.active_count() >= limit:
-                raise StreamLimitError(f"Stream limit reached ({limit}). Close a stream to start another.")
-
-            sid = uuid.uuid4().hex
-            out_dir = self.hls_root / sid
-            out_dir.mkdir(parents=True, exist_ok=True)
-            session = StreamSession(
-                id=sid,
+            source = self._source_for(channel, source_url, limit)
+            key = (channel, quality)
+            enc = self.encoders.get(key)
+            if enc is not None and (enc.dead or enc.source is not source):
+                self.encoders.pop(key, None)
+                asyncio.create_task(enc.close())
+                enc = None
+            if enc is None:
+                enc = HlsEncoder(
+                    channel,
+                    quality,
+                    source,
+                    self.hls_root / uuid.uuid4().hex,
+                    self.ffmpeg,
+                    self.preset,
+                    linger=self.linger,
+                    on_closed=self._on_encoder_closed,
+                )
+                await enc.start()
+                self.encoders[key] = enc
+            viewer = Viewer(
+                id=uuid.uuid4().hex,
                 username=username,
                 channel=channel,
                 channel_name=channel_name,
-                quality=quality if quality in QUALITY_PROFILES else "medium",
-                source_url=source_url,
-                out_dir=out_dir,
+                quality=quality,
+                encoder=enc,
             )
-            try:
-                await self._spawn(session)
-            except FileNotFoundError as exc:
-                shutil.rmtree(out_dir, ignore_errors=True)
-                raise RuntimeError("ffmpeg is not installed") from exc
-            session._tasks.append(asyncio.create_task(self._watch(session)))
-            self.sessions[sid] = session
-            logger.info("Started stream %s: %s ch %s (%s)", sid, username, channel, session.quality)
-            return session
+            enc.add_viewer(viewer.id)
+            self.viewers[viewer.id] = viewer
+            logger.info("Viewer %s: %s joined ch %s (%s)", viewer.id[:8], username, channel, quality)
+            return viewer
 
     async def start_direct(
         self,
@@ -484,182 +999,72 @@ class StreamManager:
         source_url: str,
         quality: str,
         limit: int,
-    ) -> StreamSession:
-        """Reserve a stream slot for an external player (M3U link).
+    ) -> Viewer:
+        """An external player (M3U link) joins a channel.
 
-        The caller pumps the bytes and calls stop() when the player goes away;
-        it must touch() the session as data flows so the reaper leaves it be.
-        quality "source" = passthrough (no ffmpeg); otherwise the caller
-        attaches an ffmpeg process to session.proc so stop() can kill it.
+        The caller reads viewer.sub (the shared source's bytes: passthrough, or
+        feeding its own ffmpeg when quality != "source"), touches the viewer as
+        data flows, and calls stop() when the player goes away.
         """
         async with self._lock:
-            for s in [s for s in self.sessions.values() if s.error is not None]:
-                await self._stop_locked(s.id)
-            if self.active_count() >= limit:
-                raise StreamLimitError(f"Stream limit reached ({limit}). Close a stream to start another.")
-            sid = uuid.uuid4().hex
-            session = StreamSession(
-                id=sid,
+            source = self._source_for(channel, source_url, limit)
+            viewer = Viewer(
+                id=uuid.uuid4().hex,
                 username=username,
                 channel=channel,
                 channel_name=channel_name,
                 quality=quality,
-                source_url=source_url,
-                out_dir=self.hls_root / sid,  # never created for direct streams
                 kind="direct",
+                sub=source.subscribe(),
             )
-            self.sessions[sid] = session
-            logger.info("Started direct stream %s: %s ch %s (%s)", sid, username, channel, quality)
-            return session
+            self.viewers[viewer.id] = viewer
+            logger.info("Direct viewer %s: %s joined ch %s (%s)", viewer.id[:8], username, channel, quality)
+            return viewer
 
-    async def stop(self, sid: str) -> bool:
-        async with self._lock:
-            return await self._stop_locked(sid)
+    # ── leaving ───────────────────────────────────────────────────────────────
+
+    async def stop(self, vid: str) -> bool:
+        viewer = self.viewers.pop(vid, None)
+        if viewer is None:
+            return False
+        viewer.cancel.set()
+        if viewer.sub is not None:
+            viewer.sub.close()
+        if viewer.proc is not None and viewer.proc.returncode is None:
+            try:
+                viewer.proc.terminate()
+            except ProcessLookupError:
+                pass
+        if viewer.encoder is not None:
+            viewer.encoder.remove_viewer(vid)
+        logger.info("Viewer %s left ch %s", vid[:8], viewer.channel)
+        return True
 
     async def stop_user(self, username: str, kind: str | None = None) -> int:
-        """Stop a user's sessions (all, or only one kind). Returns how many were stopped."""
-        async with self._lock:
-            ids = [s.id for s in self.sessions.values() if s.username == username and kind in (None, s.kind)]
-            return sum([await self._stop_locked(sid) for sid in ids])
+        """Stop a user's viewers (all, or only one kind). Returns how many were stopped."""
+        ids = [v.id for v in self.viewers.values() if v.username == username and kind in (None, v.kind)]
+        return sum([await self.stop(vid) for vid in ids])
 
-    def get(self, sid: str) -> StreamSession | None:
-        return self.sessions.get(sid)
+    async def stop_channel(self, channel: str) -> int:
+        """Stop every viewer of a channel (admin)."""
+        ids = [v.id for v in self.viewers.values() if v.channel == channel]
+        return sum([await self.stop(vid) for vid in ids])
 
-    async def wait_for_playlist(self, session: StreamSession, timeout: float = 30.0) -> bool:
-        # 30 s covers tuner lock + ffmpeg start + the retry budget
-        # (1.5 s + 3 s sleeps, up to 4 attempts, 3 s probes).
-        """Wait until ffmpeg has written the first playlist (or failed)."""
+    async def wait_for_playlist(self, viewer: Viewer, timeout: float = 30.0) -> bool:
+        # 30 s covers tuner lock + ffmpeg start + the retry budget (1.5 s + 3 s sleeps).
+        """Wait until the viewer's encoder has written its first playlist (or failed)."""
+        enc = viewer.encoder
+        if enc is None:
+            return False
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
-            if session.playlist_path.exists() and session.master_path.exists():
+            if enc.ready:
                 return True
-            if session.error is not None:
+            if enc.error is not None:
                 return False
-            session.touch()
+            viewer.touch()
             await asyncio.sleep(0.25)
-        return session.playlist_path.exists() and session.master_path.exists()
-
-    # ── internals ─────────────────────────────────────────────────────────────
-
-    async def _spawn(self, session: StreamSession) -> None:
-        session.attempts += 1
-        session.stderr_tail.clear()
-        cmd = build_ffmpeg_cmd(
-            self.ffmpeg, session.source_url, session.out_dir, session.quality, self.preset, audio=session.has_audio
-        )
-        session.proc = await asyncio.create_subprocess_exec(
-            *cmd,
-            stdin=asyncio.subprocess.DEVNULL,
-            stdout=asyncio.subprocess.DEVNULL,
-            stderr=asyncio.subprocess.PIPE,
-        )
-
-    async def _respawn(self, session: StreamSession) -> bool:
-        """Start ffmpeg again for a session — under the lock, so a concurrent
-        stop() either removes the session first (we don't spawn) or runs after
-        and terminates the new process. No orphaned ffmpeg can hold a tuner."""
-        async with self._lock:
-            if session.id not in self.sessions:
-                return False
-            try:
-                await self._spawn(session)
-            except OSError as exc:
-                session.error = f"Could not start ffmpeg: {exc}"
-                logger.error("Stream %s: respawn failed: %s", session.id, exc)
-                return False
-            return True
-
-    async def _watch(self, session: StreamSession) -> None:
-        try:
-            await self._watch_loop(session)
-        except asyncio.CancelledError:
-            raise
-        except Exception:  # never leave a session stuck in "starting"
-            logger.exception("Stream %s watcher crashed", session.id)
-            if session.error is None:
-                session.error = "Stream failed unexpectedly."
-
-    async def _watch_loop(self, session: StreamSession) -> None:
-        while True:
-            proc = session.proc
-            assert proc is not None and proc.stderr is not None
-            reading_input = True  # input Stream lines come before "Output #"; later ones are our own transcode
-            while True:
-                line = await proc.stderr.readline()
-                if not line:
-                    break
-                level, text = split_log_level(line.decode(errors="replace").strip())
-                if text:
-                    if level == "info" and reading_input and is_output_boundary(text):
-                        reading_input = False
-                    if level == "info" and reading_input:
-                        found = parse_source_line(text, session.source)
-                        if found is not None:
-                            session.source = found
-                    if level not in _QUIET_LEVELS:
-                        session.stderr_tail.append(text)
-                    logger.debug("ffmpeg[%s]: %s", session.id[:8], text)
-            rc = await proc.wait()
-            if session.id not in self.sessions:
-                return  # stopped on purpose
-            if rc in (0, -15, 255):
-                session.error = session.error or "Stream ended."
-                return
-
-            lines = list(session.stderr_tail)
-            if session.has_audio and any("Unable to map stream at a:0" in ln for ln in lines):
-                # Video-only source: the HLS variant map can't include audio.
-                session.has_audio = False
-                logger.info("Stream %s: no audio stream, retrying video-only", session.id)
-                if not await self._respawn(session):
-                    return
-                continue
-            message = explain_ffmpeg_error(lines, rc)
-            # Only refusals while starting are retried; a stream that was
-            # already playing and then died is reported straight away.
-            if is_device_refusal(lines) and not session.playlist_path.exists():
-                probe = await probe_device_error(session.source_url)
-                if session.id not in self.sessions:
-                    return
-                retries_used = session.attempts - 1
-                if not probe.permanent and retries_used < len(self.retry_delays):
-                    delay = 0.0 if probe.ok else self.retry_delays[retries_used]
-                elif probe.ok and not session.bonus_retry_used:
-                    session.bonus_retry_used = True
-                    delay = 0.0
-                else:
-                    delay = None
-                if delay is not None:
-                    logger.info("Stream %s: tuner refused, retrying in %.1fs", session.id, delay)
-                    await asyncio.sleep(delay)
-                    if not await self._respawn(session):
-                        return
-                    continue
-                message = probe.message or message
-            session.error = message
-            logger.warning("Stream %s ended after %d attempt(s): %s", session.id, session.attempts, message)
-            return
-
-    async def _stop_locked(self, sid: str) -> bool:
-        session = self.sessions.pop(sid, None)
-        if session is None:
-            return False
-        session.cancel.set()
-        proc = session.proc
-        if proc and proc.returncode is None:
-            try:
-                proc.terminate()
-                await asyncio.wait_for(proc.wait(), timeout=3)
-            except (ProcessLookupError, asyncio.TimeoutError):
-                try:
-                    proc.kill()
-                except ProcessLookupError:
-                    pass
-        for t in session._tasks:
-            t.cancel()
-        shutil.rmtree(session.out_dir, ignore_errors=True)
-        logger.info("Stopped stream %s", sid)
-        return True
+        return enc.ready
 
 
 def is_safe_segment_name(name: str) -> bool:

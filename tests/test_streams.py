@@ -1,24 +1,24 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from pathlib import Path
 
-import httpx
 import pytest
 
 from backend.deps import get_device
 from backend.hdhomerun.client import HDHomeRunClient
 from backend.hdhomerun.streams import (
+    ChannelSource,
     StreamLimitError,
     StreamManager,
     build_ffmpeg_cmd,
     explain_ffmpeg_error,
-    is_device_refusal,
     is_safe_segment_name,
-    probe_device_error,
 )
 from backend.main import app
 from tests.conftest import FAKE_FFMPEG, login
+from tests.fake_upstream import FakeUpstream
 
 LINEUP = [
     {"GuideNumber": "2.1", "GuideName": "ONE", "URL": "http://hdhr/auto/v2.1"},
@@ -44,14 +44,42 @@ def stub_device():
     app.dependency_overrides.pop(get_device, None)
 
 
+async def eventually(cond, timeout: float = 3.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if cond():
+            return True
+        await asyncio.sleep(0.02)
+    return cond()
+
+
+def make_manager(tmp_path: Path, upstream: FakeUpstream, **kw) -> StreamManager:
+    m = StreamManager(hls_root=tmp_path, ffmpeg=str(FAKE_FFMPEG), transport=upstream.transport, **kw)
+    m.retry_delays = (0.05, 0.05)
+    m.linger = 0.3
+    return m
+
+
+def join_kw(channel: str = "1", quality: str = "low", username: str = "u", limit: int = 4) -> dict:
+    return dict(
+        username=username,
+        channel=channel,
+        channel_name="c",
+        source_url=f"http://hdhr/auto/v{channel}",
+        quality=quality,
+        limit=limit,
+    )
+
+
 # ── pure functions ───────────────────────────────────────────────────────────
 
 
 def test_ffmpeg_cmd_profiles(tmp_path: Path):
-    cmd = build_ffmpeg_cmd("ffmpeg", "http://h/auto/v5.1", tmp_path, "low")
+    cmd = build_ffmpeg_cmd("ffmpeg", tmp_path, "low")
     joined = " ".join(cmd)
     assert cmd[0] == "ffmpeg"
-    assert "http://h/auto/v5.1" in cmd
+    # the MPEG-TS source comes in on stdin, fed from the shared channel source
+    assert cmd[cmd.index("-i") + 1] == "pipe:0" and cmd[cmd.index("-i") - 1] == "mpegts"
     assert r"min(ih\,360)" in joined
     assert "800k" in cmd
     assert cmd[-1] == str(tmp_path / "%v.m3u8")
@@ -60,12 +88,18 @@ def test_ffmpeg_cmd_profiles(tmp_path: Path):
     assert "instreamid:CC1" in cmd[cmd.index("-cc_stream_map") + 1]
     assert "libx264" in cmd and "aac" in cmd and "hls" in cmd
     # unknown quality falls back to medium
-    assert r"min(ih\,540)" in " ".join(build_ffmpeg_cmd("ffmpeg", "u", tmp_path, "ultra"))
+    assert r"min(ih\,540)" in " ".join(build_ffmpeg_cmd("ffmpeg", tmp_path, "ultra"))
+
+
+def test_ffmpeg_cmd_mpegts_output():
+    cmd = build_ffmpeg_cmd("ffmpeg", None, "high", output="mpegts")
+    assert cmd[cmd.index("-i") + 1] == "pipe:0"
+    assert cmd[-3:] == ["-muxdelay", "0", "pipe:1"] and "mpegts" in cmd
+    assert "3500k" in cmd
 
 
 def test_explain_errors():
-    assert "refused" in explain_ffmpeg_error(["Server returned 5XX Server Error reply"], 1)
-    assert "not available" in explain_ffmpeg_error(["Server returned 404 Not Found"], 1)
+    assert "not good" in explain_ffmpeg_error(["not good"], 1)
     assert "exit 1" in explain_ffmpeg_error([], 1)
 
 
@@ -85,45 +119,300 @@ def test_segment_names(name, ok):
     assert is_safe_segment_name(name) is ok
 
 
-# ── manager ──────────────────────────────────────────────────────────────────
+# ── ChannelSource ────────────────────────────────────────────────────────────
 
 
 @pytest.mark.asyncio
-async def test_manager_limit_and_stop(tmp_path):
-    m = StreamManager(hls_root=tmp_path, ffmpeg=str(FAKE_FFMPEG))
-    kw = dict(username="u", channel_name="c", quality="low", limit=2)
-    a = await m.start(channel="1", source_url="http://h/1", **kw)
-    await m.start(channel="2", source_url="http://h/2", **kw)
-    with pytest.raises(StreamLimitError):
-        await m.start(channel="3", source_url="http://h/3", **kw)
+async def test_source_fans_out_whole_packets():
+    up = FakeUpstream()
+    up.max_chunks = 3
+    src = ChannelSource("1", "http://hdhr/auto/v1", transport=up.transport)
+    a, b = src.subscribe(), src.subscribe()
+    src.start()
+    got = []
+    while (chunk := await a.get()) is not None:
+        assert len(chunk) % 188 == 0
+        got.append(chunk)
+    assert b"".join(got) == up.chunk * 3
+    assert a.error and "stopped sending" in a.error  # upstream EOF ends subscribers with an explanation
+    assert up.opened == ["/auto/v1"]
+    await src.wait_closed()
+    src.close()
+
+
+@pytest.mark.asyncio
+async def test_stalled_subscriber_is_dropped_without_blocking_others():
+    up = FakeUpstream()
+    up.interval = 0.001
+    src = ChannelSource("1", "http://hdhr/auto/v1", transport=up.transport, queue_size=4)
+    stalled = src.subscribe()
+    healthy = src.subscribe(maxsize=10_000)
+    src.start()
+    received = 0
+    while received < 50:  # keeps flowing long after the stalled queue (4 chunks) filled up
+        assert await asyncio.wait_for(healthy.get(), 2) is not None
+        received += 1
+    assert stalled.ended and "too slow" in (stalled.error or "")
+    assert stalled not in src.subscribers and healthy in src.subscribers
+    assert await stalled.get() is None
+    src.close()
+    await src.wait_closed()
+
+
+@pytest.mark.asyncio
+async def test_source_refusal_messages_and_retry():
+    up = FakeUpstream()
+    up.refusals["/auto/805"] = "805 All Tuners In Use"
+    up.refusals["/auto/811"] = "811 Protected"
+    s805 = ChannelSource("a", "http://hdhr/auto/805", transport=up.transport, retry_delays=(0.01, 0.01))
+    sub = s805.subscribe()
+    s805.start()
+    assert await sub.get() is None
+    assert "in use" in sub.error and up.count("/auto/805") == 3  # first try + 2 retries
+    s811 = ChannelSource("b", "http://hdhr/auto/811", transport=up.transport, retry_delays=(0.01, 0.01))
+    sub = s811.subscribe()
+    s811.start()
+    assert await sub.get() is None
+    assert "copy-protected" in sub.error and up.count("/auto/811") == 1  # permanent: no retry
+
+
+@pytest.mark.asyncio
+async def test_source_retries_transient_refusal_then_streams():
+    up = FakeUpstream()
+    up.refusals["/auto/v1"] = "805 All Tuners In Use"
+    src = ChannelSource("1", "http://hdhr/auto/v1", transport=up.transport, retry_delays=(0.2, 0.2))
+    sub = src.subscribe()
+    src.start()
+    await asyncio.sleep(0.05)
+    del up.refusals["/auto/v1"]  # a tuner got released
+    assert await asyncio.wait_for(sub.get(), 2) == up.chunk
+    assert up.count("/auto/v1") == 2
+    src.close()
+    await src.wait_closed()
+
+
+@pytest.mark.asyncio
+async def test_source_lingers_then_closes():
+    up = FakeUpstream()
+    src = ChannelSource("1", "http://hdhr/auto/v1", transport=up.transport, linger=0.3)
+    sub = src.subscribe()
+    src.start()
+    await asyncio.wait_for(sub.get(), 2)
+    sub.close()
+    await asyncio.sleep(0.1)
+    assert src.live and up.active == 1  # still open inside the linger
+    again = src.subscribe()  # a quick re-join cancels the close
+    await asyncio.sleep(0.4)
+    assert src.live and up.count("/auto/v1") == 1
+    again.close()
+    assert await eventually(lambda: not src.live and up.active == 0)
+
+
+# ── manager: sharing ─────────────────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_same_channel_shares_source_and_encoder(tmp_path):
+    up = FakeUpstream()
+    m = make_manager(tmp_path, up)
+    a = await m.start(**join_kw("1", "low", "alice"))
+    b = await m.start(**join_kw("1", "low", "bob"))
+    assert len(m.sources) == 1 and len(m.encoders) == 1 and a.encoder is b.encoder
+    assert await m.wait_for_playlist(a, timeout=5) and await m.wait_for_playlist(b, timeout=5)
+    assert up.count("/auto/v1") == 1 and m.tuners_in_use() == 1 and m.viewer_count() == 2
+    assert m.shared_with(a) == 1
+    c = await m.start(**join_kw("1", "high", "carol"))  # other quality: own encoder, same tuner
+    assert len(m.sources) == 1 and len(m.encoders) == 2 and c.encoder is not a.encoder
+    assert up.count("/auto/v1") == 1
+    # both encoders are fed the same upstream bytes through stdin
+    assert await m.wait_for_playlist(c, timeout=5)
+    assert await eventually(lambda: (a.encoder.out_dir / "stdin.ts").stat().st_size > 0)
+    assert a.encoder.source_info["height"] == 1080  # source format learned from the encoder's stderr
+    await m.shutdown()
+    assert m.viewers == {} and m.sources == {} and m.encoders == {}
+
+
+@pytest.mark.asyncio
+async def test_leaving_viewers_and_linger(tmp_path):
+    up = FakeUpstream()
+    m = make_manager(tmp_path, up)
+    a = await m.start(**join_kw())
+    b = await m.start(**join_kw(username="b"))
+    enc = a.encoder
     assert await m.wait_for_playlist(a, timeout=5)
     await m.stop(a.id)
-    assert not a.out_dir.exists()
-    await m.start(channel="3", source_url="http://h/3", **kw)
-    assert m.active_count() == 2
+    await asyncio.sleep(0.5)  # past the linger: b still keeps everything alive
+    assert enc.running and not enc.closing and b.id in m.viewers and m.tuners_in_use() == 1
+    await m.stop(b.id)
+    await asyncio.sleep(0.1)
+    assert enc.running and "1" in m.sources and up.active == 1  # NOT closed before the linger is over
+    assert await eventually(lambda: m.encoders == {} and not enc.running)  # encoder first...
+    assert not enc.out_dir.exists()
+    assert await eventually(lambda: m.sources == {} and up.active == 0)  # ...then the source
     await m.shutdown()
-    assert m.sessions == {}
 
 
 @pytest.mark.asyncio
-async def test_manager_reaps_idle(tmp_path):
-    m = StreamManager(hls_root=tmp_path, ffmpeg=str(FAKE_FFMPEG), idle_timeout=0)
-    s = await m.start(username="u", channel="1", channel_name="c", source_url="http://h/1", quality="low", limit=4)
+async def test_rejoin_within_linger_reuses_encoder_and_source(tmp_path):
+    up = FakeUpstream()
+    m = make_manager(tmp_path, up)
+    a = await m.start(**join_kw())
+    enc = a.encoder
+    assert await m.wait_for_playlist(a, timeout=5)
+    await m.stop(a.id)
+    await asyncio.sleep(0.1)
+    b = await m.start(**join_kw())  # page reload
+    assert b.encoder is enc and enc.running
+    await asyncio.sleep(0.6)  # the original linger would have fired by now
+    assert enc.running and m.sources and up.count("/auto/v1") == 1
+    await m.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_limit_counts_sources_not_viewers(tmp_path):
+    up = FakeUpstream()
+    m = make_manager(tmp_path, up)
+    for i in range(5):
+        await m.start(**join_kw("1", "low", f"u{i}", limit=1))
+    await m.start(**join_kw("1", "high", "x", limit=1))
+    with pytest.raises(StreamLimitError) as exc:
+        await m.start(**join_kw("2", "low", limit=1))
+    assert "All 1 tuners are in use" in str(exc.value)
+    with pytest.raises(StreamLimitError):
+        await m.start_direct(**join_kw("2", "source", limit=1))
+    assert m.tuners_in_use() == 1 and m.viewer_count() == 6
+    await m.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_new_channel_evicts_an_idle_lingering_tuner(tmp_path):
+    up = FakeUpstream()
+    m = make_manager(tmp_path, up)
+    m.linger = 30
+    a = await m.start(**join_kw("1", limit=1))
+    await m.stop(a.id)  # nobody watches; ch 1 only lingers
+    b = await m.start(**join_kw("2", limit=1))  # re-tune must not be blocked by the linger
+    assert set(m.sources) == {"2"} or "2" in m.sources
+    assert await eventually(lambda: "1" not in m.sources and not any(k[0] == "1" for k in m.encoders))
+    assert await m.wait_for_playlist(b, timeout=5)
+    await m.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_direct_viewer_attaches_to_open_source(tmp_path):
+    up = FakeUpstream()
+    m = make_manager(tmp_path, up)
+    hls = await m.start(**join_kw())
+    assert await m.wait_for_playlist(hls, timeout=5)
+    d = await m.start_direct(**join_kw(quality="source"))
+    assert up.count("/auto/v1") == 1 and m.tuners_in_use() == 1
+    assert await asyncio.wait_for(d.sub.get(), 2) == up.chunk  # the upstream bytes, untouched
+    assert m.shared_with(d) == 1 and m.public(d)["kind"] == "direct"
+    assert m.public(d)["source"]["label"] == "1080i"  # format borrowed from the channel's encoder
+    await m.stop(d.id)
+    assert d.cancel.is_set() and hls.id in m.viewers
+    await m.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_refusal_805_viewer_error_says_tuners_in_use(tmp_path):
+    up = FakeUpstream()
+    m = make_manager(tmp_path, up)
+    v = await m.start(**{**join_kw(), "source_url": "http://hdhr/auto/busy"})
+    assert await m.wait_for_playlist(v, timeout=5) is False
+    assert "All tuners are in use" in v.error
+    assert up.count("/auto/busy") == 3  # first try + 2 retries
+    # a failed source doesn't hold a tuner, and the channel can be joined again later
+    assert await eventually(lambda: m.tuners_in_use() == 0)
+    await m.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_refusal_811_is_not_retried(tmp_path):
+    up = FakeUpstream()
+    up.refusals["/auto/v1"] = "811 Protected"
+    m = make_manager(tmp_path, up)
+    v = await m.start(**join_kw())
+    assert await m.wait_for_playlist(v, timeout=5) is False
+    assert "copy-protected" in v.error and up.count("/auto/v1") == 1
+    await m.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_transient_refusal_is_retried(tmp_path):
+    up = FakeUpstream()
+    up.refusals["/auto/v1"] = "805 All Tuners In Use"
+    m = make_manager(tmp_path, up)
+    m.retry_delays = (0.3, 0.3)
+    v = await m.start(**join_kw())
+    await asyncio.sleep(0.1)
+    del up.refusals["/auto/v1"]
+    assert await m.wait_for_playlist(v, timeout=5) is True and v.error is None
+    await m.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_reaper_removes_idle_viewer_but_encoder_stays(tmp_path):
+    up = FakeUpstream()
+    m = make_manager(tmp_path, up, idle_timeout=1)
+    idle = await m.start(**join_kw(username="idle"))
+    active = await m.start(**join_kw(username="active"))
+    await asyncio.sleep(1.1)
+    active.touch()
+    assert await m.reap_idle() == [idle.id]
+    await asyncio.sleep(0.5)
+    assert active.id in m.viewers and active.encoder.running and m.tuners_in_use() == 1
+    await m.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_reaper_removes_last_idle_viewer_then_tuner_is_released(tmp_path):
+    up = FakeUpstream()
+    m = make_manager(tmp_path, up, idle_timeout=0)
+    v = await m.start(**join_kw())
     await asyncio.sleep(0.05)
-    assert await m.reap_idle() == [s.id]
-    assert m.sessions == {}
+    assert await m.reap_idle() == [v.id]
+    assert m.viewers == {}
+    assert await eventually(lambda: m.sources == {} and m.encoders == {} and up.active == 0)
 
 
 @pytest.mark.asyncio
-async def test_manager_reports_busy_tuner(tmp_path):
-    m = StreamManager(hls_root=tmp_path, ffmpeg=str(FAKE_FFMPEG))
-    m.retry_delays = (0.05, 0.05)
-    s = await m.start(username="u", channel="1", channel_name="c", source_url="http://h/busy", quality="low", limit=4)
-    assert await m.wait_for_playlist(s, timeout=5) is False
-    assert s.attempts == 3  # first try + 2 retries
-    assert "refused" in (s.error or "")
-    # failed sessions don't count against the limit
-    await m.start(username="u", channel="2", channel_name="c", source_url="http://h/2", quality="low", limit=1)
+async def test_stop_user_and_stop_channel(tmp_path):
+    up = FakeUpstream()
+    m = make_manager(tmp_path, up)
+    a1 = await m.start(**join_kw("1", "low", "alice"))
+    a2 = await m.start_direct(**join_kw("2", "source", "alice"))
+    b1 = await m.start(**join_kw("1", "low", "bob"))
+    assert await m.stop_user("alice", "direct") == 1 and a2.cancel.is_set()
+    assert set(m.viewers) == {a1.id, b1.id}
+    assert await m.stop_user("alice") == 1
+    assert set(m.viewers) == {b1.id} and b1.encoder.running
+    assert await m.stop_channel("1") == 1
+    assert m.viewers == {}
+    await m.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_slow_encoder_input_is_cut_off_with_an_error(tmp_path):
+    up = FakeUpstream()
+    up.interval = 0.001
+    m = make_manager(tmp_path, up)
+    m.queue_size = 2
+    v = await m.start_direct(**join_kw(quality="source"))  # never read: the source drops it
+    await m.start(**join_kw(username="other"))
+    assert await eventually(lambda: v.error is not None)
+    assert "too slow" in v.error
+    assert m.tuners_in_use() == 1  # the source carries on for the others
+    await m.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_ffmpeg_missing_is_reported(tmp_path):
+    m = StreamManager(hls_root=tmp_path, ffmpeg="/nonexistent/ffmpeg", transport=FakeUpstream().transport)
+    m.linger = 0.1
+    with pytest.raises(RuntimeError, match="ffmpeg is not installed"):
+        await m.start(**join_kw())
+    assert await eventually(lambda: m.sources == {})
     await m.shutdown()
 
 
@@ -157,14 +446,64 @@ async def test_stream_api_flow(client, stub_device):
 
 
 @pytest.mark.asyncio
+async def test_two_viewers_one_tuner_and_independent_leave(client, stub_device, upstream):
+    await login(client)
+    await client.post("/api/users", json={"username": "kid", "password": "cartoons", "role": "viewer"})
+    a = (await client.post("/api/streams", json={"channel": "2.1"})).json()
+    admin_cookies = dict(client.cookies)
+    client.cookies.clear()
+    await login(client, "kid", "cartoons")
+    b = (await client.post("/api/streams", json={"channel": "2.1"})).json()
+    assert (await client.get(b["playlist"])).status_code == 200
+    assert upstream.count("/auto/v2.1") == 1 and a["id"] != b["id"]
+    assert len(app.state.streams.encoders) == 1
+    # one leaves: the other's playlist keeps working
+    client.cookies.clear()
+    client.cookies.update(admin_cookies)
+    assert (await client.delete(f"/api/streams/{a['id']}")).status_code == 204
+    await asyncio.sleep(0.5)  # past the linger
+    client.cookies.clear()
+    await login(client, "kid", "cartoons")
+    assert (await client.get(b["playlist"])).status_code == 200
+    assert (await client.get(f"/api/streams/{b['id']}/seg_00000.ts")).status_code == 200
+    assert upstream.active == 1
+
+
+@pytest.mark.asyncio
+async def test_stream_api_limit_counts_tuners(client, stub_device):
+    await login(client)
+    for _ in range(4):  # many viewers on one channel: one tuner
+        assert (await client.post("/api/streams", json={"channel": "2.1"})).status_code == 201
+    for ch in ("4.1", "5.1"):
+        assert (await client.post("/api/streams", json={"channel": ch})).status_code == 201
+    r = await client.post("/api/streams", json={"channel": "6.1"})  # StubDevice has 3 tuners
+    assert r.status_code == 429 and "All 3 tuners are in use" in r.json()["detail"]
+    assert (await client.post("/api/streams", json={"channel": "4.1"})).status_code == 201  # joining is free
+    listing = (await client.get("/api/streams")).json()
+    assert (listing["tuners_in_use"], listing["viewers"], listing["active"]) == (3, 7, 3)
+
+
+@pytest.mark.asyncio
 async def test_stream_api_rejects(client, stub_device):
     await login(client)
     assert (await client.post("/api/streams", json={"channel": "99.9"})).status_code == 404
     assert (await client.post("/api/streams", json={"channel": "9.1"})).status_code == 422  # DRM
     for ch in ("2.1", "4.1", "5.1"):
         assert (await client.post("/api/streams", json={"channel": ch})).status_code == 201
-    r = await client.post("/api/streams", json={"channel": "2.1"})
+    r = await client.post("/api/streams", json={"channel": "6.1"})
     assert r.status_code == 429
+
+
+@pytest.mark.asyncio
+async def test_stream_api_refused_tuner_gives_explained_error(client, stub_device):
+    await login(client)
+    s = (await client.post("/api/streams", json={"channel": "6.1"})).json()  # the fake tuner answers 805
+    r = await client.get(s["playlist"])
+    assert r.status_code == 502 and "All tuners are in use" in r.json()["detail"]
+    r = await client.get(f"/api/streams/{s['id']}/index.m3u8")
+    assert r.status_code == 410
+    listing = (await client.get("/api/streams")).json()
+    assert "All tuners are in use" in listing["streams"][0]["error"]
 
 
 @pytest.mark.asyncio
@@ -176,7 +515,10 @@ async def test_streams_are_private(client, stub_device):
     await login(client, "other", "otherpw")
     assert (await client.get(s["playlist"])).status_code == 404
     assert (await client.delete(f"/api/streams/{s['id']}")).status_code == 404
-    assert (await client.get("/api/streams")).json()["streams"] == []
+    listing = (await client.get("/api/streams")).json()
+    assert listing["streams"] == []
+    # the counters still show the shared tuner, but no names
+    assert listing["tuners_in_use"] == 1 and listing["viewers"] == 1
 
 
 @pytest.mark.asyncio
@@ -186,81 +528,83 @@ async def test_viewer_sees_and_stops_only_own_streams(client, stub_device):
     admin_stream = (await client.post("/api/streams", json={"channel": "2.1"})).json()
     client.cookies.clear()
     await login(client, "kid", "cartoons")
-    mine = (await client.post("/api/streams", json={"channel": "4.1"})).json()
+    mine = (await client.post("/api/streams", json={"channel": "2.1"})).json()  # same channel as the admin
     listing = (await client.get("/api/streams")).json()
     assert [s["id"] for s in listing["streams"]] == [mine["id"]]
     assert all(s["username"] == "kid" for s in listing["streams"])
+    assert listing["streams"][0]["shared_with"] == 1 and listing["viewers"] == 2
     assert (await client.delete(f"/api/streams/{admin_stream['id']}")).status_code == 404
     assert (await client.delete(f"/api/streams/{mine['id']}")).status_code == 204
     assert (await client.get("/api/streams")).json()["streams"] == []
     client.cookies.clear()
     await login(client)
-    assert [s["id"] for s in (await client.get("/api/streams")).json()["streams"]] == [admin_stream["id"]]
+    listing = (await client.get("/api/streams")).json()
+    assert [s["id"] for s in listing["streams"]] == [admin_stream["id"]]
+    assert listing["streams"][0]["shared_with"] == 0
 
 
 @pytest.mark.asyncio
-async def test_manager_retries_transient_refusal(tmp_path):
-    m = StreamManager(hls_root=tmp_path, ffmpeg=str(FAKE_FFMPEG))
-    m.retry_delays = (0.05, 0.05)
-    s = await m.start(username="u", channel="1", channel_name="c", source_url="http://h/flaky", quality="low", limit=4)
-    assert await m.wait_for_playlist(s, timeout=5) is True
-    assert s.attempts == 2 and s.error is None
-    await m.shutdown()
+async def test_admin_stream_listing_shape(client, stub_device):
+    await login(client)
+    await client.post("/api/users", json={"username": "kid", "password": "cartoons", "role": "viewer"})
+    a = (await client.post("/api/streams", json={"channel": "2.1", "quality": "low"})).json()
+    await client.get(a["playlist"])  # wait until ffmpeg described the source
+    client.cookies.clear()
+    await login(client, "kid", "cartoons")
+    await client.post("/api/streams", json={"channel": "2.1", "quality": "high"})
+    client.cookies.clear()
+    await login(client)
+    body = (await client.get("/api/streams")).json()
+    assert {"limit", "tuners_in_use", "viewers", "active", "streams"} <= set(body)
+    assert (body["tuners_in_use"], body["viewers"]) == (1, 2)
+    by_user = {s["username"]: s for s in body["streams"]}
+    assert set(by_user) == {"admin", "kid"}
+    for s in by_user.values():
+        assert s["shared_with"] == 1 and s["channel"] == "2.1" and s["kind"] == "hls"
+        assert s["source"]["label"] == "1080i" and s["error"] is None
+    assert {s["quality"] for s in body["streams"]} == {"low", "high"}
 
 
 @pytest.mark.asyncio
-async def test_probe_translates_hdhomerun_error_codes():
-    def handler(req: httpx.Request) -> httpx.Response:
-        code = req.url.path.rsplit("/", 1)[-1]
-        return httpx.Response(503, headers={"X-HDHomeRun-Error": f"{code} Something"})
-
-    t = httpx.MockTransport(handler)
-    busy = await probe_device_error("http://h/auto/805", t)
-    assert "in use" in busy.message and not busy.permanent and not busy.ok
-    assert "signal" in (await probe_device_error("http://h/auto/807", t)).message
-    drm = await probe_device_error("http://h/auto/811", t)
-    assert "copy-protected" in drm.message and drm.permanent
-    assert "999 Something" in (await probe_device_error("http://h/auto/999", t)).message
-    ok = httpx.MockTransport(lambda r: httpx.Response(200, content=b"ts"))
-    assert (await probe_device_error("http://h/auto/v5.1", ok)).ok
-
-
-@pytest.mark.asyncio
-async def test_probe_never_raises():
-    def boom(req):
-        raise ValueError("weird")
-
-    res = await probe_device_error("http://h/auto/v5.1", httpx.MockTransport(boom))
-    assert res.ok is False and res.message is None
-
-
-def test_refusal_detection_is_specific():
-    assert is_device_refusal(["Error opening input files: Server returned 5XX Server Error reply"])
-    assert not is_device_refusal(["Stream #0:1503: invalid data, packet size 1503"])
+async def test_admin_stop_channel(client, stub_device, upstream):
+    await login(client)
+    await client.post("/api/users", json={"username": "kid", "password": "cartoons", "role": "viewer"})
+    await client.post("/api/streams", json={"channel": "2.1"})
+    other = (await client.post("/api/streams", json={"channel": "4.1"})).json()
+    client.cookies.clear()
+    await login(client, "kid", "cartoons")
+    await client.post("/api/streams", json={"channel": "2.1"})
+    assert (await client.post("/api/streams/channel/2.1/stop")).status_code == 403  # not an admin
+    assert len(app.state.streams.viewers) == 3
+    client.cookies.clear()
+    await login(client)
+    r = await client.post("/api/streams/channel/2.1/stop")
+    assert r.status_code == 200 and r.json() == {"stopped": 2}
+    assert [v.id for v in app.state.streams.viewers.values()] == [other["id"]]
+    assert (await client.post("/api/streams/channel/7.7/stop")).json() == {"stopped": 0}
 
 
 @pytest.mark.asyncio
-async def test_stop_during_retry_leaves_no_ffmpeg(tmp_path):
-    m = StreamManager(hls_root=tmp_path, ffmpeg=str(FAKE_FFMPEG))
-    m.retry_delays = (0.3, 0.3)
-    s = await m.start(username="u", channel="1", channel_name="c", source_url="http://h/busy", quality="low", limit=4)
-    await asyncio.sleep(0.15)  # first attempt has failed; watcher is sleeping before the retry
-    await m.stop(s.id)
-    await asyncio.sleep(0.5)  # past the retry delay
-    assert s.attempts == 1  # no respawn after stop
-    assert s.proc is None or s.proc.returncode is not None
+async def test_stop_beacon_removes_only_that_viewer(client, stub_device):
+    await login(client)
+    a = (await client.post("/api/streams", json={"channel": "2.1"})).json()
+    b = (await client.post("/api/streams", json={"channel": "2.1"})).json()
+    assert (await client.post(f"/api/streams/{a['id']}/stop")).status_code == 204
+    assert set(app.state.streams.viewers) == {b["id"]}
+    assert (await client.post(f"/api/streams/{a['id']}/stop")).status_code == 204  # already gone: fine
 
 
-def test_hls_cmd_without_audio_omits_audio_from_variant_map(tmp_path):
-    cmd = build_ffmpeg_cmd("ffmpeg", "u", tmp_path, "low", audio=False)
+@pytest.mark.asyncio
+async def test_hls_cmd_without_audio_omits_audio_from_variant_map(tmp_path):
+    cmd = build_ffmpeg_cmd("ffmpeg", tmp_path, "low", audio=False)
     assert cmd[cmd.index("-var_stream_map") + 1] == "v:0,ccgroup:cc,name:index"
-    cmd = build_ffmpeg_cmd("ffmpeg", "u", tmp_path, "low")
+    cmd = build_ffmpeg_cmd("ffmpeg", tmp_path, "low")
     assert cmd[cmd.index("-var_stream_map") + 1].startswith("v:0,a:0,")
 
 
 # ── source format parsing ─────────────────────────────────────────────────────
 
-from backend.hdhomerun.streams import StreamSession, parse_source_line, source_label, split_log_level  # noqa: E402
+from backend.hdhomerun.streams import parse_source_line, source_public, source_label, split_log_level  # noqa: E402
 
 LINES = {
     "1080i": (
@@ -329,11 +673,9 @@ def test_split_log_level():
     assert split_log_level("plain") == (None, "plain")
 
 
-def test_public_includes_source(tmp_path):
-    s = StreamSession("i", "u", "3.1", "WCAX", "high", "http://x", tmp_path)
-    assert s.public()["source"] is None
-    s.source = _parse("1080i")
-    src = s.public()["source"]
+def test_public_includes_source():
+    assert source_public(None) is None
+    src = source_public(_parse("1080i"))
     assert src["label"] == "1080i" and src["codec_label"] == "MPEG-2" and src["audio_channels"] == 6
 
 

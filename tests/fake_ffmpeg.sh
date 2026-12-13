@@ -1,20 +1,19 @@
 #!/bin/sh
-# Stand-in for ffmpeg in tests: writes an HLS playlist + one segment to the
-# path given as the last argument, then idles until killed.
-# URL containing "busy": always refused (HTTP 5xx). "flaky": refused once, then works.
+# Stand-in for ffmpeg in tests. Like the real thing it reads MPEG-TS from stdin (pipe:0).
+#  - HLS mode (last arg ends in %v.m3u8): prints a source description on stderr, writes an HLS
+#    playlist + one segment into the output dir, then records stdin to stdin.ts until it closes.
+#  - MPEG-TS-to-stdout mode (pipe:1): emits some bytes and finishes without reading stdin.
 for last; do :; done
-# MPEG-TS to stdout (external-player transcode): emit some bytes and finish.
 if [ "$last" = "pipe:1" ]; then
-  for arg; do case "$arg" in *busy*) echo "Server returned 5XX Server Error reply" >&2; exit 1;; esac; done
   head -c 4096 /dev/zero | tr '\000' 'G'
   exit 0
 fi
 dir=$(dirname "$last")
+# Like ffmpeg, produce nothing until the input delivers data; fail on immediate EOF.
+if [ "$(dd bs=188 count=1 2>/dev/null | wc -c)" = "0" ]; then echo "[error] pipe:0: Invalid data found when processing input" >&2; exit 1; fi
+echo "[info] Stream #0:0[0x31]: Video: mpeg2video (Main), yuv420p(tv, top first), 1920x1080 [SAR 1:1 DAR 16:9], 29.97 fps, 29.97 tbr, 90k tbn" >&2
+echo "[info] Stream #0:1[0x34]: Audio: ac3, 48000 Hz, 5.1(side), fltp, 384 kb/s" >&2
 case "$last" in *%v.m3u8) last="$dir/index.m3u8"; printf '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nindex.m3u8\n' > "$dir/master.m3u8";; esac
-for arg; do case "$arg" in
-  *busy*) echo "Error opening input files: Server returned 5XX Server Error reply" >&2; exit 1;;
-  *flaky*) if [ ! -f "$dir/.tried" ]; then touch "$dir/.tried"; echo "Server returned 5XX Server Error reply" >&2; exit 1; fi;;
-esac; done
 printf 'segment' > "$dir/seg_00000.ts"
 printf '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2.0,\nseg_00000.ts\n' > "$last"
-exec sleep 300
+exec cat > "$dir/stdin.ts"
