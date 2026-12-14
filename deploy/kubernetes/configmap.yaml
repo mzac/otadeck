@@ -7,7 +7,8 @@ data:
   # pod traffic to the node IP, which is fine).
   HDHOMERUN_HOST: "192.168.1.100"
   # Several devices: "192.168.1.100,192.168.1.101". Optional cap on tuners used: MAX_STREAMS (default: all).
-  # Max concurrent ffmpeg transcodes (0 = unlimited). Size the Deployment's memory/CPU limits for it.
+  # Max concurrent ffmpeg transcodes: "auto" = one per tuner, 0 = unlimited. The Deployment's 2Gi memory
+  # limit fits 4; raise it with more tuners, or set a number here.
   MAX_TRANSCODES: "4"
   DEFAULT_QUALITY: "medium"
   # Set to "true" when served over HTTPS (ingress with TLS).

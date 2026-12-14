@@ -184,7 +184,7 @@ Everything is optional. Settings marked ⚙️ can also be changed from the admi
 | `HDHOMERUN_HOST` ⚙️ | — | IP or hostname of your HDHomeRun, or a comma-separated list of `host[:port]` for several (all their tuners are used together) |
 | `HDHOMERUN_PORT` ⚙️ | `80` | HTTP port for list entries without one |
 | `MAX_STREAMS` ⚙️ | no cap | Optional cap on tuners TunerDeck may use, for everyone combined (1–32). By default it may use every tuner of the reachable devices. Viewers of the same channel share one tuner |
-| `MAX_TRANSCODES` | `4` | Max ffmpeg transcodes running at once (shared HLS encoders + transcoded M3U streams). `0` = unlimited. When full, a new viewer joins the channel's existing encoder at another quality if there is one, otherwise gets "The server is busy" |
+| `MAX_TRANSCODES` | auto | Max ffmpeg transcodes running at once (shared HLS encoders + transcoded M3U streams). Auto = one per tuner, so every tuner can be watched in a browser; set a number to protect a small CPU, `0` = unlimited. When full, a new viewer joins the channel's existing encoder at another quality if there is one, otherwise gets "The server is busy" |
 | `DEFAULT_QUALITY` ⚙️ | `medium` | `low` 360p · `medium` 540p · `high` 720p |
 | `ADMIN_USERNAME` | `admin` | Name of the first admin account |
 | `ADMIN_PASSWORD` | — | Its password. If unset, it's `admin`, shown on the login page until changed, and must be changed at first login |
@@ -237,10 +237,10 @@ Transcoding is the only real work: one ffmpeg per open tile. Measured on an
 | 2 | ~82% | ~210 MB |
 | 4 | ~145% | ~320 MB |
 
-Transcodes are capped by `MAX_TRANSCODES` (default 4): each distinct channel + quality
+Transcodes are capped by `MAX_TRANSCODES` (default: one per tuner): each distinct channel + quality
 is one ffmpeg, shared by everyone watching it. Size the container's RAM for that many
 encoders **plus the HLS segment folder**, which lives in RAM when you use a tmpfs/`emptyDir`
-(Memory) and counts toward the container's memory limit: about **2 GB** for 4 transcodes.
+(Memory) and counts toward the container's memory limit: about **2 GB** for 4 transcodes (add ~0.5 GB per extra tuner). On a small machine, set `MAX_TRANSCODES` lower than your tuner count.
 These numbers come from the bundled test channels (720p). Real 1080i broadcasts cost more
 to decode and deinterlace, so budget roughly **0.5–0.8 core per stream** at medium,
 less at `low` or with `FFMPEG_PRESET=ultrafast`. Bandwidth to each viewer is about
@@ -252,7 +252,7 @@ less at `low` or with `FFMPEG_PRESET=ultrafast`. Bandwidth to each viewer is abo
 |---|---|
 | "HDHomeRun unreachable" | Can the server reach it? `curl http://<ip>/discover.json` from the Docker host. In Kubernetes, the pod network must route to your LAN |
 | "All tuners are in use" / "HDHomeRun refused the stream" | Another app or TV is using the tuners (check **Settings → HDHomeRun** for which channel each tuner is on), or the stream limit is reached. TunerDeck retries twice on its own before showing this. Admins can stop streams in **Settings → Active streams** |
-| "The server is busy" | `MAX_TRANSCODES` ffmpeg encoders are already running. Pick a lower quality or a channel that's already playing, or raise `MAX_TRANSCODES` if the CPU can take it |
+| "The server is busy" | `MAX_TRANSCODES` ffmpeg encoders are already running. Pick a lower quality or a channel that's already playing, or raise `MAX_TRANSCODES` (or remove it to use the default, one per tuner) if the CPU can take it |
 | "No audio (AC-4)" on a channel | ATSC 3.0 (NextGen TV) channels with AC-4 audio play video-only: ffmpeg can't decode AC-4 |
 | "Tuner couldn't lock" / "no video" | Weak signal on that channel right now. Check the signal bars in **Settings → HDHomeRun** |
 | "This channel is copy-protected" | DRM channels (some cable) can't be streamed by any third-party app |
