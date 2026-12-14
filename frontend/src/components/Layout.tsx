@@ -7,6 +7,7 @@ import { useAuth } from '../store/auth'
 import { ChangePasswordModal } from './ChangePasswordModal'
 import { ForcedTwoFactorSetup } from './TwoFactor'
 import { Logo } from './Logo'
+import { NoteHost } from '../lib/tileLimit'
 
 const NAV = [
   { to: '/', label: 'Watch', icon: MonitorPlay, end: true },
@@ -154,6 +155,7 @@ export function Layout() {
         ))}
       </nav>
 
+      <NoteHost />
       {user?.must_change_password && <ChangePasswordModal forced />}
       {user?.two_factor_setup_required && !user.must_change_password && <ForcedTwoFactorSetup />}
     </div>

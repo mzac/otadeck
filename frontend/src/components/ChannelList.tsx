@@ -4,6 +4,7 @@ import { useFavorites } from '../lib/favorites'
 import { useTv } from '../store/tv'
 import { MAX_TILES, useWatch } from '../store/watch'
 import { currentProgram, progress } from '../lib/time'
+import { guestLimitMessage, useGuestTileLimit, useNote } from '../lib/tileLimit'
 import { ChannelLogo } from './ChannelLogo'
 
 /** The lineup's codecs are the only hint: ATSC 3.0 (NextGen TV) carries HEVC video and AC-4 audio. */
@@ -23,6 +24,9 @@ export function ChannelList({ onPicked }: { onPicked?: () => void }) {
   const playing = new Set(tiles.map((t) => t.channel))
   const selected = tiles.find((t) => t.key === audioKey)?.channel
   const full = tiles.length >= MAX_TILES
+  const guestLimit = useGuestTileLimit()
+  const guestFull = guestLimit !== null && tiles.length >= guestLimit
+  const showNote = useNote((s) => s.show)
 
   const list = channels.filter((c) => {
     if (favOnly && canFavorite && !favorites.has(c.GuideNumber)) return false
@@ -95,10 +99,14 @@ export function ChannelList({ onPicked }: { onPicked?: () => void }) {
                 <Star className={`w-4 h-4 ${fav ? 'fill-warning text-warning' : ''}`} />
               </button>}
               <button
-                className="px-3 text-muted hover:text-accent disabled:opacity-30 disabled:hover:text-muted border-l border-surface-4/60"
+                className={`px-3 text-muted hover:text-accent disabled:opacity-30 disabled:hover:text-muted border-l border-surface-4/60 ${guestFull && !full && !isPlaying ? 'opacity-30 hover:text-muted' : ''}`}
                 disabled={full || !!c.DRM || isPlaying}
-                onClick={() => { add(c.GuideNumber); onPicked?.() }}
-                title={isPlaying ? 'Already on screen' : full ? `${MAX_TILES} per screen is the most` : 'Open in a new tile'}
+                aria-disabled={guestFull && !full && !isPlaying ? true : undefined}
+                onClick={() => {
+                  if (guestFull) { showNote(guestLimitMessage(guestLimit!)); return }
+                  add(c.GuideNumber); onPicked?.()
+                }}
+                title={isPlaying ? 'Already on screen' : full ? `${MAX_TILES} per screen is the most` : guestFull ? guestLimitMessage(guestLimit!) : 'Open in a new tile'}
                 aria-label={`Open in a new tile: ${c.GuideName}`}
               >
                 <Plus className="w-5 h-5" />

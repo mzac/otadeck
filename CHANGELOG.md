@@ -36,6 +36,7 @@ All notable changes are documented here. This project follows [Semantic Versioni
 - `PUBLIC_URL` for the address written into playlist links.
 
 ### Changed
+- Guests: when they have as many tiles open as the admin allows, every "+" (new tile) button is greyed out with a tooltip (a short note on touch screens) instead of failing on the second channel; tapping a channel still switches the tile. `/api/auth/me` returns `guest_tile_limit` for guests.
 - Tuners are released faster: one ~5 s linger per channel instead of two back to back, and admin **Stop channel** / removing a user free the tuner immediately.
 - "Max simultaneous streams" is now called **Tuner limit** everywhere.
 - Kubernetes example: memory limit 2Gi (4 transcodes plus the Memory-backed HLS volume); compose and docker examples mention RAM sizing.

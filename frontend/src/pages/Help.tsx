@@ -269,6 +269,11 @@ const TOPICS: Topic[] = [
           Watch channels, use the guide, and change quality, captions and the theme on their own device. Favorites are kept in
           that browser only. Guests have no app links, no account and no admin pages, and they can't see anything about the tuner.
         </Q>
+        <Q q="Why is the + button greyed out for a guest?">
+          A guest can have only as many channels open at once as the admin allows (often just one). When that many are
+          open, every <Key>+</Key> is greyed out: hover it (or tap it on a phone) to see why. Tap a channel in the list to
+          switch the current tile to it instead.
+        </Q>
         <Q q="Why can't a guest start another channel?">
           Guests may use only a few tuners (the admin chooses how many), and one tuner is always kept free for signed-in people.
           A guest can still join any channel that is already playing. If a family member needs a tuner and none is free,

@@ -30,7 +30,7 @@ from backend.database import get_db
 from backend.models import Setting, User
 from backend import config
 from backend.permissions import ACCOUNT, FAVORITES, VIEW_AS_ROLES, Principal, guest_principal, principal_for
-from backend.settings_store import guest_state
+from backend.settings_store import guest_state, load_settings
 
 logger = logging.getLogger("tunerdeck.audit")
 
@@ -201,7 +201,9 @@ async def guest_login(request: Request, response: Response, db: AsyncSession = D
     check_guest_login_allowed(request)
     guest_id = new_guest_id()
     set_auth_cookie(response, create_guest_token(guest_id, epoch), hours=config.GUEST_SESSION_HOURS)
-    return {"user": principal_out(guest_principal(guest_id))}
+    out = principal_out(guest_principal(guest_id))
+    out["guest_tile_limit"] = min(4, (await load_settings(db)).guest_tuners)
+    return {"user": out}
 
 
 @router.get("/setup")
@@ -243,6 +245,9 @@ async def logout(response: Response):
 async def me(db: AsyncSession = Depends(get_db), principal: Principal = Depends(require_permission(setup_ok=True))):
     out = principal_out(principal)
     out["two_factor_setup_required"] = await needs_two_factor_setup(db, principal)
+    if principal.kind == "guest":
+        # How many tiles a guest may open at once (the admin's "Tuners guests may use", 1-4): the UI disables "+" at it.
+        out["guest_tile_limit"] = min(4, (await load_settings(db)).guest_tuners)
     return out
 
 

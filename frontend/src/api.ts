@@ -73,6 +73,8 @@ export interface User {
   /** set while an admin is viewing as another role */
   view_as: ViewAsRole | null
   permissions: Permission[]
+  /** guests only: tiles they may have open at once */
+  guest_tile_limit?: number
   must_change_password: boolean
   two_factor: boolean
   /** signed in with single sign-on */

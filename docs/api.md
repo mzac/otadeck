@@ -16,6 +16,7 @@ Errors are `{"detail": "message"}` with a meaningful HTTP status.
 | GET | `/api/auth/oidc/login` | anyone | Single sign-on: redirect to the provider (`?ch=` keeps a channel). Failures redirect to `/login?sso_error=...` |
 | GET | `/api/auth/oidc/callback` | anyone | The provider's return address: validates, signs in (session cookie) and redirects to `/` |
 | GET, PUT | `/api/settings/oidc` | admin | Single sign-on settings with `locked` fields and the `redirect_uri`; the client secret is write-only (`client_secret_set`) |
+| GET | `/api/auth/me` | any | The signed-in principal. For guests (and an admin viewing as guest) it includes `guest_tile_limit`: the setting *Tuners guests may use*, clamped 1-4, which the UI uses to disable the "+" (new tile) buttons. Absent for everyone else |
 | POST | `/api/auth/guest` | anyone | Start a guest session (cookie, 12 h, no account); returns `{user}` with `kind: "guest"`, `id: null`. 403 when guest access is off, 429 after 10 per IP per hour |
 | POST | `/api/auth/logout` | anyone | Clears the cookie |
 | GET | `/api/auth/me` | signed in | `{id, username, kind, role, real_role, is_admin, view_as, permissions, must_change_password, favorites}`. `role`, `is_admin` and `permissions` are the effective ones (see View as) |

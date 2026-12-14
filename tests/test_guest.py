@@ -221,3 +221,19 @@ async def test_user_preempts_guest_when_transcode_budget_is_full(client, routed_
     assert (await g.post("/api/streams", json={"channel": "6.1"})).status_code == 429
     await g.aclose()
     await vic.aclose()
+
+
+async def test_me_returns_guest_tile_limit_only_for_guests(client):
+    await login(client)
+    assert "guest_tile_limit" not in (await client.get("/api/auth/me")).json()
+    await _enable(client, tuners=2)
+    g = await _guest()
+    assert (await g.get("/api/auth/me")).json()["guest_tile_limit"] == 2
+    await client.put("/api/settings", json={"guest_tuners": 3})
+    assert (await g.get("/api/auth/me")).json()["guest_tile_limit"] == 3
+    await client.put("/api/settings", json={"guest_tuners": 9})
+    assert (await g.get("/api/auth/me")).json()["guest_tile_limit"] == 4
+    v = await _viewer(client)
+    assert "guest_tile_limit" not in (await v.get("/api/auth/me")).json()
+    await client.post("/api/auth/view-as", json={"role": "guest"})
+    assert (await client.get("/api/auth/me")).json()["guest_tile_limit"] == 4
