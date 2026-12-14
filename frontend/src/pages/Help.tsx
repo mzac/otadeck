@@ -362,7 +362,7 @@ const TOPICS: Topic[] = [
     title: 'For admins: tuner, users and limits',
     icon: Shield,
     adminOnly: true,
-    keywords: 'backup restore upgrade download admin administrator settings hdhomerun several multiple two devices ip address find discover scan users accounts viewer role password reset limit streams public_url environment',
+    keywords: 'backup export import restore upgrade download admin administrator settings hdhomerun several multiple two devices ip address find discover scan users accounts viewer role password reset limit streams public_url environment',
     body: (
       <div className="space-y-4">
         <Q q="Connect the HDHomeRun">
@@ -403,6 +403,19 @@ const TOPICS: Topic[] = [
           <code className="font-mono text-gray-200">tunerdeck-backup-20260101T120000Z.zip</code>. To restore, stop TunerDeck first and run{' '}
           <code className="font-mono text-gray-200">python -m backend.cli restore /in/YOUR-FILE.zip</code> on the server (see the
           deployment guide). Going back to an older version is not supported.
+        </Q>
+        <Q q="Exporting and importing settings and users">
+          Settings → Admin → <Key>Backup</Key> also has <Key>Export settings and users</Key>. It saves a small JSON file with your
+          settings (devices, guest access, sign-in settings) and your users (role, favorites, preferences, single sign-on links).
+          Tick <Key>Include password hashes</Key> only if you want people to keep their passwords: the hashes are sensitive, so keep the
+          file private. Without them, imported users get a one-time password that is shown once, and must change it. The file never
+          contains the sign-in secret, playlist links, the single sign-on client secret or two-factor data, so everyone sets up
+          two-factor again after an import. To import, choose the file and read the preview. <Key>Merge</Key> adds missing users and
+          updates settings; <Key>Replace</Key> also removes users who are not in the file (never you, and never the last admin).
+          TunerDeck saves a backup first, and skips settings that are fixed by environment variables. Use a backup zip to restore
+          everything on the same server; use an export to move settings and users to a new install.
+          On the server: <code className="font-mono text-gray-200">python -m backend.cli export-config</code> and{' '}
+          <code className="font-mono text-gray-200">import-config FILE</code>.
         </Q>
         <Q q="Behind a reverse proxy and sign-in blocks everyone at once?">
           TunerDeck only believes the visitor's real address from a proxy you have named. Set the{' '}

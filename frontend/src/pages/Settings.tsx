@@ -36,6 +36,7 @@ import { TwoFactorPanel } from '../components/TwoFactor'
 import { ExternalAppsSection } from '../components/ExternalApps'
 import { copyText } from '../components/Updates'
 import { UpdatesSection } from '../components/Updates'
+import { ConfigTransfer } from '../components/ConfigTransfer'
 import { SignInSection } from '../components/SignIn'
 
 const QUALITY_LABEL: Record<Quality, string> = { low: 'Low · 360p', medium: 'Medium · 540p', high: 'High · 720p' }
@@ -749,6 +750,7 @@ function BackupSection() {
       <a className="btn-primary inline-flex items-center gap-2" href="/api/system/backup" download>
         <Download className="w-4 h-4" /> Download backup
       </a>
+      <ConfigTransfer />
       <div className="text-sm space-y-2">
         <div className="font-medium">Restore</div>
         <p className="text-muted">

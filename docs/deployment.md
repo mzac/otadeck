@@ -150,6 +150,23 @@ docker compose start
 
 Restore replaces the database and secret, after saving what was there to `/data/backups/pre-restore-<time>.zip`. The zip contains the login secret: keep it private.
 
+### Backup or export?
+
+| | Backup zip | Config export (JSON) |
+|---|---|---|
+| Contains | The whole database and the login secret | Settings and users (role, favorites, preferences, SSO links) |
+| Passwords | Hashes (inside the database) | Hashes only if you tick **Include password hashes**; otherwise one-time passwords on import |
+| Never included | - | Login secret, playlist keys, SSO client secret, 2FA secrets and recovery codes (set up 2FA again) |
+| Use it to | Restore the same server exactly (people stay signed in) | Move to a new install, clone settings, or review them |
+| How | Settings → Backup, `backend.cli backup` / `restore` (TunerDeck stopped) | Settings → Backup → Export / Import, `backend.cli export-config` / `import-config` (while running or not) |
+
+Import has two modes. **Merge** adds users that are missing and updates settings; existing users stay unless you choose to overwrite matching users. **Replace** also removes users that are not in the file, but never the admin doing the import and never the last admin. A backup (`/data/backups/pre-import-<time>.zip`) is saved before anything changes, and settings pinned by environment variables are skipped. The file contains hashes only if you asked for them: treat it as sensitive.
+
+```bash
+docker exec tunerdeck python -m backend.cli export-config -o /data/config.json            # add --include-password-hashes if wanted
+docker exec tunerdeck python -m backend.cli import-config /data/config.json --mode merge  # or --mode replace, --yes to skip the question
+```
+
 ```bash
 # reset a password
 docker exec tunerdeck python -m backend.cli reset-password admin 'new-password'

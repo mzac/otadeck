@@ -6,14 +6,20 @@ import tempfile
 import time
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, Request
-from fastapi.responses import FileResponse
+import json
+import logging
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import FileResponse, Response
+from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.background import BackgroundTask
 
 from backend import backup as backup_mod
-from backend import config
+from backend import config, configio
 from backend.api.streams import _effective_limit
 from backend.auth import require_admin, require_permission
+from backend.database import get_db
 from backend.deps import get_pool, get_settings, get_streams
 from backend.hdhomerun.client import DeviceError
 from backend.hdhomerun.pool import DevicePool
@@ -161,3 +167,77 @@ async def download_backup(_admin: Principal = Depends(require_admin)):
         headers={"Cache-Control": "no-store"},
         background=BackgroundTask(shutil.rmtree, tmp, ignore_errors=True),
     )
+
+
+logger = logging.getLogger("tunerdeck.audit")
+
+
+@router.get("/config/export")
+async def export_config(
+    include_password_hashes: bool = False,
+    db: AsyncSession = Depends(get_db),
+    admin: Principal = Depends(require_admin),
+):
+    """Settings and users as a versioned JSON file. Password hashes only when asked; secrets never."""
+    data = await configio.export_config(db, include_password_hashes)
+    logger.info("audit: %s exported the config (password hashes: %s)", admin.username, include_password_hashes)
+    return Response(
+        json.dumps(data, indent=2),
+        media_type="application/json",
+        headers={
+            "Content-Disposition": f'attachment; filename="{configio.export_filename()}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+class ImportRequest(BaseModel):
+    config: dict
+    mode: str = "merge"
+    overwrite_users: bool = False
+
+
+@router.post("/config/import/preview")
+async def import_preview(
+    body: ImportRequest, db: AsyncSession = Depends(get_db), admin: Principal = Depends(require_admin)
+):
+    try:
+        plan = await configio.make_plan(db, body.config, body.mode, body.overwrite_users, admin.user.id)
+    except configio.ConfigError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    return plan.preview()
+
+
+@router.post("/config/import")
+async def import_apply(
+    body: ImportRequest,
+    db: AsyncSession = Depends(get_db),
+    admin: Principal = Depends(require_admin),
+    manager: StreamManager = Depends(get_streams),
+):
+    """Apply an import after saving an automatic backup. New users without a hash get a one-time password
+    in the response (shown once)."""
+    try:
+        result = await configio.apply_import(db, body.config, body.mode, body.overwrite_users, admin.user.id)
+    except configio.ConfigError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    logger.info(
+        "audit: %s imported a config (%s): +%d ~%d -%d users",
+        admin.username,
+        body.mode,
+        len(result.added),
+        len(result.updated),
+        len(result.removed),
+    )
+    for name in result.removed:
+        await manager.stop_user(name)
+    if result.guests_disabled:
+        await manager.stop_guests()
+    return {
+        "backup": result.backup,
+        "added": result.added,
+        "updated": result.updated,
+        "removed": result.removed,
+        "settings_changed": result.settings_changed,
+        "new_passwords": result.new_passwords,
+    }

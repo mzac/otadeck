@@ -40,6 +40,22 @@ const json = (method: string, body?: unknown): RequestInit => ({ method, body: b
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
+export interface ConfigPreview {
+  mode: string
+  can_apply: boolean
+  warnings: string[]
+  users: { add: string[]; update: string[]; keep: string[]; remove: string[]; protected: string[]; skipped: string[]; new_without_password: string[] }
+  settings: { change: { key: string; from: unknown; to: unknown }[]; skipped: { key: string; reason: string }[] }
+}
+export interface ConfigImportResult {
+  backup: string | null
+  added: string[]
+  updated: string[]
+  removed: string[]
+  settings_changed: string[]
+  new_passwords: { username: string; password: string }[]
+}
+
 export type Role = 'admin' | 'viewer'
 export type ViewAsRole = 'viewer' | 'guest'
 export type Permission = 'watch' | 'favorites' | 'playlists' | 'streams' | 'account' | 'preferences' | 'device_info' | 'admin'
@@ -298,6 +314,11 @@ export const api = {
     const url = `/api/streams/${id}/stop`
     if (!navigator.sendBeacon?.(url)) fetch(url, { method: 'POST', credentials: 'include', keepalive: true }).catch(() => {})
   },
+
+  configImportPreview: (config: unknown, mode: string, overwrite_users: boolean) =>
+    request<ConfigPreview>('/api/system/config/import/preview', json('POST', { config, mode, overwrite_users })),
+  configImport: (config: unknown, mode: string, overwrite_users: boolean) =>
+    request<ConfigImportResult>('/api/system/config/import', json('POST', { config, mode, overwrite_users })),
 
   settings: () => request<Settings>('/api/settings'),
   saveSettings: (s: Partial<Settings>) => request<Settings>('/api/settings', json('PUT', s)),

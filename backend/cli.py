@@ -6,6 +6,8 @@
     python -m backend.cli list-users
     python -m backend.cli backup [PATH]
     python -m backend.cli restore BACKUP.zip
+    python -m backend.cli export-config [--include-password-hashes] [-o FILE]
+    python -m backend.cli import-config FILE [--mode merge|replace] [--yes]
 
 Inside Docker:  docker compose exec tunerdeck python -m backend.cli list-users
 """
@@ -180,6 +182,89 @@ def restore(
     if safety:
         console.print(f"Your previous data was saved to {safety}")
     console.print("[green]Restored. Start TunerDeck again.[/green]")
+
+
+@app.command()
+def export_config(
+    include_password_hashes: bool = typer.Option(
+        False, "--include-password-hashes", help="Include password hashes (sensitive)"
+    ),
+    output: Path = typer.Option(None, "-o", "--output", help="File to write (default: print to stdout)"),
+):
+    """Export settings and users as JSON. Secrets (login secret, playlist keys, SSO client secret, 2FA) are never included."""
+    import json
+
+    from backend import configio
+
+    async def run() -> str:
+        await init_db()
+        async with AsyncSessionLocal() as db:
+            return json.dumps(await configio.export_config(db, include_password_hashes), indent=2)
+
+    text = asyncio.run(run())
+    if output is None:
+        typer.echo(text)
+        return
+    output.write_text(text)
+    os.chmod(output, 0o600)
+    console.print(
+        f"[green]Config saved to {output}[/green]"
+        + (" (contains password hashes: keep it private)" if include_password_hashes else "")
+    )
+
+
+@app.command()
+def import_config(
+    file: Path = typer.Argument(..., exists=True, dir_okay=False, help="File from export-config"),
+    mode: str = typer.Option(
+        "merge", help="merge (add missing users, update settings) or replace (also remove other users)"
+    ),
+    overwrite_users: bool = typer.Option(
+        False, "--overwrite-users", help="Merge: also update users that already exist"
+    ),
+    yes: bool = typer.Option(False, "--yes", help="Don't ask for confirmation"),
+):
+    """Import settings and users from an export file. A backup is saved first."""
+    import json
+
+    from backend import configio
+
+    if mode not in configio.MODES:
+        raise typer.BadParameter("mode must be merge or replace")
+    try:
+        data = json.loads(file.read_text())
+    except (OSError, ValueError) as exc:
+        console.print(f"[red]Can't read the file: {exc}[/red]")
+        raise typer.Exit(1)
+
+    async def run() -> None:
+        await init_db()
+        async with AsyncSessionLocal() as db:
+            try:
+                plan = await configio.make_plan(db, data, mode, overwrite_users)
+            except configio.ConfigError as exc:
+                console.print(f"[red]{exc}[/red]")
+                raise typer.Exit(1)
+            for w in plan.warnings:
+                console.print(f"[yellow]Warning: {w}[/yellow]")
+            console.print(
+                f"Users: add {len(plan.users_add)}, update {len(plan.users_update)}, remove {len(plan.users_remove)}. "
+                f"Settings changed: {len(plan.settings_change)}, skipped (pinned): {len(plan.settings_skipped)}."
+            )
+            if not plan.can_apply:
+                raise typer.Exit(1)
+            if not yes and not typer.confirm("Apply?"):
+                raise typer.Exit(1)
+            result = await configio.apply_import(db, data, mode, overwrite_users)
+            console.print(f"[green]Imported.[/green] Backup saved as {result.backup}")
+            for p in result.new_passwords:
+                console.print(
+                    f"One-time password for {p['username']}: {p['password']} (they must change it at first sign-in)"
+                )
+            if result.new_passwords:
+                console.print("Two-factor sign-in is not part of an export: users set it up again.")
+
+    asyncio.run(run())
 
 
 if __name__ == "__main__":
