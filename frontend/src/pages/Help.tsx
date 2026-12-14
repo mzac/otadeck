@@ -121,8 +121,18 @@ const TOPICS: Topic[] = [
           For fun: <Link className="text-accent hover:underline" to="/settings/appearance">Settings → Appearance</Link> →{' '}
           <i>Retro TV mode</i> shows each picture on an old 4:3 tube TV, cropped to fit, with scanlines and a little grain. When a
           tile starts or changes channel you get a short burst of static and a green channel number in the corner for a few
-          seconds, like old Sony sets. Captions and buttons stay sharp on top. It is off by default, remembered per device, and
-          the grain stops moving if your device asks for reduced motion.
+          seconds, like old Sony sets. Captions and buttons stay sharp on top. It is off by default and remembered per device.
+          <br />
+          Pick a look with the preset chips (<i>Classic</i>, <i>Clean 80s Trinitron</i>, <i>Worn 70s set</i>, <i>VHS night</i>), or open{' '}
+          <i>Customize effects</i> to set each effect yourself: scanlines, phosphor mask, glow, tube curve, snow, flicker and hum bar,
+          VHS tracking, colour (normal, warm, washed-out), plus <i>vertical hold</i> and <i>horizontal hold</i>. Every slider goes from
+          0 (off) to 100. With a hold slider up, the picture is steady most of the time, rolls once on every channel change, and now
+          and then slips sideways or rolls up, then locks again (the higher, the more often). You can also turn the 4:3 screen, the
+          channel-change static, the on-screen display (channel number, MUTE, volume) and the power-on warm-up on or off. The preview
+          in Settings uses colour bars, not a real channel. Changing any control switches the preset to <i>Custom</i>.
+          <br />
+          If your device asks for reduced motion, the moving effects (hold, flicker, grain, tracking, static, warm-up) stay off.
+          On iPhone, fullscreen uses the system player, so the effects only show in the page, not in fullscreen.
         </Q>
         <Q q="Use less data on mobile">
           <Link className="text-accent hover:underline" to="/settings/playback">Settings → Playback</Link> →{' '}

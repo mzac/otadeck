@@ -30,7 +30,9 @@ import { api, DeviceInfo, Permission, ViewAsRole, LineupStatus, ManagedUser, Pro
 import { useAuth } from '../store/auth'
 import { useTv } from '../store/tv'
 import { CaptionMode, useWatch } from '../store/watch'
-import { GridMode, ThemeMode, useGridMode, useRetro, useTheme } from '../store/theme'
+import { GridMode, RetroSlider, RetroValues, FX_PRESETS, ThemeMode, useGridMode, useRetro, useRetroFx, useTheme } from '../store/theme'
+import { RetroPreview } from '../components/RetroPreview'
+import { useReducedMotion } from '../components/RetroEffect'
 import { ChangePasswordModal } from '../components/ChangePasswordModal'
 import { TwoFactorPanel } from '../components/TwoFactor'
 import { ExternalAppsSection } from '../components/ExternalApps'
@@ -291,7 +293,110 @@ function AppearanceSection() {
           Shows the picture on an old-style 4:3 tube screen with scanlines and grain, plus a green channel number in the corner when a channel starts, like old Sony TVs. Only changes how it looks; remembered on this device only.
         </p>
       </div>
+      {retro && <RetroFxControls />}
     </Section>
+  )
+}
+
+const FX_SLIDERS: { key: RetroSlider; label: string; hint: string }[] = [
+  { key: 'scan', label: 'Scanlines', hint: 'Dark lines between the picture lines' },
+  { key: 'mask', label: 'Phosphor mask', hint: 'Fine red, green and blue stripes' },
+  { key: 'glow', label: 'Glow', hint: 'Bright, punchy colour with a soft bloom' },
+  { key: 'curve', label: 'Tube curve', hint: 'Round corners, dark edges, a glare spot' },
+  { key: 'snow', label: 'Snow', hint: 'Grain, like a weak signal' },
+  { key: 'flicker', label: 'Flicker and hum bar', hint: 'Slight shimmer and a dark band drifting up' },
+  { key: 'vhold', label: 'Vertical hold', hint: 'The picture rolls up now and then, and on every channel change' },
+  { key: 'hhold', label: 'Horizontal hold', hint: 'The picture leans sideways now and then, then snaps back' },
+  { key: 'vhs', label: 'VHS tracking', hint: 'A noisy band at the bottom, and a bar that travels up' },
+]
+const FX_TOGGLES: { key: 'screen43' | 'burst' | 'osd' | 'warmup'; label: string }[] = [
+  { key: 'screen43', label: '4:3 tube screen (off: full widescreen picture)' },
+  { key: 'burst', label: 'Static when the channel changes' },
+  { key: 'osd', label: 'On-screen display (channel number, MUTE, volume)' },
+  { key: 'warmup', label: 'Power-on warm-up' },
+]
+
+function RetroFxControls() {
+  const { preset, values, setPreset, set } = useRetroFx()
+  const reduced = useReducedMotion()
+  const [poke, setPoke] = useState(0)
+  const [channel, setChannel] = useState(7)
+  const [changes, setChanges] = useState(0)
+  const slipOnRelease = (key: RetroSlider) => { if (key === 'vhold' || key === 'hhold') setPoke((n) => n + 1) }
+  return (
+    <div className="space-y-3" data-testid="retro-fx">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Retro TV presets">
+        {FX_PRESETS.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            aria-pressed={preset === p.id}
+            onClick={() => setPreset(p.id)}
+            className={`rounded-full border px-3 py-1.5 text-sm min-h-[36px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+              preset === p.id ? 'border-accent bg-accent/15' : 'border-surface-4 text-muted hover:text-gray-100'
+            }`}
+          >
+            {p.label}
+          </button>
+        ))}
+        {preset === 'custom' && (
+          <span className="rounded-full border border-accent bg-accent/15 px-3 py-1.5 text-sm min-h-[36px]">Custom</span>
+        )}
+      </div>
+      {reduced && (
+        <p className="text-xs text-warning" data-testid="retro-reduced-note">
+          Your device asks for reduced motion, so moving effects (hold, flicker, grain, tracking, static, warm-up) are off. Scanlines, mask, curve and the on-screen display still show.
+        </p>
+      )}
+      <details className="rounded-lg border border-surface-4" data-testid="retro-customize">
+        <summary className="cursor-pointer px-3 py-2 text-sm font-medium min-h-[44px] flex items-center">Customize effects</summary>
+        <div className="grid gap-4 p-3 lg:grid-cols-[minmax(0,24rem)_1fr]">
+          <div className="sticky top-0 z-10 bg-surface-2 pb-2 lg:top-4 lg:self-start">
+            <RetroPreview fx={values} poke={poke} channel={channel + changes} />
+            <button type="button" className="btn-ghost mt-2" onClick={() => { setChanges((n) => n + 1); setChannel((c) => (c % 60) + 1) }}>
+              Change channel
+            </button>
+          </div>
+          <div className="space-y-3 min-w-0">
+            {FX_SLIDERS.map((s) => (
+              <div key={s.key}>
+                <div className="flex justify-between text-sm">
+                  <label htmlFor={`fx-${s.key}`}>{s.label}</label>
+                  <span className="text-muted tabular-nums">{values[s.key] === 0 ? 'Off' : values[s.key]}</span>
+                </div>
+                <input
+                  id={`fx-${s.key}`}
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={10}
+                  className="w-full h-11 accent-accent"
+                  value={values[s.key]}
+                  onChange={(e) => set(s.key, Number(e.target.value))}
+                  onPointerUp={() => slipOnRelease(s.key)}
+                  onKeyUp={() => slipOnRelease(s.key)}
+                />
+                <p className="text-xs text-muted">{s.hint}</p>
+              </div>
+            ))}
+            <div>
+              <label className="label" htmlFor="fx-color">Colour</label>
+              <select id="fx-color" className="input" value={values.color} onChange={(e) => set('color', e.target.value as RetroValues['color'])}>
+                <option value="normal">Normal</option>
+                <option value="warm">Warm</option>
+                <option value="washed">Washed-out</option>
+              </select>
+            </div>
+            {FX_TOGGLES.map((t) => (
+              <label key={t.key} className="flex items-center gap-2 text-sm cursor-pointer min-h-[44px]">
+                <input type="checkbox" className="w-4 h-4 accent-accent" checked={values[t.key]} onChange={(e) => set(t.key, e.target.checked)} />
+                {t.label}
+              </label>
+            ))}
+          </div>
+        </div>
+      </details>
+    </div>
   )
 }
 

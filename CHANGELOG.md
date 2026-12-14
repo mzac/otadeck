@@ -4,6 +4,9 @@ All notable changes are documented here. This project follows [Semantic Versioni
 
 ## [Unreleased]
 
+### Added
+- **Retro TV effects menu** (Settings → Appearance, with Retro TV mode on): four presets (Classic, Clean 80s Trinitron, Worn 70s set, VHS night) plus *Customize effects* with a live preview and a 0-100 slider per effect: scanlines, phosphor mask, glow, tube curve, snow, flicker and hum bar, VHS tracking, and new **vertical hold** and **horizontal hold** (the picture is steady, rolls on a channel change and slips now and then). Also colour (normal, warm, washed-out), and switches for the 4:3 screen, channel-change static, on-screen display (now also MUTE and volume) and power-on warm-up. Moving effects are switched off when the device asks for reduced motion. The default look is unchanged.
+
 ### Security
 - **Trusted proxies**: the image no longer trusts `X-Forwarded-For` from everyone (it ran uvicorn with `--forwarded-allow-ips "*"`, so any client could fake its IP and dodge the login throttle). New `TRUSTED_PROXIES` (IPs/CIDRs, default empty = ignore proxy headers). **If you run behind a reverse proxy, set it** (e.g. `172.16.0.0/12`), otherwise all users share the proxy's IP for login throttling. Examples and the Kubernetes ConfigMap are updated.
 

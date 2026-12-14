@@ -31,7 +31,7 @@
 - **Two-factor sign-in.** Optional authenticator-app codes (TOTP) for password accounts, with recovery codes; admins can require it for admins and reset it for users. Lost everything? `python -m backend.cli reset-2fa <user>`.
 - **Accounts.** Every viewer signs in. *Admins* manage the tuners and users; *viewers* just watch. Admins can use **View as viewer / guest** to see what others see, and can't lock themselves (or the last admin) out.
 - **Favorites, search, dark/light/match-device theme**, and "Add to Home Screen" on phones. Star channels in the list or the guide; favorites follow your account, while quality, captions and theme are remembered per device.
-- **Retro TV mode.** Optional, per device (Settings → Appearance): pictures on an old 4:3 tube screen with scanlines, grain and a green channel number in the corner, like old Sony TVs. Pure CSS, no extra CPU.
+- **Retro TV mode.** Optional, per device (Settings → Appearance): pictures on an old 4:3 tube screen with scanlines, grain and a green channel number in the corner, like old Sony TVs. Four presets plus per-effect sliders (scanlines, phosphor mask, glow, tube curve, snow, flicker, VHS tracking, vertical and horizontal hold, colour). Pure CSS, no extra CPU.
 
   <img src="docs/images/retro.png" alt="Retro TV mode: 4:3 picture with scanlines and a green channel number" width="600">
 
