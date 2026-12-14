@@ -5,7 +5,7 @@ admin in Settings → Sign-in is used. The client secret is write-only: nothing 
 
 Flow: `start_login` builds the provider URL and a short-lived signed state cookie (state, nonce, PKCE verifier);
 `finish_login` exchanges the code and validates the ID token (signature via the provider's JWKS, iss, aud, exp,
-nonce); `resolve_user` maps the provider account to a TunerDeck user (and applies the group rules).
+nonce); `resolve_user` maps the provider account to an OTADeck user (and applies the group rules).
 Every failure is an `OidcError` whose message is safe to show on the sign-in page.
 """
 
@@ -31,7 +31,7 @@ from backend import config
 from backend.auth import hash_password
 from backend.models import OidcIdentity, Setting, User
 
-logger = logging.getLogger("tunerdeck.audit")
+logger = logging.getLogger("otadeck.audit")
 
 STATE_COOKIE = "td_oidc_state"
 CALLBACK_PATH = "/api/auth/oidc/callback"
@@ -373,7 +373,7 @@ async def _verify_id_token(s: OidcSettings, doc: dict, token: str, nonce: str) -
         raise OidcError("The sign-in token is not valid.") from exc
     alg = header.get("alg")
     if alg not in ALGORITHMS:
-        raise OidcError("The sign-in token uses a signature type TunerDeck doesn't accept.")
+        raise OidcError("The sign-in token uses a signature type OTADeck doesn't accept.")
     try:
         try:
             claims = _decode(s, doc, token, await _jwk_for(doc["jwks_uri"], header.get("kid"), alg), alg)
@@ -468,11 +468,11 @@ async def _active_admins(db: AsyncSession) -> int:
 
 
 async def resolve_user(db: AsyncSession, s: OidcSettings, claims: dict) -> User:
-    """The TunerDeck user for a validated ID token, creating or linking one as the settings allow."""
+    """The OTADeck user for a validated ID token, creating or linking one as the settings allow."""
     issuer, subject = s.issuer, claims["sub"]
     groups = groups_of(claims, s.groups_claim)
     if s.allowed_groups and not set(groups) & set(s.allowed_groups):
-        raise OidcError("Your account isn't in a group that may use TunerDeck. Ask your admin for access.")
+        raise OidcError("Your account isn't in a group that may use OTADeck. Ask your admin for access.")
     wanted = clean_username(claim_value(claims, s.username_claim) or claims.get("email"), subject)
 
     identity = (
@@ -510,10 +510,10 @@ async def _link_or_create(db: AsyncSession, s: OidcSettings, issuer: str, subjec
                 .where(OidcIdentity.issuer == issuer, OidcIdentity.user_id == user.id)
             )
             if other:
-                raise OidcError("That TunerDeck account is already linked to a different provider account.")
+                raise OidcError("That OTADeck account is already linked to a different provider account.")
     if user is None:
         if not s.auto_create:
-            raise OidcError("You don't have a TunerDeck account yet. Ask your admin to add you.")
+            raise OidcError("You don't have an OTADeck account yet. Ask your admin to add you.")
         user = User(
             username=await _unique_username(db, wanted),
             hashed_password=hash_password(secrets.token_urlsafe(32)),  # nobody knows it: provider sign-in only

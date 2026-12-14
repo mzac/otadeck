@@ -20,7 +20,7 @@ from backend.database import get_db
 from backend.permissions import ACCOUNT, Principal
 from backend.settings_store import require_2fa_for_admins
 
-logger = logging.getLogger("tunerdeck.audit")
+logger = logging.getLogger("otadeck.audit")
 
 router = APIRouter(prefix="/api/auth/2fa", tags=["two-factor"])
 

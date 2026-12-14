@@ -1,6 +1,6 @@
 import { withBase } from './base'
 
-// Typed fetch client for the TunerDeck API. Auth is an httpOnly cookie, so
+// Typed fetch client for the OTADeck API. Auth is an httpOnly cookie, so
 // every request just needs `credentials: 'include'`.
 
 export class ApiError extends Error {

@@ -47,9 +47,9 @@ export function Layout() {
     return () => { window.clearInterval(tick); document.removeEventListener('visibilitychange', onVisible) }
   }, [])
 
-  // Admins get a nudge when TunerDeck or the HDHomeRun firmware can be updated.
+  // Admins get a nudge when OTADeck or the HDHomeRun firmware can be updated.
   const updates = [
-    version?.update_available && version.latest ? `TunerDeck ${version.latest.version}` : null,
+    version?.update_available && version.latest ? `OTADeck ${version.latest.version}` : null,
     // one entry per device with a firmware update waiting
     ...(device?.devices ?? []).filter((d) => d.firmware_update).map((d) => `${d.FriendlyName ?? d.name} firmware`),
   ].filter(Boolean)
@@ -122,7 +122,7 @@ export function Layout() {
               className={`text-xs px-2 py-1 rounded-full border tabular-nums ${
                 activeStreams >= streamLimit ? 'border-warning/50 text-warning' : 'border-surface-4 text-muted'
               }`}
-              title={`Tuners TunerDeck is using (all users) out of the most it may use. Viewers on the same channel share one tuner.${tunersFree != null ? ` Your HDHomeRun${(device?.devices?.length ?? 1) > 1 ? 's have' : ' has'} ${tunersFree} ${tunersFree === 1 ? 'tuner' : 'tuners'} free right now, counting TVs and other apps.` : ''}`}
+              title={`Tuners OTADeck is using (all users) out of the most it may use. Viewers on the same channel share one tuner.${tunersFree != null ? ` Your HDHomeRun${(device?.devices?.length ?? 1) > 1 ? 's have' : ' has'} ${tunersFree} ${tunersFree === 1 ? 'tuner' : 'tuners'} free right now, counting TVs and other apps.` : ''}`}
             >
               {activeStreams}/{streamLimit}
               <span className="hidden sm:inline"> tuners</span>

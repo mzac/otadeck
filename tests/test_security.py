@@ -21,7 +21,7 @@ from tests.test_pool import boxes, routed_manager  # noqa: F401  (fixtures)
 from tests.test_two_factor import code, enable_2fa, step_one, step_two
 
 CRAFTED = {
-    "format": "tunerdeck-config",
+    "format": "otadeck-config",
     "version": 1,
     "settings": {"app": {"guest_access": True}},
     "users": [{"username": "mallory", "role": "admin", "is_active": True}],

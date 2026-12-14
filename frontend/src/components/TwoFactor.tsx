@@ -10,10 +10,10 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
   const [copied, setCopied] = useState(false)
   const text = codes.join('\n')
   function download() {
-    const url = URL.createObjectURL(new Blob([`TunerDeck recovery codes\nEach code works once.\n\n${text}\n`], { type: 'text/plain' }))
+    const url = URL.createObjectURL(new Blob([`OTADeck recovery codes\nEach code works once.\n\n${text}\n`], { type: 'text/plain' }))
     const a = document.createElement('a')
     a.href = url
-    a.download = 'tunerdeck-recovery-codes.txt'
+    a.download = 'otadeck-recovery-codes.txt'
     a.click()
     URL.revokeObjectURL(url)
   }

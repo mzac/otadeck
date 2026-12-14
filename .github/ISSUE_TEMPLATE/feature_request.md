@@ -8,4 +8,4 @@ labels: enhancement
 
 **Why does it matter to you?**
 
-TunerDeck tries to stay very simple. Ideas that make it easier to use are the most welcome.
+OTADeck tries to stay very simple. Ideas that make it easier to use are the most welcome.

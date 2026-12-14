@@ -513,8 +513,8 @@ def test_migration_single_host_to_list_on_upgrade(tmp_path):
     from pathlib import Path
 
     root = Path(__file__).resolve().parent.parent
-    shutil.copy(Path(__file__).parent / "fixtures" / "v0.1.0.db", tmp_path / "tunerdeck.db")
-    con = sqlite3.connect(tmp_path / "tunerdeck.db")
+    shutil.copy(Path(__file__).parent / "fixtures" / "v0.1.0.db", tmp_path / "otadeck.db")
+    con = sqlite3.connect(tmp_path / "otadeck.db")
     con.executemany(
         "INSERT INTO settings (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)",
         [("hdhomerun_host", "192.168.0.38"), ("hdhomerun_port", "8080"), ("max_streams", "2")],
@@ -539,7 +539,7 @@ asyncio.run(main())
     hosts, host, port, cap, endpoints = json.loads(r.stdout.strip().splitlines()[-1])
     assert hosts == ["192.168.0.38:8080"] and host == "192.168.0.38" and port == 8080 and cap == 2
     assert endpoints == [["192.168.0.38", 8080]]
-    rows = dict(sqlite3.connect(tmp_path / "tunerdeck.db").execute("SELECT key, value FROM settings").fetchall())
+    rows = dict(sqlite3.connect(tmp_path / "otadeck.db").execute("SELECT key, value FROM settings").fetchall())
     assert "hdhomerun_host" not in rows and "hdhomerun_port" not in rows
 
 

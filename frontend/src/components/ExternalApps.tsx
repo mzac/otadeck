@@ -118,7 +118,7 @@ export function ExternalAppsSection() {
                 <Power className="w-4 h-4" /> Turn off
               </button>
               <p className="text-xs text-muted basis-full">
-                Links contain your private key, so treat them like a password. They use the address you opened TunerDeck
+                Links contain your private key, so treat them like a password. They use the address you opened OTADeck
                 on. Admins can set <code className="font-mono">PUBLIC_URL</code> if players should use a different one.
               </p>
             </div>

@@ -48,7 +48,7 @@ class Setting(Base):
 
 
 class OidcIdentity(Base):
-    """A person's account at a single sign-on provider: (issuer, subject) -> TunerDeck user."""
+    """A person's account at a single sign-on provider: (issuer, subject) -> OTADeck user."""
 
     __tablename__ = "oidc_identities"
     __table_args__ = (UniqueConstraint("issuer", "subject", name="uq_oidc_issuer_subject"),)

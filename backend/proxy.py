@@ -19,11 +19,11 @@ import logging
 from fastapi import FastAPI
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-logger = logging.getLogger("tunerdeck")
+logger = logging.getLogger("otadeck")
 
 # Where the TCP peer is kept before X-Forwarded-For rewrites scope["client"]. Home Assistant sign-in must look at
 # the real connection (the Supervisor's ingress proxy), never at an address a client or another proxy claims.
-PEER_KEY = "tunerdeck.tcp_peer"
+PEER_KEY = "otadeck.tcp_peer"
 
 
 class TrustedProxyHeaders:

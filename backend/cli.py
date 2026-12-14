@@ -9,7 +9,7 @@
     python -m backend.cli export-config [--include-password-hashes] [-o FILE]
     python -m backend.cli import-config FILE [--mode merge|replace] [--yes]
 
-Inside Docker:  docker compose exec tunerdeck python -m backend.cli list-users
+Inside Docker:  docker compose exec otadeck python -m backend.cli list-users
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ def _drop_root() -> None:
 
 _drop_root()
 
-app = typer.Typer(help="TunerDeck admin CLI", no_args_is_help=True)
+app = typer.Typer(help="OTADeck admin CLI", no_args_is_help=True)
 console = Console()
 
 
@@ -97,7 +97,7 @@ async def _list() -> None:
     await init_db()
     async with AsyncSessionLocal() as db:
         users = (await db.execute(select(User).order_by(User.id))).scalars().all()
-    table = Table(title="TunerDeck users")
+    table = Table(title="OTADeck users")
     for col in ("ID", "Username", "Role", "Active", "2FA"):
         table.add_column(col)
     for u in users:
@@ -165,11 +165,11 @@ def restore(
     zip_file: Path = typer.Argument(..., exists=True, dir_okay=False, help="Backup zip"),
     force: bool = typer.Option(False, "--force", help="Restore even if the server seems to be running"),
 ):
-    """Restore the database and login secret from a backup zip. Stop TunerDeck first."""
+    """Restore the database and login secret from a backup zip. Stop OTADeck first."""
     from backend import backup as backup_mod
 
     if _server_running() and not force:
-        console.print("[red]TunerDeck seems to be running. Stop it first (docker compose stop), or use --force.[/red]")
+        console.print("[red]OTADeck seems to be running. Stop it first (docker compose stop), or use --force.[/red]")
         raise typer.Exit(1)
     try:
         safety = backup_mod.restore_backup(zip_file)
@@ -181,7 +181,7 @@ def restore(
         raise typer.Exit(1)
     if safety:
         console.print(f"Your previous data was saved to {safety}")
-    console.print("[green]Restored. Start TunerDeck again.[/green]")
+    console.print("[green]Restored. Start OTADeck again.[/green]")
 
 
 @app.command()

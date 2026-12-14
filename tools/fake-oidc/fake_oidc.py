@@ -1,10 +1,10 @@
-"""A tiny OpenID Connect provider for developing and testing TunerDeck's single sign-on.
+"""A tiny OpenID Connect provider for developing and testing OTADeck's single sign-on.
 
 Not secure on purpose: anyone who can reach it can sign in as any test user.
 
     cd tools/fake-oidc && uvicorn fake_oidc:app --host 127.0.0.1 --port 5601
 
-Settings (environment): FAKE_OIDC_ISSUER (default http://127.0.0.1:5601), FAKE_OIDC_CLIENT_ID (tunerdeck-test),
+Settings (environment): FAKE_OIDC_ISSUER (default http://127.0.0.1:5601), FAKE_OIDC_CLIENT_ID (otadeck-test),
 FAKE_OIDC_CLIENT_SECRET (test-secret). Register http://127.0.0.1:<app port>/api/auth/oidc/callback as redirect URI.
 """
 
@@ -33,7 +33,7 @@ USERS = {
 
 def create_app(issuer: str | None = None, client_id: str | None = None, client_secret: str | None = None) -> FastAPI:
     issuer = (issuer or os.getenv("FAKE_OIDC_ISSUER", "http://127.0.0.1:5601")).rstrip("/")
-    client_id = client_id or os.getenv("FAKE_OIDC_CLIENT_ID", "tunerdeck-test")
+    client_id = client_id or os.getenv("FAKE_OIDC_CLIENT_ID", "otadeck-test")
     client_secret = client_secret or os.getenv("FAKE_OIDC_CLIENT_SECRET", "test-secret")
     app = FastAPI(title="fake-oidc")
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)

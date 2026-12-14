@@ -8,7 +8,7 @@ user can create a personal *playlist key*. It appears in the URLs:
     /m3u/{key}/guide.xml             XMLTV guide (referenced from the M3U)
     /m3u/{key}/stream/{channel}.ts   one live channel as MPEG-TS
 
-Streams go through TunerDeck: they share one tuner per channel with every other
+Streams go through OTADeck: they share one tuner per channel with every other
 viewer, show up under Active streams, work through a reverse proxy, and stop when the key is
 revoked. `?quality=source` (default) passes the original broadcast through with
 no CPU cost; `low|medium|high` transcodes to H.264/AAC for phones or remote use.
@@ -184,10 +184,10 @@ async def _m3u(
         attrs = [f'tvg-id="{num}"', f'tvg-chno="{num}"', f'tvg-name="{name}"']
         if logos.get(num):
             attrs.append(f'tvg-logo="{_m3u_attr(logos[num])}"')
-        attrs.append(f'group-title="{"Favorites" if num in favs else "TunerDeck"}"')
+        attrs.append(f'group-title="{"Favorites" if num in favs else "OTADeck"}"')
         lines.append(f"#EXTINF:-1 {' '.join(attrs)},{name}")
         lines.append(f"{links['stream_base']}/{num}.ts{suffix}")
-    filename = "tunerdeck-favorites.m3u" if favorites_only else "tunerdeck.m3u"
+    filename = "otadeck-favorites.m3u" if favorites_only else "otadeck.m3u"
     return Response(
         "\n".join(lines) + "\n",
         media_type="audio/x-mpegurl",
@@ -228,7 +228,7 @@ def _xmltv_time(unix: int) -> str:
 
 def build_xmltv(guide: list[dict]) -> bytes:
     """SiliconDust guide JSON → XMLTV. Channel ids match the M3U tvg-id."""
-    tv = ET.Element("tv", {"generator-info-name": "TunerDeck"})
+    tv = ET.Element("tv", {"generator-info-name": "OTADeck"})
     for ch in guide:
         num = str(ch.get("GuideNumber", ""))
         el = ET.SubElement(tv, "channel", {"id": num})

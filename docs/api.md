@@ -1,7 +1,7 @@
 # API
 
 All endpoints are under `/api` and use JSON. Authentication is the `td_session_<8 hex>`
-httpOnly cookie (name derived from the instance's signing key, so several TunerDecks on one host don't
+httpOnly cookie (name derived from the instance's signing key, so several OTADecks on one host don't
 sign each other out; the old name `td_session` is still accepted) set by `POST /api/auth/login`. Interactive docs (OpenAPI) are
 served at **`/api/docs`**.
 
@@ -47,7 +47,7 @@ request bodies over 1 MiB (10 MiB for `/api/system/config/import*`) get **413**.
 
 | Method | Path | Who | Description |
 |---|---|---|---|
-| GET | `/api/streams` | user | `{active, tuners_in_use, tuners_free, limit, viewers, devices, streams: [...], ended: [{id, reason}]}` (your own; admins see all). `limit` = total tuners of the reachable devices, capped by `MAX_STREAMS`. `tuners_free` = idle tuners summed over the devices per their `/status.json` (TVs and other apps count as busy), `null` if unavailable. `devices` = `[{id, name, host, online, tuners, in_use, free}]` (`in_use` = TunerDeck's own). Each stream has `device: {id, name}`, the HDHomeRun serving it. Viewers get `device: null` and `devices: []`, so no device addresses leave the server. `ended` lists your streams stopped on purpose (a guest's tuner given to a family member), kept 5 minutes. Guest streams show as `Guest (ip)` to admins |
+| GET | `/api/streams` | user | `{active, tuners_in_use, tuners_free, limit, viewers, devices, streams: [...], ended: [{id, reason}]}` (your own; admins see all). `limit` = total tuners of the reachable devices, capped by `MAX_STREAMS`. `tuners_free` = idle tuners summed over the devices per their `/status.json` (TVs and other apps count as busy), `null` if unavailable. `devices` = `[{id, name, host, online, tuners, in_use, free}]` (`in_use` = OTADeck's own). Each stream has `device: {id, name}`, the HDHomeRun serving it. Viewers get `device: null` and `devices: []`, so no device addresses leave the server. `ended` lists your streams stopped on purpose (a guest's tuner given to a family member), kept 5 minutes. Guest streams show as `Guest (ip)` to admins |
 | POST | `/api/streams` | user | `{channel: "5.1", quality?: "low"\|"medium"\|"high"}` → 201 `StreamInfo`. 404 unknown channel, 422 DRM, 429 limit reached, `<channel> is only on <device>, and all its tuners are in use` (viewers: `its HDHomeRun`) or `The server is busy` (transcode budget full) or a guest session already has 8 open streams. `quality` in the response is the quality actually served (it differs from the request when the viewer joined an existing encoder; `requested_quality` then says what was asked). `audio_unsupported` is `"AC-4"` for ATSC 3.0 channels, which play video-only |
 | GET | `/api/streams/{id}/signal` | owner/admin | `{tuner}`: the tuner status (signal strength/quality/symbol quality) of the tuner serving this stream, or `null`. Used by Stats for nerds; never contains device ids or addresses |
 | GET | `/api/streams/{id}/index.m3u8` | owner/admin | HLS playlist. The first request waits (≤30 s, including tuner retries) for the stream to start. 410 if the stream died (with the reason) |

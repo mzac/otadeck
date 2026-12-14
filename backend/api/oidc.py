@@ -16,7 +16,7 @@ from backend.auth import create_access_token, require_admin, set_auth_cookie
 from backend.database import get_db
 from backend.permissions import Principal
 
-logger = logging.getLogger("tunerdeck.audit")
+logger = logging.getLogger("otadeck.audit")
 
 router = APIRouter(tags=["sso"])
 

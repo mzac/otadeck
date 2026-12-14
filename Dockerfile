@@ -10,7 +10,7 @@ RUN npm run build            # → /app/static
 FROM python:3.15-slim AS runtime
 
 ARG VERSION=dev
-LABEL org.opencontainers.image.title="TunerDeck" \
+LABEL org.opencontainers.image.title="OTADeck" \
       org.opencontainers.image.description="Watch live TV from your HDHomeRun in any browser" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.version="${VERSION}"
@@ -26,16 +26,16 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ ./backend/
 COPY --from=frontend /app/static ./static/
 
-RUN useradd --uid 1000 --create-home tunerdeck \
+RUN useradd --uid 1000 --create-home otadeck \
     && mkdir -p /data \
-    && chown tunerdeck:tunerdeck /data
+    && chown otadeck:otadeck /data
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
-ENV TUNERDECK_VERSION=${VERSION} \
+ENV OTADECK_VERSION=${VERSION} \
     PUID=1000 \
     PGID=1000 \
     DATA_DIR=/data \
-    HLS_DIR=/tmp/tunerdeck-hls \
+    HLS_DIR=/tmp/otadeck-hls \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
 

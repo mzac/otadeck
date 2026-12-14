@@ -52,8 +52,8 @@ async def test_enable_flow(client):
     await login(client)
     r = await client.post("/api/auth/2fa/setup")
     data = r.json()
-    assert data["otpauth_uri"].startswith("otpauth://totp/TunerDeck:admin?")
-    assert "issuer=TunerDeck" in data["otpauth_uri"]
+    assert data["otpauth_uri"].startswith("otpauth://totp/OTADeck:admin?")
+    assert "issuer=OTADeck" in data["otpauth_uri"]
     assert data["qr_svg"].lstrip().startswith("<svg")
     secret = data["secret"]
     bad = await client.post("/api/auth/2fa/enable", json={"code": "000000" if code(secret) != "000000" else "111111"})
@@ -305,7 +305,7 @@ asyncio.run(main())
     r = _cli(tmp_path, "reset-2fa", "lost")
     assert r.returncode == 0, r.stderr
     row = (
-        sqlite3.connect(tmp_path / "tunerdeck.db")
+        sqlite3.connect(tmp_path / "otadeck.db")
         .execute("SELECT totp_secret, totp_enabled, recovery_codes FROM users WHERE username='lost'")
         .fetchone()
     )
@@ -313,7 +313,7 @@ asyncio.run(main())
 
 
 async def test_upgrade_from_schema_2(tmp_path):
-    db = tmp_path / "tunerdeck.db"
+    db = tmp_path / "otadeck.db"
     con = sqlite3.connect(db)
     con.executescript("""
         CREATE TABLE users (id INTEGER PRIMARY KEY, username VARCHAR(64) NOT NULL UNIQUE,
@@ -336,7 +336,7 @@ async def test_upgrade_from_schema_2(tmp_path):
     assert _user_version(db) == database.LATEST_SCHEMA >= 3
     assert sqlite3.connect(db).execute("SELECT totp_enabled FROM users").fetchone() == (0,)
     folders = list((tmp_path / "backups").glob("pre-upgrade-2-*"))
-    assert len(folders) == 1 and _user_version(folders[0] / "tunerdeck.db") == 2
+    assert len(folders) == 1 and _user_version(folders[0] / "otadeck.db") == 2
 
 
 async def test_gated_admin_with_forced_password_change_can_change_password(client):

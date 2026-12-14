@@ -76,13 +76,13 @@ export function SignInSection() {
           <CopyField value={s.redirect_uri} />
           <p className="text-xs text-muted mt-1">It is built from PUBLIC_URL, or from the address you are using now. Register exactly this.</p>
         </div>
-        {text('issuer', 'Issuer URL', 'The provider’s address, for example https://auth.example.com/application/o/tunerdeck/', 'https://auth.example.com')}
+        {text('issuer', 'Issuer URL', 'The provider’s address, for example https://auth.example.com/application/o/otadeck/', 'https://auth.example.com')}
         {text('client_id', 'Client ID')}
         <div>
           <label className="label" htmlFor="oidc-secret">Client secret{note('client_secret')}</label>
           <input id="oidc-secret" type="password" className="input" autoComplete="new-password" value={d.client_secret} disabled={locked('client_secret')}
             placeholder={s.client_secret_set ? 'Saved. Type a new one to replace it' : ''} onChange={(e) => set('client_secret', e.target.value)} />
-          <p className="text-xs text-muted mt-1">Write-only: TunerDeck never shows it again.</p>
+          <p className="text-xs text-muted mt-1">Write-only: OTADeck never shows it again.</p>
         </div>
         {text('button_label', 'Button name', 'The sign-in page shows “Sign in with …”.', 'SSO')}
         {text('scopes', 'Scopes')}
@@ -113,7 +113,7 @@ export function SignInSection() {
         <label className="flex items-start gap-3 text-sm">
           <input type="checkbox" role="switch" className="mt-1" aria-label="Link existing users by username" checked={d.link_users} onChange={(e) => set('link_users', e.target.checked)} />
           <span><span className="font-medium">Link existing users by username</span>
-            <span className="block text-xs text-muted">A first sign-in whose username matches an existing TunerDeck account signs in to that account. Only turn this on if your provider checks usernames.</span></span>
+            <span className="block text-xs text-muted">A first sign-in whose username matches an existing OTADeck account signs in to that account. Only turn this on if your provider checks usernames.</span></span>
         </label>
         <label className="flex items-start gap-3 text-sm">
           <input type="checkbox" role="switch" className="mt-1" aria-label="Hide password sign-in" checked={d.hide_password} onChange={(e) => set('hide_password', e.target.checked)} />

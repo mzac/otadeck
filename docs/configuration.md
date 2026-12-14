@@ -1,6 +1,6 @@
 # Configuration
 
-TunerDeck is configured with environment variables, and admins can change
+OTADeck is configured with environment variables, and admins can change
 the device settings from **Settings** in the UI.
 
 Precedence: **environment variable → value saved in the UI → default**. A field
@@ -10,9 +10,9 @@ set by an environment variable is read-only in the UI.
 
 | Variable | UI | Default | Description |
 |---|---|---|---|
-| `HDHOMERUN_HOST` | ✅ | — | IP/hostname of the HDHomeRun, or a **comma-separated list** for several: `192.168.1.100,192.168.1.101:8080`. Each entry is `host` or `host:port`. TunerDeck uses all their tuners as one pool. Use **Settings → HDHomeRun → Find devices** if you don't know them. Pinned by the variable = read-only in the UI |
+| `HDHOMERUN_HOST` | ✅ | — | IP/hostname of the HDHomeRun, or a **comma-separated list** for several: `192.168.1.100,192.168.1.101:8080`. Each entry is `host` or `host:port`. OTADeck uses all their tuners as one pool. Use **Settings → HDHomeRun → Find devices** if you don't know them. Pinned by the variable = read-only in the UI |
 | `HDHOMERUN_PORT` | ✅ | `80` | HTTP API port for entries in the list that don't give one. Streams come from the URLs in each device's lineup (normally port 5004) |
-| `MAX_STREAMS` | ✅ | no cap | Optional overall cap on tuners TunerDeck may use, across **all** users and devices (1–32). Without it the limit is the total tuner count of the HDHomeRun devices that answer. Viewers of the same channel share one tuner, so this limits how many *different* channels are open. Use it to leave tuners for TVs and other apps |
+| `MAX_STREAMS` | ✅ | no cap | Optional overall cap on tuners OTADeck may use, across **all** users and devices (1–32). Without it the limit is the total tuner count of the HDHomeRun devices that answer. Viewers of the same channel share one tuner, so this limits how many *different* channels are open. Use it to leave tuners for TVs and other apps |
 | `MAX_TRANSCODES` | | auto | Max concurrent ffmpeg transcodes. Auto (unset or `auto`) = one per tuner, following the tuner limit, so two FLEX 4Ks give 8; set a number to protect a small CPU (one per channel + quality, shared by its viewers, plus each transcoded M3U stream). `0` = unlimited. When full, a viewer of a channel that already has an encoder at another quality joins it (the UI shows the quality it got); anyone else gets `429 The server is busy`. Size RAM and CPU for this number |
 | `GUEST_ACCESS` | ✅ | off (admin decides) | `true`/`false` pins "Watch as guest" on or off and locks the **Guest access** switch in Settings → Users. Unset: the admin switches it in the UI (off by default). The number of tuners guests may use is set in the UI only |
 | `DEFAULT_QUALITY` | ✅ | `medium` | Used when a viewer hasn't picked a quality. `low` = 360p ~0.9 Mbit/s, `medium` = 540p ~1.9 Mbit/s, `high` = 720p ~3.6 Mbit/s |
@@ -20,7 +20,7 @@ set by an environment variable is read-only in the UI.
 | `FFMPEG_PRESET` | | `veryfast` | x264 speed/quality trade-off: `ultrafast`, `superfast`, `veryfast`, `faster`, `fast` |
 | `FFMPEG_THREADS` | | `2` | Threads for each x264 encode, so one transcode can't use every core |
 | `FFMPEG_PATH` | | `ffmpeg` | Path to the ffmpeg binary |
-| `HLS_DIR` | | `/tmp/tunerdeck-hls` | Where live segments are written. Mount a tmpfs here (RAM: it counts toward the container's memory limit; ~15 MB per encoder at medium) |
+| `HLS_DIR` | | `/tmp/otadeck-hls` | Where live segments are written. Mount a tmpfs here (RAM: it counts toward the container's memory limit; ~15 MB per encoder at medium) |
 
 Viewers can override the quality for their own device in **Settings → Playback**.
 
@@ -50,7 +50,7 @@ or turn it off. The key is redacted from the access log.
 | Variable | Default | Description |
 |---|---|---|
 | `UPDATE_CHECK` | `true` | Ask GitHub (`api.github.com`) for the latest release every 6 h and show admins a notice. `false` = never contact GitHub |
-| `UPDATE_CHECK_REPO` | `mzac/tunerdeck` | Repository to check (for forks) |
+| `UPDATE_CHECK_REPO` | `mzac/otadeck` | Repository to check (for forks) |
 
 HDHomeRun firmware status comes from the device itself and needs no setting.
 
@@ -66,7 +66,7 @@ HDHomeRun firmware status comes from the device itself and needs no setting.
 | `JWT_SECRET` | generated | Signing key for sessions. If unset, a random key is created and stored in `/data/.jwt_secret` |
 
 The session cookie is named `td_session_` plus 8 characters derived from `JWT_SECRET`. Browsers share cookies
-between ports on one host, so this keeps several TunerDecks on the same machine (say `:8080` and `:8090`) from
+between ports on one host, so this keeps several OTADecks on the same machine (say `:8080` and `:8090`) from
 signing each other out. Changing the key signs everyone out, as before.
 
 ## Storage and logging
@@ -75,7 +75,7 @@ signing each other out. Changing the key signs everyone out, as before.
 |---|---|---|
 | `DATA_DIR` | `/data` | Persistent data directory |
 | `PUID` / `PGID` | `1000` | Container only: the app drops to this user/group after making `/data` and the HLS folder writable. Ignored when the container is started as non-root (Kubernetes `runAsUser`, `docker --user`) |
-| `DATABASE_PATH` | `$DATA_DIR/tunerdeck.db` | SQLite database file |
+| `DATABASE_PATH` | `$DATA_DIR/otadeck.db` | SQLite database file |
 | `LOG_LEVEL` | `INFO` | `DEBUG` also logs ffmpeg's messages per stream |
 | `TZ` | UTC | Container time zone (log timestamps only; the guide uses the browser's time zone) |
 
@@ -87,12 +87,12 @@ Run as a Home Assistant app, options from `/data/options.json` fill `HDHOMERUN_H
 
 Optional. Let people sign in with Authentik, Keycloak, Authelia, Pocket ID, Google, Microsoft Entra or any other OpenID Connect provider. Set the variables below, or fill in **Settings → Sign-in** (admins). A field set by a variable is locked in the UI. The client secret is write-only: it is never shown again.
 
-Register this **redirect URI** at your provider (Settings → Sign-in shows the exact value): `PUBLIC_URL` + `/api/auth/oidc/callback`, for example `https://tv.example.com/api/auth/oidc/callback`. Without `PUBLIC_URL` it is built from the address of the request (behind a proxy, set `TRUSTED_PROXIES` so the https address is believed). TunerDeck uses the authorization code flow with PKCE (S256) and checks the ID token's signature (RS256/ES256 and similar, from the provider's published keys), issuer, audience, expiry and nonce.
+Register this **redirect URI** at your provider (Settings → Sign-in shows the exact value): `PUBLIC_URL` + `/api/auth/oidc/callback`, for example `https://tv.example.com/api/auth/oidc/callback`. Without `PUBLIC_URL` it is built from the address of the request (behind a proxy, set `TRUSTED_PROXIES` so the https address is believed). OTADeck uses the authorization code flow with PKCE (S256) and checks the ID token's signature (RS256/ES256 and similar, from the provider's published keys), issuer, audience, expiry and nonce.
 
 | Variable | Default | Description |
 |---|---|---|
-| `OIDC_ISSUER` | — | Issuer URL of the provider; `/.well-known/openid-configuration` must be reachable from the TunerDeck server |
-| `OIDC_CLIENT_ID` | — | Client ID registered for TunerDeck |
+| `OIDC_ISSUER` | — | Issuer URL of the provider; `/.well-known/openid-configuration` must be reachable from the OTADeck server |
+| `OIDC_CLIENT_ID` | — | Client ID registered for OTADeck |
 | `OIDC_CLIENT_SECRET` | — | Client secret (confidential client) |
 | `OIDC_SCOPES` | `openid profile email groups` | Scopes to request (`openid` is always added). Google has no `groups` scope: use `openid profile email` |
 | `OIDC_BUTTON_LABEL` | `SSO` | The sign-in page shows "Sign in with *label*" |
@@ -106,7 +106,7 @@ Register this **redirect URI** at your provider (Settings → Sign-in shows the 
 
 Two more switches live only in Settings → Sign-in: **Link existing users by username** (off: a first sign-in never takes over an existing account) and **Hide password sign-in** (takes effect only while at least one active admin has signed in with the provider, so you can't lock yourself out; the password API stays available and `LOCAL_LOGIN=true` shows the form again).
 
-Accounts: each provider account (issuer + subject) is linked to one TunerDeck user. Auto-created users have a random local password nobody knows, so they sign in with the provider only. Disabled users can't sign in. A single-sign-on session skips TunerDeck's own two-factor step and the "Require two-factor for admins" gate: the provider is responsible for that.
+Accounts: each provider account (issuer + subject) is linked to one OTADeck user. Auto-created users have a random local password nobody knows, so they sign in with the provider only. Disabled users can't sign in. A single-sign-on session skips OTADeck's own two-factor step and the "Require two-factor for admins" gate: the provider is responsible for that.
 
 ### Provider examples
 
@@ -118,7 +118,7 @@ Always: redirect URI as above, confidential client, scopes `openid profile email
 - **Pocket ID**: create an OIDC client, copy its ID and secret, issuer is your Pocket ID address. Turn on *Restrict access to user groups* if you want, and use `OIDC_USERNAME_CLAIM=preferred_username` (the default) and `groups`.
 - **Google**: create an OAuth client of type *Web application* in Google Cloud Console; issuer `https://accounts.google.com`; `OIDC_SCOPES=openid profile email`. Google has no groups, so leave the group variables empty and use `OIDC_USERNAME_CLAIM=email` (or `name`); keep **Create accounts automatically** off unless any Google account may join, and add users by hand with *Link existing users by username* (username = their email address).
 
-TunerDeck reads the provider's documents with httpx and caches them for an hour. A wrong issuer, client ID or secret shows a clear message on the sign-in page.
+OTADeck reads the provider's documents with httpx and caches them for an hour. A wrong issuer, client ID or secret shows a clear message on the sign-in page.
 
 ## Two-factor sign-in
 

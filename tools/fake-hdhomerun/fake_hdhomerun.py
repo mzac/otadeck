@@ -1,6 +1,6 @@
 """A fake HDHomeRun for development, demos, CI and screenshots.
 
-Emulates the parts of the HDHomeRun HTTP API TunerDeck uses:
+Emulates the parts of the HDHomeRun HTTP API OTADeck uses:
 
     GET  /discover.json        device info (+ a DeviceAuth token)
     GET  /lineup.json          channel list
@@ -65,7 +65,7 @@ if CAPTION_SAMPLE:
     CHANNELS.append(("3.1", "CAPTIONS", f"file:{CAPTION_SAMPLE}", 0))
 
 # ATSC 3.0 test channels: number -> (width, height, pixel format). HEVC video, short GOP, plus an "AC-4"
-# audio stream (see _Atsc3Rewriter). 8.2 is 10-bit (Main 10), so TunerDeck's 8-bit yuv420p conversion is
+# audio stream (see _Atsc3Rewriter). 8.2 is 10-bit (Main 10), so OTADeck's 8-bit yuv420p conversion is
 # exercised. (Real 4K HEVC is too heavy for libx265 in real time on a small CI/dev machine.)
 ATSC3 = {"8.1": (1920, 1080, "yuv420p"), "8.2": (1920, 1080, "yuv420p10le")}
 CHANNELS.append(("8.1", "ATSC3 TEST", "testsrc2", 0))

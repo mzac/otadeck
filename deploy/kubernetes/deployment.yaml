@@ -1,17 +1,17 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: tunerdeck
-  labels: { app.kubernetes.io/name: tunerdeck }
+  name: otadeck
+  labels: { app.kubernetes.io/name: otadeck }
 spec:
   # One replica: stream sessions and the SQLite DB live in the pod.
   replicas: 1
   strategy: { type: Recreate }
   selector:
-    matchLabels: { app.kubernetes.io/name: tunerdeck }
+    matchLabels: { app.kubernetes.io/name: otadeck }
   template:
     metadata:
-      labels: { app.kubernetes.io/name: tunerdeck }
+      labels: { app.kubernetes.io/name: otadeck }
     spec:
       securityContext:
         runAsNonRoot: true
@@ -19,21 +19,21 @@ spec:
         runAsGroup: 1000
         fsGroup: 1000
       containers:
-        - name: tunerdeck
-          image: ghcr.io/mzac/tunerdeck:latest
+        - name: otadeck
+          image: ghcr.io/mzac/otadeck:latest
           ports:
             - { name: http, containerPort: 8000 }
           envFrom:
-            - configMapRef: { name: tunerdeck }
+            - configMapRef: { name: otadeck }
           env:
             # Optional: pre-set the admin password instead of admin/admin.
-            # kubectl -n tunerdeck create secret generic tunerdeck --from-literal=ADMIN_PASSWORD=...
+            # kubectl -n otadeck create secret generic otadeck --from-literal=ADMIN_PASSWORD=...
             - name: ADMIN_PASSWORD
               valueFrom:
-                secretKeyRef: { name: tunerdeck, key: ADMIN_PASSWORD, optional: true }
+                secretKeyRef: { name: otadeck, key: ADMIN_PASSWORD, optional: true }
           volumeMounts:
             - { name: data, mountPath: /data }
-            - { name: hls, mountPath: /tmp/tunerdeck-hls }
+            - { name: hls, mountPath: /tmp/otadeck-hls }
           readinessProbe:
             httpGet: { path: /health, port: http }
             periodSeconds: 10
@@ -52,6 +52,6 @@ spec:
             capabilities: { drop: ["ALL"] }
       volumes:
         - name: data
-          persistentVolumeClaim: { claimName: tunerdeck-data }
+          persistentVolumeClaim: { claimName: otadeck-data }
         - name: hls
           emptyDir: { medium: Memory, sizeLimit: 512Mi }

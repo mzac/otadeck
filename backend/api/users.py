@@ -19,7 +19,7 @@ from backend.hdhomerun.streams import StreamManager
 from backend.models import OidcIdentity, User
 from backend.permissions import Principal
 
-logger = logging.getLogger("tunerdeck.audit")
+logger = logging.getLogger("otadeck.audit")
 
 router = APIRouter(prefix="/api/users", tags=["users"])
 

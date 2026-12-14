@@ -1,8 +1,8 @@
-# TunerDeck behind Caddy with automatic HTTPS.
+# OTADeck behind Caddy with automatic HTTPS.
 # Point tv.example.com's DNS at this host, edit Caddyfile, then: docker compose up -d
 services:
-  tunerdeck:
-    image: ghcr.io/mzac/tunerdeck:latest
+  otadeck:
+    image: ghcr.io/mzac/otadeck:latest
     restart: unless-stopped
     environment:
       HDHOMERUN_HOST: 192.168.1.100
@@ -10,9 +10,9 @@ services:
       # Believe X-Forwarded-For only from the proxy (Docker networks live in 172.16.0.0/12).
       TRUSTED_PROXIES: 172.16.0.0/12
     volumes:
-      - tunerdeck-data:/data
+      - otadeck-data:/data
     tmpfs:
-      - /tmp/tunerdeck-hls:size=512m,uid=1000,gid=1000
+      - /tmp/otadeck-hls:size=512m,uid=1000,gid=1000
 
   caddy:
     image: caddy:2
@@ -23,5 +23,5 @@ services:
       - caddy-data:/data
 
 volumes:
-  tunerdeck-data:
+  otadeck-data:
   caddy-data:

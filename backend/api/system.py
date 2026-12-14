@@ -167,7 +167,7 @@ async def diagnostics(
 @router.get("/backup")
 async def download_backup(_admin: Principal = Depends(require_admin)):
     """Zip with the database and the login secret (admin only)."""
-    tmp = Path(tempfile.mkdtemp(prefix="tunerdeck-backup-"))
+    tmp = Path(tempfile.mkdtemp(prefix="otadeck-backup-"))
     name = backup_mod.default_name()
     await asyncio.to_thread(backup_mod.create_backup, tmp / name)
     return FileResponse(
@@ -179,7 +179,7 @@ async def download_backup(_admin: Principal = Depends(require_admin)):
     )
 
 
-logger = logging.getLogger("tunerdeck.audit")
+logger = logging.getLogger("otadeck.audit")
 
 
 @router.get("/config/export")

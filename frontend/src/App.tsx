@@ -17,7 +17,7 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
     return (
       <div className="h-[100dvh] flex flex-col items-center justify-center gap-3 text-muted text-sm">
         <Loader2 className="w-6 h-6 animate-spin" />
-        {offline && <div>Reconnecting to TunerDeck…</div>}
+        {offline && <div>Reconnecting to OTADeck…</div>}
       </div>
     )
   }

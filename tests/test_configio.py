@@ -42,7 +42,7 @@ async def _export(client, hashes=False):
 async def test_export_content_and_no_secrets(client):
     await _setup(client)
     text, data = await _export(client)
-    assert data["format"] == "tunerdeck-config" and data["version"] == 1 and data["app_version"]
+    assert data["format"] == "otadeck-config" and data["version"] == 1 and data["app_version"]
     assert data["settings"]["app"]["hdhomerun_hosts"] == ["10.0.0.5"]
     kid = next(u for u in data["users"] if u["username"] == "kid")
     assert kid["favorites"] == ["5.1"] and kid["preferences"] == {"theme": "dark"}

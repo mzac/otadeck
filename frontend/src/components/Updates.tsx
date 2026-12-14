@@ -4,7 +4,7 @@ import { api, DeviceInfo } from '../api'
 import { useAuth } from '../store/auth'
 import { useTv } from '../store/tv'
 
-const REPO_URL = 'https://github.com/mzac/tunerdeck'
+const REPO_URL = 'https://github.com/mzac/otadeck'
 
 /** Clipboard write with the CopyField fallback (select + execCommand) for plain-HTTP origins. */
 export async function copyText(text: string): Promise<boolean> {
@@ -38,7 +38,7 @@ function diagnosticsMarkdown(d: Record<string, any>): string {
       : `offline${dev.error ? ` (${dev.error})` : ''}`
   const device = list.length === 0 ? 'not configured' : list.length === 1 ? describe(list[0]) : list.map((x, i) => `\n  - #${i + 1}: ${describe(x)}`).join('')
   return [
-    '### TunerDeck diagnostics',
+    '### OTADeck diagnostics',
     `- Version: ${d.version}`,
     `- ffmpeg: ${d.ffmpeg?.found ? d.ffmpeg.version ?? 'found' : 'not found'}`,
     `- Data dir writable: ${yn(d.data_dir_writable)}`,
@@ -53,7 +53,7 @@ function diagnosticsMarkdown(d: Record<string, any>): string {
   ].join('\n')
 }
 
-/** TunerDeck version + GitHub release check, and HDHomeRun firmware status. */
+/** OTADeck version + GitHub release check, and HDHomeRun firmware status. */
 export function UpdatesSection() {
   const user = useAuth((s) => s.user)
   const { version, device, load, loadVersion } = useTv()
@@ -93,10 +93,10 @@ export function UpdatesSection() {
     <section id="updates">
       <h2 className="section-title">Updates</h2>
       <div className="card divide-y divide-surface-4">
-        {/* TunerDeck */}
+        {/* OTADeck */}
         <div className="p-4 flex flex-wrap items-start gap-3">
           <div className="flex-1 min-w-[12rem]">
-            <div className="font-medium">TunerDeck</div>
+            <div className="font-medium">OTADeck</div>
             <div className="text-sm text-muted">Running <span className="font-mono text-gray-200">{version?.version ?? '…'}</span></div>
           </div>
           {!version ? (

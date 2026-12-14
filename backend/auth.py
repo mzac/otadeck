@@ -27,9 +27,9 @@ LEGACY_COOKIE_NAME = "td_session"
 
 
 def cookie_name() -> str:
-    """Session cookie name, unique per TunerDeck instance.
+    """Session cookie name, unique per OTADeck instance.
 
-    Browsers scope cookies by host, not port, so two TunerDecks on one machine
+    Browsers scope cookies by host, not port, so two OTADecks on one machine
     (e.g. :8080 and :8090) sharing a name would overwrite each other's session.
     Deriving the name from the instance's signing key keeps them apart.
     """
@@ -269,7 +269,7 @@ async def _ha_session(request: Request, db: AsyncSession) -> tuple[User, str | N
         return None
     user = await ha.sign_in(db, who)
     if user is None:
-        raise _unauthorized()  # disabled in TunerDeck
+        raise _unauthorized()  # disabled in OTADeck
     view_as = None
     try:
         claims = _claims(request)

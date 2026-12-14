@@ -136,7 +136,7 @@ export function LoginPage() {
                 <KeyRound className="w-4 h-4" /> Sign in with {sso.label}
               </a>
               {error && sso.hide_password && <div className="text-sm text-danger bg-danger/10 border border-danger/30 rounded-md px-3 py-2">{error}</div>}
-              {!sso.hide_password && <div className="text-xs text-muted text-center">or use your TunerDeck password</div>}
+              {!sso.hide_password && <div className="text-xs text-muted text-center">or use your OTADeck password</div>}
             </div>
           )}
           {(!sso || !sso.hide_password) && (<>

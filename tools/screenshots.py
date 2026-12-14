@@ -1,4 +1,4 @@
-"""Drive TunerDeck in a real browser and capture the README screenshots.
+"""Drive OTADeck in a real browser and capture the README screenshots.
 
 Also acts as an end-to-end smoke test: it fails if a stream never reaches
 the "playing" state.

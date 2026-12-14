@@ -58,7 +58,7 @@ for ffmpeg (it writes a playlist and sleeps), and the HDHomeRun is mocked with
 
 ```bash
 cd tools/fake-oidc && uvicorn fake_oidc:app --host 127.0.0.1 --port 5601   # issuer http://127.0.0.1:5601
-# app: OIDC_ISSUER=http://127.0.0.1:5601 OIDC_CLIENT_ID=tunerdeck-test OIDC_CLIENT_SECRET=test-secret \
+# app: OIDC_ISSUER=http://127.0.0.1:5601 OIDC_CLIENT_ID=otadeck-test OIDC_CLIENT_SECRET=test-secret \
 #      OIDC_BUTTON_LABEL="Test SSO" OIDC_AUTO_CREATE=true OIDC_ADMIN_GROUPS=tv-admins \
 #      OIDC_ALLOWED_GROUPS=tv-admins,tv-users PUBLIC_URL=http://127.0.0.1:8501 uvicorn backend.main:app --port 8501
 python tools/check_sso.py --url http://127.0.0.1:8501    # Playwright: alice -> admin, bob -> viewer, carol refused
@@ -114,4 +114,4 @@ Inherited from UHLD:
 ## Releasing
 
 1. Update `CHANGELOG.md`.
-2. Create a GitHub release `vX.Y.Z`. The *Publish Docker image* workflow pushes `ghcr.io/mzac/tunerdeck:X.Y.Z`, `X.Y` and `latest` for amd64 and arm64.
+2. Create a GitHub release `vX.Y.Z`. The *Publish Docker image* workflow pushes `ghcr.io/mzac/otadeck:X.Y.Z`, `X.Y` and `latest` for amd64 and arm64.

@@ -265,7 +265,7 @@ export function WatchPage() {
         {notConfigured || offline ? (
           <Notice
             title={notConfigured ? 'No HDHomeRun configured' : 'HDHomeRun unreachable'}
-            body={notConfigured ? 'Tell TunerDeck where your tuner is to start watching.' : device?.error ?? ''}
+            body={notConfigured ? 'Tell OTADeck where your tuner is to start watching.' : device?.error ?? ''}
             admin={!!user?.is_admin}
           />
         ) : showGrid ? (

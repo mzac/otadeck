@@ -2,7 +2,7 @@
 
 Start the fake provider and the app (see docs/development.md), then:
     python tools/check_sso.py --url http://127.0.0.1:8501
-App env: OIDC_ISSUER=http://127.0.0.1:5601 OIDC_CLIENT_ID=tunerdeck-test OIDC_CLIENT_SECRET=test-secret
+App env: OIDC_ISSUER=http://127.0.0.1:5601 OIDC_CLIENT_ID=otadeck-test OIDC_CLIENT_SECRET=test-secret
 OIDC_BUTTON_LABEL="Test SSO" OIDC_AUTO_CREATE=true OIDC_ADMIN_GROUPS=tv-admins OIDC_ALLOWED_GROUPS=tv-admins,tv-users
 """
 

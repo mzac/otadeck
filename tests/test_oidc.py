@@ -27,12 +27,12 @@ _spec.loader.exec_module(fake_oidc)
 pytestmark = pytest.mark.asyncio
 
 ISSUER = "http://idp.test"
-ENV = {"issuer": ISSUER, "client_id": "tunerdeck-test", "client_secret": "s3cret-value", "auto_create": "true"}
+ENV = {"issuer": ISSUER, "client_id": "otadeck-test", "client_secret": "s3cret-value", "auto_create": "true"}
 
 
 @pytest_asyncio.fixture
 async def idp(client, monkeypatch):
-    app = fake_oidc.create_app(issuer=ISSUER, client_id="tunerdeck-test", client_secret="s3cret-value")
+    app = fake_oidc.create_app(issuer=ISSUER, client_id="otadeck-test", client_secret="s3cret-value")
     monkeypatch.setattr(oidc, "_transport", httpx.ASGITransport(app=app))
     monkeypatch.setattr(config, "ENV_OIDC", dict(ENV))
     oidc.clear_caches()
@@ -351,7 +351,7 @@ async def test_discovery_with_wrong_issuer(client, idp, monkeypatch):
 async def test_upgrade_from_schema_3_adds_identities(tmp_path):
     from tests.test_data_foundation import BOOT, _py, _user_version
 
-    db = tmp_path / "tunerdeck.db"
+    db = tmp_path / "otadeck.db"
     con = sqlite3.connect(db)
     con.executescript("""
         CREATE TABLE users (id INTEGER PRIMARY KEY, username VARCHAR(64) NOT NULL UNIQUE,
@@ -376,7 +376,7 @@ async def test_upgrade_from_schema_3_adds_identities(tmp_path):
         con.execute("INSERT INTO oidc_identities (issuer, subject, user_id) VALUES ('i', 's', 1)")
     con.close()
     folders = list((tmp_path / "backups").glob("pre-upgrade-3-*"))
-    assert len(folders) == 1 and _user_version(folders[0] / "tunerdeck.db") == 3
+    assert len(folders) == 1 and _user_version(folders[0] / "otadeck.db") == 3
     _py(tmp_path, BOOT)  # a second start changes nothing
     assert len(list((tmp_path / "backups").glob("pre-upgrade-*"))) == 1
 

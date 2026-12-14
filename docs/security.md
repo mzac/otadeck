@@ -1,14 +1,14 @@
 # Security
 
-TunerDeck is a self-hosted app for a household. It holds user accounts, a link to your tuners and, optionally,
+OTADeck is a self-hosted app for a household. It holds user accounts, a link to your tuners and, optionally,
 a connection to your single sign-on provider. This page explains how it protects them, what a review of the
 v1.0.0 sign-in and permission features found, and how to report a problem.
 
 ## Reporting a vulnerability
 
 Please **don't open a public issue** for a security problem. Report it privately through
-[GitHub security advisories](https://github.com/mzac/tunerdeck/security/advisories/new) (the repository's
-**Security** tab → **Report a vulnerability**). Include the version (`/health` shows it), how you run TunerDeck
+[GitHub security advisories](https://github.com/mzac/otadeck/security/advisories/new) (the repository's
+**Security** tab → **Report a vulnerability**). Include the version (`/health` shows it), how you run OTADeck
 (Docker, Kubernetes, Home Assistant) and the steps to reproduce. You'll get a reply within a few days; fixes are
 released as soon as they are ready and credited in the changelog unless you prefer otherwise. Only the latest
 release is supported. (The same policy is in [SECURITY.md](../SECURITY.md).)
@@ -89,7 +89,7 @@ change), or **accepted risk** (with the reason).
 | Issuer mix-up | ok: one provider is configured; the discovery document's issuer must equal the configured one and the ID token's `iss` must match |
 | Open redirect via the return address | ok: only a channel number matching `[A-Za-z0-9._-]{1,16}` is kept; redirects always go to `/` or `/login` |
 | Algorithm confusion | **fixed (hardening)**: besides allowing only RS/PS/ES algorithms, a published key must be of the matching type (never a symmetric `oct` key) and, when it names an algorithm, the same one |
-| JWKS caching / refresh | **fixed**: refreshed after an hour or on an unknown key, but at most once a minute, so forged tokens can't make TunerDeck hammer the provider |
+| JWKS caching / refresh | **fixed**: refreshed after an hour or on an unknown key, but at most once a minute, so forged tokens can't make OTADeck hammer the provider |
 | Groups claim types | **fixed**: a single string like `"TV Admins"` was split on spaces into `TV` and `Admins`, which could match an admin group; strings are now split on commas only. Lists of strings/numbers are used; objects are ignored |
 | "Link existing users by username" | accepted risk (off by default): only turn it on if users can't choose their own username at the provider, or someone could claim an existing account, including an admin's |
 | `http://` issuers | accepted risk: allowed for providers on the local network; use https anywhere else |
@@ -122,7 +122,7 @@ change), or **accepted risk** (with the reason).
 | CSRF | **fixed (hardening)**: all state changes are already non-GET, and JSON bodies are required where a body is taken; `SameSite=Lax` keeps the cookie off cross-site POSTs, but not off *same-site* ones (another app on the same host name or IP, another port). API POST/PUT/PATCH/DELETE requests whose `Sec-Fetch-Site` is `cross-site` or `same-site` are now refused (403); older browsers fall back to comparing `Origin` with the Host, `X-Forwarded-Host` or `PUBLIC_URL` |
 | Cache-Control on auth answers | **fixed**: every API answer is `no-store` unless the route sets its own (HLS: `no-cache, no-store`; the keyed XMLTV guide is now `private`) |
 | Content sniffing / referrers | **fixed**: `nosniff` and `Referrer-Policy: same-origin` everywhere |
-| Clickjacking (`X-Frame-Options`) | accepted risk: not set, because Home Assistant (Ingress and iframe panels) shows TunerDeck in a frame |
+| Clickjacking (`X-Frame-Options`) | accepted risk: not set, because Home Assistant (Ingress and iframe panels) shows OTADeck in a frame |
 | Log redaction | **fixed**: the access log now also hides the single sign-on `code`/`state` query values (playlist keys were already hidden); audit lines never contain secrets |
 | Server-side requests to admin-entered addresses (HDHomeRun hosts, SSO issuer) | accepted risk: admin-only settings |
 

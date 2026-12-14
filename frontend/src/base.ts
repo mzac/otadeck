@@ -1,4 +1,4 @@
-// TunerDeck can be served under a path prefix (Home Assistant Ingress). The server writes <base href> into
+// OTADeck can be served under a path prefix (Home Assistant Ingress). The server writes <base href> into
 // index.html ("/" normally, "/api/hassio_ingress/<token>/" under Ingress); every absolute app path goes through here.
 
 const href = typeof document !== 'undefined' ? document.querySelector('base')?.getAttribute('href') : null

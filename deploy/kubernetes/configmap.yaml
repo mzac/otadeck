@@ -1,7 +1,7 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: tunerdeck
+  name: otadeck
 data:
   # Your HDHomeRun's LAN IP. Pods must be able to reach it (most CNIs NAT
   # pod traffic to the node IP, which is fine).

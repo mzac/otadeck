@@ -34,7 +34,7 @@ from backend.hdhomerun.streams import StreamManager
 from backend.models import Setting, User
 
 logging.basicConfig(level=config.LOG_LEVEL, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-logger = logging.getLogger("tunerdeck")
+logger = logging.getLogger("otadeck")
 
 
 class _RedactPlaylistKeys(logging.Filter):
@@ -100,14 +100,14 @@ async def lifespan(app: FastAPI):
     app.state.streams.start_reaper()
     if config.HA_MODE:
         logger.info("Home Assistant app mode (admins: %s)", ", ".join(config.HA_ADMINS) or "none listed")
-    logger.info("TunerDeck %s started", config.VERSION)
+    logger.info("OTADeck %s started", config.VERSION)
     yield
     await app.state.streams.shutdown()
-    logger.info("TunerDeck stopped")
+    logger.info("OTADeck stopped")
 
 
 app = FastAPI(
-    title="TunerDeck",
+    title="OTADeck",
     version=config.VERSION,
     docs_url="/api/docs",
     redoc_url=None,

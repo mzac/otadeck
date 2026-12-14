@@ -33,7 +33,7 @@ from backend import config
 from backend.permissions import ACCOUNT, FAVORITES, VIEW_AS_ROLES, Principal, guest_principal, principal_for
 from backend.settings_store import guest_state, load_settings
 
-logger = logging.getLogger("tunerdeck.audit")
+logger = logging.getLogger("otadeck.audit")
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 

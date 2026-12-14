@@ -70,7 +70,7 @@ async def allocate(
 ) -> list[tuple[str, str]]:
     """Devices to try for a new source of `channel` (best first).
 
-    A device whose tuners TunerDeck already fully uses is left out; when that leaves none, the start is refused
+    A device whose tuners OTADeck already fully uses is left out; when that leaves none, the start is refused
     right away (429) instead of letting the device answer "all tuners in use" after the stream began."""
     candidates = await pool.candidates(channel, manager.pending_by_device())
     source = manager.sources.get(str(channel.get("GuideNumber")))

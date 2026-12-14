@@ -67,7 +67,7 @@ const MENU: MenuItem[] = [
   { id: 'appearance', group: 'general', label: 'Appearance', description: 'Theme and Retro TV look on this device', icon: Palette, permission: 'preferences', render: () => <AppearanceSection /> },
   { id: 'apps', group: 'general', label: 'Other apps', description: 'Links for VLC, Kodi, TiviMate…', icon: ListVideo, permission: 'playlists', render: () => <ExternalAppsSection /> },
   { id: 'playback', group: 'general', label: 'Playback', description: 'Quality and captions on this device', icon: MonitorPlay, permission: 'preferences', render: () => <PlaybackSection /> },
-  { id: 'updates', group: 'general', label: 'Updates', description: 'TunerDeck version and tuner firmware', icon: ArrowUpCircle, permission: 'device_info', render: () => <UpdatesSection /> },
+  { id: 'updates', group: 'general', label: 'Updates', description: 'OTADeck version and tuner firmware', icon: ArrowUpCircle, permission: 'device_info', render: () => <UpdatesSection /> },
   { id: 'backup', group: 'admin', label: 'Backup', description: 'Download your data, restore', icon: Archive, permission: 'admin', render: () => <BackupSection /> },
   { id: 'device', group: 'admin', label: 'HDHomeRun', description: 'Tuner, channels, signal', icon: Tv, permission: 'admin', render: () => <DeviceSection /> },
   { id: 'streams', group: 'admin', label: 'My streams', adminLabel: 'Active streams', description: 'What is playing right now', icon: Activity, permission: 'streams', render: () => <StreamsSection /> },
@@ -206,7 +206,7 @@ function Section({ title, children, action }: { title: string; children: React.R
   )
 }
 
-/** Admins only: look at TunerDeck as a viewer or guest would (the server applies that role to every request). */
+/** Admins only: look at OTADeck as a viewer or guest would (the server applies that role to every request). */
 function ViewAsPanel() {
   const { user, viewAs } = useAuth()
   const [busy, setBusy] = useState(false)
@@ -571,7 +571,7 @@ function DeviceSection() {
   }
 
   async function remove(d: DeviceInfo) {
-    if (!s || !window.confirm(`Remove ${d.FriendlyName ?? d.name} (${d.host}) from TunerDeck?\n\nIts channels disappear from TunerDeck. The device itself is not changed.`)) return
+    if (!s || !window.confirm(`Remove ${d.FriendlyName ?? d.name} (${d.host}) from OTADeck?\n\nIts channels disappear from OTADeck. The device itself is not changed.`)) return
     await setHosts(s.hdhomerun_hosts.filter((h) => !sameDevice(h, d)))
   }
 
@@ -667,7 +667,7 @@ function DeviceSection() {
               {capOptions.map((n) => <option key={n} value={n}>{n === CAP_NONE ? `No limit${totalTuners ? ` (all ${totalTuners} tuners)` : ''}` : n}</option>)}
             </select>
             <p className="text-xs text-muted mt-1">
-              The most tuners TunerDeck may use, in total across all devices; leave it at the total to use every tuner.
+              The most tuners OTADeck may use, in total across all devices; leave it at the total to use every tuner.
               Viewers on the same channel share one tuner, so this only limits how many different channels are open at once.
             </p>
           </div>
@@ -970,7 +970,7 @@ function StreamsSection() {
 }
 
 const RESTORE_COMMAND = `docker compose stop
-docker compose run --rm -v "$PWD:/in" tunerdeck python -m backend.cli restore /in/tunerdeck-backup-<time>.zip
+docker compose run --rm -v "$PWD:/in" otadeck python -m backend.cli restore /in/otadeck-backup-<time>.zip
 docker compose start`
 
 function BackupSection() {
@@ -985,7 +985,7 @@ function BackupSection() {
     <Section title="Backup">
       <p className="text-sm text-muted">
         A backup is a zip with your users, favorites, settings and the sign-in secret (so people stay signed in after a restore).
-        Keep it private. TunerDeck also saves a copy by itself before every upgrade that changes the database.
+        Keep it private. OTADeck also saves a copy by itself before every upgrade that changes the database.
       </p>
       <a className="btn-primary inline-flex items-center gap-2" href={withBase('/api/system/backup')} download>
         <Download className="w-4 h-4" /> Download backup
@@ -994,10 +994,10 @@ function BackupSection() {
       <div className="text-sm space-y-2">
         <div className="font-medium">Restore</div>
         <p className="text-muted">
-          Restoring is done on the server, and TunerDeck must be stopped first (the restore command can't tell if it is
+          Restoring is done on the server, and OTADeck must be stopped first (the restore command can't tell if it is
           still running). Put the downloaded file in the folder you run the commands from, and replace{' '}
           <code className="font-mono">&lt;time&gt;</code> with the time in its name
-          (for example <code className="font-mono">tunerdeck-backup-20260101T120000Z.zip</code>).
+          (for example <code className="font-mono">otadeck-backup-20260101T120000Z.zip</code>).
         </p>
         <pre className="text-xs bg-surface-3 border border-surface-4 text-gray-200 rounded-lg p-3 font-mono whitespace-pre-wrap break-all">{RESTORE_COMMAND}</pre>
         <button type="button" className="btn-ghost px-2 py-1 text-xs" onClick={copy}>
@@ -1037,7 +1037,7 @@ function UsersSection() {
         {users.map((u) => {
           const self = u.id === me?.id
           const lastAdmin = u.role === 'admin' && u.is_active && activeAdmins <= 1
-          const lock = self ? "You can't do this to your own account" : lastAdmin ? "TunerDeck needs at least one active admin" : undefined
+          const lock = self ? "You can't do this to your own account" : lastAdmin ? "OTADeck needs at least one active admin" : undefined
           return (
           <li key={u.id} className="flex flex-wrap items-center gap-2 py-2.5 text-sm">
             <div className="flex-1 min-w-[8rem]">
@@ -1165,7 +1165,7 @@ function UsersSection() {
           <span>
             <span className="font-medium">Require two-factor for admins</span>
             <span className="block text-xs text-muted">
-              An admin without two-factor sign-in is asked to set it up right after signing in and can't use TunerDeck until they do. Turn it on only after setting up your own.
+              An admin without two-factor sign-in is asked to set it up right after signing in and can't use OTADeck until they do. Turn it on only after setting up your own.
             </span>
           </span>
         </label>

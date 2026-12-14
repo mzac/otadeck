@@ -25,7 +25,7 @@ from backend.homeassistant import from_ingress_proxy
 from backend.proxy import tcp_peer
 
 UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
-MAX_BODY_BYTES = 1024 * 1024  # 1 MiB: every JSON body TunerDeck takes is tiny
+MAX_BODY_BYTES = 1024 * 1024  # 1 MiB: every JSON body OTADeck takes is tiny
 MAX_IMPORT_BYTES = 10 * 1024 * 1024  # config import (users + settings): generous for thousands of users
 _IMPORT_PREFIX = "/api/system/config/import"
 _FIXED_HEADERS = ((b"x-content-type-options", b"nosniff"), (b"referrer-policy", b"same-origin"))

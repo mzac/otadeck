@@ -2,7 +2,7 @@
 
 Guidance for AI coding agents working in this repo.
 
-TunerDeck: watch HDHomeRun live TV in any browser (incl. iPhone). FastAPI + React, one container.
+OTADeck: watch HDHomeRun live TV in any browser (incl. iPhone). FastAPI + React, one container.
 Read `docs/architecture.md` first.
 
 ## Commands

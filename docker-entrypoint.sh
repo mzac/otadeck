@@ -9,8 +9,8 @@ set -e
 if [ "$(id -u)" = "0" ]; then
     PUID="${PUID:-1000}"
     PGID="${PGID:-1000}"
-    if [ "$(id -g tunerdeck)" != "$PGID" ]; then groupmod -o -g "$PGID" tunerdeck; fi
-    if [ "$(id -u tunerdeck)" != "$PUID" ]; then usermod -o -u "$PUID" tunerdeck; fi
+    if [ "$(id -g otadeck)" != "$PGID" ]; then groupmod -o -g "$PGID" otadeck; fi
+    if [ "$(id -u otadeck)" != "$PUID" ]; then usermod -o -u "$PUID" otadeck; fi
 
     mkdir -p "$DATA_DIR" "$HLS_DIR"
     # Only touch what isn't already right — fast on big volumes.

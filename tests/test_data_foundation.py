@@ -67,15 +67,15 @@ BOOT = "import asyncio; from backend.database import init_db; asyncio.run(init_d
 
 def test_fresh_db_is_latest_and_not_backed_up(tmp_path):
     _py(tmp_path, BOOT)
-    assert _user_version(tmp_path / "tunerdeck.db") == database.LATEST_SCHEMA >= 1
+    assert _user_version(tmp_path / "otadeck.db") == database.LATEST_SCHEMA >= 1
     assert _backups(tmp_path) == []
 
 
 def test_upgrade_from_v0_1_0(tmp_path):
-    shutil.copy(FIXTURES / "v0.1.0.db", tmp_path / "tunerdeck.db")
+    shutil.copy(FIXTURES / "v0.1.0.db", tmp_path / "otadeck.db")
     shutil.copy(FIXTURES / "v0.1.0.jwt_secret", tmp_path / ".jwt_secret")
-    cols = {r[1] for r in sqlite3.connect(tmp_path / "tunerdeck.db").execute("PRAGMA table_info(users)")}
-    assert "playlist_key" not in cols and _user_version(tmp_path / "tunerdeck.db") == 0
+    cols = {r[1] for r in sqlite3.connect(tmp_path / "otadeck.db").execute("PRAGMA table_info(users)")}
+    assert "playlist_key" not in cols and _user_version(tmp_path / "otadeck.db") == 0
 
     script = """
 import asyncio, json, httpx
@@ -98,14 +98,14 @@ asyncio.run(main())
     assert out["admin"] == 200 and out["viewer"] == 200
     assert out["favorites"] == ["2.1", "7.1"]
 
-    db = tmp_path / "tunerdeck.db"
+    db = tmp_path / "otadeck.db"
     cols = {r[1] for r in sqlite3.connect(db).execute("PRAGMA table_info(users)")}
     assert "playlist_key" in cols
     assert _user_version(db) == database.LATEST_SCHEMA
     folders = _backups(tmp_path)
     assert len(folders) == 1 and folders[0].name.startswith("pre-upgrade-0-")
     assert (folders[0] / ".jwt_secret").read_text() == (FIXTURES / "v0.1.0.jwt_secret").read_text()
-    assert _user_version(folders[0] / "tunerdeck.db") == 0  # the backup is the pre-migration state
+    assert _user_version(folders[0] / "otadeck.db") == 0  # the backup is the pre-migration state
 
     # Second start: nothing pending, so no new backup.
     _py(tmp_path, BOOT)
@@ -151,7 +151,7 @@ def test_pre_upgrade_db_copy_is_private(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DATABASE_PATH", str(tmp_path / "x.db"))
     sqlite3.connect(tmp_path / "x.db").close()
     folder = database.pre_upgrade_backup(0)
-    assert (folder / "tunerdeck.db").stat().st_mode & 0o777 == 0o600
+    assert (folder / "otadeck.db").stat().st_mode & 0o777 == 0o600
 
 
 @pytest.mark.asyncio
@@ -162,7 +162,7 @@ async def test_backup_endpoint_admin_only(client):
     assert r.headers["content-type"] == "application/zip"
     assert ".zip" in r.headers["content-disposition"]
     zf = zipfile.ZipFile(io.BytesIO(r.content))
-    assert "tunerdeck.db" in zf.namelist()
+    assert "otadeck.db" in zf.namelist()
     if (Path(config.DATA_DIR) / ".jwt_secret").exists():
         assert ".jwt_secret" in zf.namelist()
 
@@ -198,11 +198,11 @@ asyncio.run(main())
     r = _cli(a, "backup", str(zip_path))
     assert r.returncode == 0, r.stdout + r.stderr
     with zipfile.ZipFile(zip_path) as zf:
-        assert {"tunerdeck.db", ".jwt_secret"} <= set(zf.namelist())
+        assert {"otadeck.db", ".jwt_secret"} <= set(zf.namelist())
 
     # default location: DATA_DIR/backups/
     assert _cli(a, "backup").returncode == 0
-    assert list((a / "backups").glob("tunerdeck-backup-*.zip"))
+    assert list((a / "backups").glob("otadeck-backup-*.zip"))
 
     r = _cli(b, "restore", str(zip_path))
     assert r.returncode == 0, r.stdout + r.stderr

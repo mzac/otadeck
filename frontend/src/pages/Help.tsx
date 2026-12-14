@@ -22,7 +22,7 @@ import { useAuth } from '../store/auth'
 import { useTv } from '../store/tv'
 import { useTvToys } from '../store/theme'
 
-const REPO = 'https://github.com/mzac/tunerdeck'
+const REPO = 'https://github.com/mzac/otadeck'
 
 interface Topic {
   id: string
@@ -68,14 +68,14 @@ const TOPICS: Topic[] = [
     keywords: 'first time begin setup install home screen app phone',
     body: (
       <div className="space-y-3">
-        <p>TunerDeck plays live TV from your HDHomeRun in any web browser: computer, phone or tablet. Nothing to install.</p>
+        <p>OTADeck plays live TV from your HDHomeRun in any web browser: computer, phone or tablet. Nothing to install.</p>
         <Steps>
           <li>Open <Key>Watch</Key> and tap a channel in the list (on a phone, tap <Key>Channels</Key> first).</li>
           <li>Streams start muted because browsers require it. Tap <Key>Tap to unmute</Key> once.</li>
           <li>Use <Key>Guide</Key> to see what's on now and later.</li>
         </Steps>
         <p>
-          <Key>Tip:</Key> add TunerDeck to your phone's home screen to use it like an app. On iPhone: Share →{' '}
+          <Key>Tip:</Key> add OTADeck to your phone's home screen to use it like an app. On iPhone: Share →{' '}
           <i>Add to Home Screen</i>. On Android: ⋮ → <i>Add to Home screen</i>.
         </p>
       </div>
@@ -108,7 +108,7 @@ const TOPICS: Topic[] = [
         </Q>
         <Q q="Several screens play in step">
           Everyone watching the same channel sees the same moment, within a fraction of a second, so a goal doesn't reach the
-          kitchen before the living room. TunerDeck does it by nudging playback speed by a few percent (you won't hear it) and
+          kitchen before the living room. OTADeck does it by nudging playback speed by a few percent (you won't hear it) and
           plays about 7 seconds behind the antenna to leave room for that. If you pause a tile it stays behind until you tap{' '}
           <Key>Go live</Key>, which rejoins the shared picture. Gear → <i>Stats</i> shows how close this tile is.
         </Q>
@@ -121,7 +121,7 @@ const TOPICS: Topic[] = [
         <Q q="Stop">
           Tap the ✕ in the top-right corner of a tile to stop it and free the tuner for someone else. With several tiles open, <Key>Stop all</Key> closes
           them all. Leaving the Watch page also stops your streams; they start again when you come back.
-          Reloading the page brings your tiles back, while opening TunerDeck in a new tab or another day starts with an empty
+          Reloading the page brings your tiles back, while opening OTADeck in a new tab or another day starts with an empty
           screen, so nothing grabs a tuner until you pick a channel.
         </Q>
         <Q q="Quality, captions, stats and moving tiles (the gear)">
@@ -138,7 +138,7 @@ const TOPICS: Topic[] = [
           the speaker button mutes, and unmutes back to the previous volume. On touch screens open the tile's <Key>⚙</Key> menu
           and use <i>Volume</i>. Keys, for the tile you hear: <Key>↑</Key> / <Key>+</Key> louder, <Key>↓</Key> / <Key>-</Key> quieter
           (steps of 5), <Key>m</Key> mute. With Retro TV on, the green on-screen display shows the level.{' '}
-          <b>On iPhone and iPad use the side buttons; TunerDeck can only mute.</b>
+          <b>On iPhone and iPad use the side buttons; OTADeck can only mute.</b>
         </Q>
         <Q q="Captions (subtitles)">
           Tap the <Key>CC</Key> button on a tile (or press <Key>c</Key>) to show the channel's captions, big and at the bottom
@@ -148,7 +148,7 @@ const TOPICS: Topic[] = [
           <Link className="text-accent hover:underline" to="/settings/playback">Settings → Playback</Link> → <i>Caption style</i>.
           It is remembered on this device only. When an iPhone plays a tile in its own full-screen player, iOS draws the
           captions itself with your system style: change it in iOS <i>Settings → Accessibility → Subtitles &amp; Captioning</i>.
-          If you turn captions on and the channel has none, TunerDeck tells you. Not every show has captions.
+          If you turn captions on and the channel has none, OTADeck tells you. Not every show has captions.
         </Q>
         <Q q="Second audio (SAP)">
           Some channels broadcast a second audio program, such as Spanish or French, or a narrated "audio description". When a
@@ -280,7 +280,7 @@ const TOPICS: Topic[] = [
           with the guide link.
         </Q>
         <Q q="Plex or Channels DVR">
-          These talk to your HDHomeRun directly and don't need TunerDeck. Add the HDHomeRun itself in their settings.
+          These talk to your HDHomeRun directly and don't need OTADeck. Add the HDHomeRun itself in their settings.
         </Q>
         <Q q="Which quality should I pick?">
           <Key>Original</Key> sends the broadcast untouched. It uses no CPU on the server, but about 8–19 Mbit/s, so it's best for
@@ -305,14 +305,14 @@ const TOPICS: Topic[] = [
     body: (
       <div className="space-y-4">
         <p>
-          Connect to your home network with a <b>VPN</b>, then open TunerDeck at the same address you use at home. Everything
+          Connect to your home network with a <b>VPN</b>, then open OTADeck at the same address you use at home. Everything
           works as on your couch: live TV, the guide and your favorites.
         </p>
         <Q q="Which VPN?">
           <a className="text-accent hover:underline" href="https://tailscale.com" target="_blank" rel="noreferrer">
             Tailscale
           </a>{' '}
-          is the easiest: install it on the TunerDeck server and on your phone, and sign in on both. WireGuard or OpenVPN on
+          is the easiest: install it on the OTADeck server and on your phone, and sign in on both. WireGuard or OpenVPN on
           your router or firewall works just as well (many routers have one built in).
         </Q>
         <Q q="How much data does it use?">
@@ -333,8 +333,8 @@ const TOPICS: Topic[] = [
         <div className="flex gap-2 rounded-md border border-warning/40 bg-warning/10 p-3">
           <Shield className="w-4 h-4 text-warning flex-shrink-0 mt-0.5" />
           <div>
-            Don't forward TunerDeck's port on your router: that puts your sign-in page on the open internet. Without a VPN, your
-            admin should put TunerDeck behind HTTPS with a reverse proxy (see the deployment guide).
+            Don't forward OTADeck's port on your router: that puts your sign-in page on the open internet. Without a VPN, your
+            admin should put OTADeck behind HTTPS with a reverse proxy (see the deployment guide).
           </div>
         </div>
       </div>
@@ -357,16 +357,16 @@ const TOPICS: Topic[] = [
           to be changed there.
         </Q>
         <Q q="How the tuners are shared out">
-          TunerDeck treats all your tuners as one pool, so you can watch as many different channels at once as you have tuners
+          OTADeck treats all your tuners as one pool, so you can watch as many different channels at once as you have tuners
           in total (up to 4 on one screen). The counter at the top (for example <i>5/8 tuners</i>) is the total across devices.
-          When someone opens a channel, TunerDeck uses the device with the most free tuners that carries it, and tries the next
+          When someone opens a channel, OTADeck uses the device with the most free tuners that carries it, and tries the next
           one if that device is busy. People watching the same channel share one tuner. <Key>Active streams</Key> shows which
           device each stream is on. <Key>Tuner limit</Key> is a total across devices: leave it at the total to use every tuner,
           or lower it to keep some free for TVs.
         </Q>
         <Q q="What if one is unplugged?">
           Everything on your other devices keeps working. Channels that are only on the missing device show as unavailable, and
-          the device is marked <i>Offline</i> in Settings. When it is plugged back in, TunerDeck notices by itself within a few
+          the device is marked <i>Offline</i> in Settings. When it is plugged back in, OTADeck notices by itself within a few
           seconds; there is nothing to restart. Each device also has its own firmware update notice and its own channel scan.
         </Q>
       </div>
@@ -442,8 +442,8 @@ const TOPICS: Topic[] = [
         <AdminOnly>
           <Q q="Admins: requiring it, and lockouts">
             Settings → <Key>Users</Key> has <Key>Require two-factor for admins</Key>: an admin without it is sent to set it up
-            right after signing in and can't use TunerDeck until they do. If the only admin is locked out, run
-            {' '}<code className="font-mono text-gray-200">docker compose exec tunerdeck python -m backend.cli reset-2fa admin</code>.
+            right after signing in and can't use OTADeck until they do. If the only admin is locked out, run
+            {' '}<code className="font-mono text-gray-200">docker compose exec otadeck python -m backend.cli reset-2fa admin</code>.
           </Q>
         </AdminOnly>
       </div>
@@ -458,16 +458,16 @@ const TOPICS: Topic[] = [
       <div className="space-y-4">
         <Q q="Signing in">
           If your admin set it up, the sign-in page has a button <Key>Sign in with …</Key> above the password form. Press it, sign in
-          at your provider if asked, and you come back signed in. You don't need a TunerDeck password.
+          at your provider if asked, and you come back signed in. You don't need an OTADeck password.
         </Q>
         <Q q="It says to ask my admin, or that I'm not in a group">
-          Your provider knows you, but TunerDeck has no account for you yet (or your group isn't allowed). Ask the admin to add you
+          Your provider knows you, but OTADeck has no account for you yet (or your group isn't allowed). Ask the admin to add you
           or to give you access.
         </Q>
         <AdminOnly>
           <Q q="Admins: setting it up">
             <Steps>
-              <li>At your provider (Authentik, Keycloak, Authelia, Pocket ID, Google…) create an OpenID Connect client for TunerDeck.</li>
+              <li>At your provider (Authentik, Keycloak, Authelia, Pocket ID, Google…) create an OpenID Connect client for OTADeck.</li>
               <li>Open Settings → <Key>Sign-in</Key> and copy the <Key>Redirect URI</Key> into that client.</li>
               <li>Enter the issuer URL, client ID and client secret, then <Key>Save</Key>. The button appears on the sign-in page.</li>
               <li>Choose who may sign in (<Key>Allowed groups</Key>), who becomes admin (<Key>Admin groups</Key>) and whether new people get an account automatically.</li>
@@ -482,22 +482,22 @@ const TOPICS: Topic[] = [
   },
   {
     id: 'homeassistant',
-    title: 'Using TunerDeck in Home Assistant',
+    title: 'Using OTADeck in Home Assistant',
     icon: KeyRound,
     keywords: 'home assistant ha app add-on addon ingress sidebar supervisor options ha_admins public_url',
     body: (
       <div className="space-y-4">
         <Q q="Signing in">
-          Open TunerDeck from the Home Assistant sidebar and you are signed in as your Home Assistant user, with no password. Your first
-          visit creates your account as a viewer. TVs, VLC and other browsers use TunerDeck's own port (usually 8000) with a normal
-          TunerDeck account or playlist link.
+          Open OTADeck from the Home Assistant sidebar and you are signed in as your Home Assistant user, with no password. Your first
+          visit creates your account as a viewer. TVs, VLC and other browsers use OTADeck's own port (usually 8000) with a normal
+          OTADeck account or playlist link.
         </Q>
         <AdminOnly>
           <Q q="Admins: options">
             Device address, tuner limit, quality, public address and log level are the app's options in Home Assistant (Settings → Apps →
-            TunerDeck → Configuration); they are greyed out here. People listed in <code className="font-mono text-gray-200">ha_admins</code>{' '}
-            (Home Assistant usernames) become admins the next time they open TunerDeck, and others who are not listed go back to viewer.
-            The last admin is never demoted. Set <code className="font-mono text-gray-200">public_url</code> to the address of TunerDeck's own port
+            OTADeck → Configuration); they are greyed out here. People listed in <code className="font-mono text-gray-200">ha_admins</code>{' '}
+            (Home Assistant usernames) become admins the next time they open OTADeck, and others who are not listed go back to viewer.
+            The last admin is never demoted. Set <code className="font-mono text-gray-200">public_url</code> to the address of OTADeck's own port
             so playlist links work on your TVs.
           </Q>
         </AdminOnly>
@@ -526,28 +526,28 @@ const TOPICS: Topic[] = [
           that person pick a new one at their next sign-in.
         </Q>
         <Q q="View as">
-          To see TunerDeck the way others do, open Settings → Admin → <Key>Users</Key> (or Settings → <Key>Account</Key>) and press{' '}
+          To see OTADeck the way others do, open Settings → Admin → <Key>Users</Key> (or Settings → <Key>Account</Key>) and press{' '}
           <Key>View as viewer</Key> or <Key>View as guest</Key>. An amber bar at the top says who you are viewing as; admin pages
           are closed until you press <Key>Exit</Key>. You stay signed in, and anything you play is your own stream.
         </Q>
         <Q q="Stream limit">
-          <Key>Tuner limit</Key> is shared by everyone. By default TunerDeck may use every tuner of every
+          <Key>Tuner limit</Key> is shared by everyone. By default OTADeck may use every tuner of every
           HDHomeRun it can reach; pick a smaller number to leave some for TVs and other apps. People watching the same channel
           share one tuner. See who's watching under <Key>Active streams</Key>,
           and stop streams there; <Key>Stop channel</Key> frees the tuner straight away. The counter at the top shows the tuners
-          TunerDeck uses; hover over it to see how many your HDHomeRuns have free (TVs and other apps use tuners too).
+          OTADeck uses; hover over it to see how many your HDHomeRuns have free (TVs and other apps use tuners too).
         </Q>
         <Q q="Busy server">
-          Turning live video into something a browser can play takes processor power. TunerDeck runs at most 4 of these at once
+          Turning live video into something a browser can play takes processor power. OTADeck runs at most 4 of these at once
           (the <code className="font-mono text-gray-200">MAX_TRANSCODES</code> setting). When they are all in use, a new viewer
           of a channel that is already playing at another quality joins that one instead (the tile shows the quality it got).
           Otherwise they see “The server is busy”.
         </Q>
         <Q q="Backups and upgrades">
           Settings → Admin → <Key>Backup</Key> → <Key>Download backup</Key> saves a zip with your users, favorites, settings and
-          sign-in secret. Keep it private. Before an upgrade that changes the database, TunerDeck also saves a copy by itself in the{' '}
+          sign-in secret. Keep it private. Before an upgrade that changes the database, OTADeck also saves a copy by itself in the{' '}
           <code className="font-mono text-gray-200">backups</code> folder of its data. The downloaded file is named like{' '}
-          <code className="font-mono text-gray-200">tunerdeck-backup-20260101T120000Z.zip</code>. To restore, stop TunerDeck first and run{' '}
+          <code className="font-mono text-gray-200">otadeck-backup-20260101T120000Z.zip</code>. To restore, stop OTADeck first and run{' '}
           <code className="font-mono text-gray-200">python -m backend.cli restore /in/YOUR-FILE.zip</code> on the server (see the
           deployment guide). Going back to an older version is not supported.
         </Q>
@@ -559,25 +559,25 @@ const TOPICS: Topic[] = [
           contains the sign-in secret, playlist links, the single sign-on client secret or two-factor data, so everyone sets up
           two-factor again after an import. To import, choose the file and read the preview. <Key>Merge</Key> adds missing users and
           updates settings; <Key>Replace</Key> also removes users who are not in the file (never you, and never the last admin).
-          TunerDeck saves a backup first, and skips settings that are fixed by environment variables. Use a backup zip to restore
+          OTADeck saves a backup first, and skips settings that are fixed by environment variables. Use a backup zip to restore
           everything on the same server; use an export to move settings and users to a new install.
           On the server: <code className="font-mono text-gray-200">python -m backend.cli export-config</code> and{' '}
           <code className="font-mono text-gray-200">import-config FILE</code>.
         </Q>
         <Q q="Behind a reverse proxy and sign-in blocks everyone at once?">
-          TunerDeck only believes the visitor's real address from a proxy you have named. Set the{' '}
+          OTADeck only believes the visitor's real address from a proxy you have named. Set the{' '}
           <code className="font-mono text-gray-200">TRUSTED_PROXIES</code> environment variable to the proxy's address or network, for
           example <code className="font-mono text-gray-200">172.16.0.0/12</code>. Left empty, everyone behind the proxy counts as one
           visitor, so a few wrong passwords can slow sign-in for all of them.
         </Q>
         <Q q="Saving a change says “Cross-site request refused”">
-          TunerDeck refuses changes that another website tries to make in your name. On an older browser behind a proxy it can
+          OTADeck refuses changes that another website tries to make in your name. On an older browser behind a proxy it can
           mistake you for one: let the proxy pass the original address (the example configs do) or set{' '}
-          <code className="font-mono text-gray-200">PUBLIC_URL</code>. How TunerDeck protects accounts is described in{' '}
+          <code className="font-mono text-gray-200">PUBLIC_URL</code>. How OTADeck protects accounts is described in{' '}
           <code className="font-mono text-gray-200">docs/security.md</code>.
         </Q>
         <Q q="Locked out?">
-          On the server: <code className="font-mono text-gray-200">docker exec tunerdeck python -m backend.cli reset-password admin NEWPASS</code>
+          On the server: <code className="font-mono text-gray-200">docker exec otadeck python -m backend.cli reset-password admin NEWPASS</code>
         </Q>
         <Q q="App links show the wrong address">
           Set the <code className="font-mono text-gray-200">PUBLIC_URL</code> environment variable, for example{' '}
@@ -597,7 +597,7 @@ const TOPICS: Topic[] = [
           Admins see an <Key>Update available</Key> badge at the top when there's something new. Details are in{' '}
           <Link className="text-accent hover:underline" to="/settings/updates">Settings → Updates</Link>.
         </p>
-        <Q q="Update TunerDeck">
+        <Q q="Update OTADeck">
           On the server: <code className="font-mono text-gray-200">docker compose pull &amp;&amp; docker compose up -d</code>{' '}
           (or pull the new image tag in Kubernetes). Your users, settings and favorites are kept.
         </Q>
@@ -620,7 +620,7 @@ const TOPICS: Topic[] = [
           can see what each tuner is doing in Settings → HDHomeRun.
         </Q>
         <Q q="“…is only on … and all its tuners are in use”">
-          That channel is only on an HDHomeRun whose tuners TunerDeck is already using for other channels. Stop one of those
+          That channel is only on an HDHomeRun whose tuners OTADeck is already using for other channels. Stop one of those
           streams (✕) and try again.
         </Q>
         <Q q="“…can't be reached right now”">
@@ -636,7 +636,7 @@ const TOPICS: Topic[] = [
           The server's processor can't keep up with that channel right now. Choose a lower quality or watch fewer channels at once.
         </Q>
         <Q q="“No audio (AC-4)” on a channel">
-          Some ATSC 3.0 (NextGen TV) channels use AC-4 sound, which TunerDeck can't play yet. The picture plays, without sound.
+          Some ATSC 3.0 (NextGen TV) channels use AC-4 sound, which OTADeck can't play yet. The picture plays, without sound.
           Another app or your TV can play the sound. Those tiles have no sound or mute button, because there is nothing to turn on.
         </Q>
         <Q q="“Stream limit reached”">The household limit is reached. Close a tile, or ask an admin to raise the limit.</Q>
@@ -648,9 +648,9 @@ const TOPICS: Topic[] = [
         <Q q="Video stutters or buffers">
           Lower the quality in Settings → <Key>Playback</Key>. With 4 tiles, the server works hardest.
         </Q>
-        <Q q="“Reconnecting to TunerDeck…”">
+        <Q q="“Reconnecting to OTADeck…”">
           The server can't be reached right now (restarting, or your network dropped). You stay signed in; this page
-          reconnects by itself as soon as TunerDeck is back.
+          reconnects by itself as soon as OTADeck is back.
         </Q>
         <Q q="Guide is empty">The guide comes from SiliconDust over the internet; it needs your server to be online.</Q>
         <Q q="Still stuck?">
@@ -673,7 +673,7 @@ function AboutBody() {
   return (
     <div className="space-y-2">
       <div>
-        <Key>TunerDeck</Key> <span className="font-mono">{version?.version ?? ''}</span>
+        <Key>OTADeck</Key> <span className="font-mono">{version?.version ?? ''}</span>
         {version?.update_available && version.latest && <span className="ml-2 text-warning">· {version.latest.version} available</span>}
       </div>
       <div className="flex flex-wrap gap-x-4 gap-y-1">
@@ -689,7 +689,7 @@ function AboutBody() {
         ))}
       </div>
       <div className="text-xs text-muted">
-        MIT licensed. HDHomeRun is a trademark of SiliconDust USA Inc. TunerDeck is not affiliated with SiliconDust.
+        MIT licensed. HDHomeRun is a trademark of SiliconDust USA Inc. OTADeck is not affiliated with SiliconDust.
       </div>
     </div>
   )

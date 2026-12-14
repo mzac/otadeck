@@ -1,6 +1,6 @@
 {
-  "name": "TunerDeck",
-  "short_name": "TunerDeck",
+  "name": "OTADeck",
+  "short_name": "OTADeck",
   "description": "Watch live TV from your HDHomeRun in any browser",
   "start_url": ".",
   "display": "standalone",

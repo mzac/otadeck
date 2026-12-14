@@ -286,7 +286,7 @@ async def test_view_as_claim_ignored_for_demoted_admin(client):
 async def test_view_as_survives_password_change_and_is_audited(client, caplog):
     import logging
 
-    caplog.set_level(logging.INFO, logger="tunerdeck.audit")
+    caplog.set_level(logging.INFO, logger="otadeck.audit")
     await login(client)
     await client.post("/api/auth/view-as", json={"role": "viewer"})
     r = await client.put("/api/auth/password", json={"current_password": "admin", "new_password": "newpass-1"})

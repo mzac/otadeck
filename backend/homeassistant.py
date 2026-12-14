@@ -22,9 +22,9 @@ from backend import config
 from backend.proxy import tcp_peer
 from backend.models import OidcIdentity, User
 
-logger = logging.getLogger("tunerdeck.audit")
+logger = logging.getLogger("otadeck.audit")
 
-ISSUER = "home-assistant"  # the oidc_identities issuer that links a Home Assistant user id to a TunerDeck user
+ISSUER = "home-assistant"  # the oidc_identities issuer that links a Home Assistant user id to an OTADeck user
 _PREFIX = re.compile(r"^/[A-Za-z0-9._~/-]*$")
 _REDIRECTS = (301, 302, 303, 307, 308)
 
@@ -75,7 +75,7 @@ async def _active_admins(db: AsyncSession) -> int:
 
 
 async def sign_in(db: AsyncSession, who: HaIdentity) -> User | None:
-    """The TunerDeck user linked to this Home Assistant user (created on first visit); None if it is disabled.
+    """The OTADeck user linked to this Home Assistant user (created on first visit); None if it is disabled.
 
     Role follows `ha_admins` on every call: listed -> admin, otherwise viewer; the last active admin is never demoted.
     """

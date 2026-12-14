@@ -1,8 +1,8 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: tunerdeck
+  name: otadeck
 spec:
-  selector: { app.kubernetes.io/name: tunerdeck }
+  selector: { app.kubernetes.io/name: otadeck }
   ports:
     - { name: http, port: 80, targetPort: http }

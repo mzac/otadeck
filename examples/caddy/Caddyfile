@@ -1,6 +1,6 @@
 tv.example.com {
 	encode gzip
-	reverse_proxy tunerdeck:8000 {
+	reverse_proxy otadeck:8000 {
 		flush_interval -1
 	}
 }

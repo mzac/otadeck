@@ -1,7 +1,7 @@
 """Live streams with tuner sharing: one HDHomeRun connection per channel, any number of viewers.
 
 The HDHomeRun gives every HTTP connection its own tuner, even for the same
-channel, so TunerDeck opens exactly ONE connection per channel in use and
+channel, so OTADeck opens exactly ONE connection per channel in use and
 fans the MPEG-TS out to everybody who watches it.
 
     HDHomeRun ──one GET──▶ ChannelSource ──┬─▶ HlsEncoder(low)    ─▶ HLS dir ─▶ viewers
@@ -74,7 +74,7 @@ QUALITY_PROFILES: dict[str, QualityProfile] = {
 
 
 class StreamLimitError(Exception):
-    """All tuners TunerDeck may use are in use, or the transcode budget is full."""
+    """All tuners OTADeck may use are in use, or the transcode budget is full."""
 
 
 SLOW_VIEWER = "Your connection was too slow to keep up with the stream."
@@ -1105,7 +1105,7 @@ class StreamManager:
         return sum(1 for s in self.sources.values() if s.live)
 
     def device_usage(self) -> dict[str, int]:
-        """Tuners TunerDeck holds per device id."""
+        """Tuners OTADeck holds per device id."""
         out: dict[str, int] = {}
         for s in self.sources.values():
             if s.live:

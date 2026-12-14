@@ -147,7 +147,7 @@ async def test_login_throttle_username_dict_capped(client):
 
 
 async def test_cookie_name_is_per_instance(monkeypatch):
-    """Two TunerDecks on one host (cookies ignore ports) must not share a cookie."""
+    """Two OTADecks on one host (cookies ignore ports) must not share a cookie."""
     from backend import config
 
     first = cookie_name()

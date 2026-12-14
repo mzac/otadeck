@@ -1,6 +1,6 @@
 # Architecture
 
-TunerDeck is one container: a FastAPI backend that serves a React single-page
+OTADeck is one container: a FastAPI backend that serves a React single-page
 app, talks to one or more HDHomeRuns over HTTP, and runs one ffmpeg process per
 live stream.
 
@@ -13,7 +13,7 @@ flowchart LR
     P[Player tiles ×4<br/>hls.js or native HLS]
   end
 
-  subgraph Container["TunerDeck container"]
+  subgraph Container["OTADeck container"]
     API[FastAPI<br/>auth · tv · streams · users · settings]
     SM[StreamManager<br/>limit · idle reaper]
     FF1[ffmpeg]
@@ -57,7 +57,7 @@ The stack, the theme tokens and the auth pattern are carried over from
 sequenceDiagram
   autonumber
   participant B as Browser (Player tile)
-  participant A as TunerDeck API
+  participant A as OTADeck API
   participant M as StreamManager
   participant F as ffmpeg
   participant H as HDHomeRun
@@ -136,10 +136,10 @@ Test hooks (dev builds, `?tdtest` or `localStorage td-test-hooks=1`): `window.__
 UHLD's HDHomeRun plugin sent fragmented MP4 over a WebSocket into Media Source
 Extensions. That gives lower latency, but **iPhone Safari has no MSE**, so it
 can't play at all, and every reverse proxy and ingress needs WebSocket
-configuration. TunerDeck's goal is "works in every browser, simply", so it uses
+configuration. OTADeck's goal is "works in every browser, simply", so it uses
 HLS:
 
-| | WebSocket + MSE (UHLD) | HLS (TunerDeck) |
+| | WebSocket + MSE (UHLD) | HLS (OTADeck) |
 |---|---|---|
 | iPhone | ❌ | ✅ native |
 | Android / desktop | ✅ | ✅ hls.js |
@@ -165,7 +165,7 @@ appears under Active streams, and can be stopped by an admin or the reaper:
 - Second audio (SAP): `HlsEncoder` learns the source's audio tracks (language, descriptive flag) from ffmpeg's input description; with 2+ decodable tracks it restarts once, mapping each as an HLS audio rendition (`a0.m3u8`, `a1.m3u8`, segments `seg_<name>_N.ts`; `label_master` names them when the master is served). One track stays muxed into the video as before. AC-4 tracks are skipped. Direct transcodes take `audio=<lang>` (`-map 0:a:m:language:`).
 - `low|medium|high` runs ffmpeg with the same encoder settings as the browser player, but writes one continuous MPEG-TS to stdout instead of HLS.
 
-TunerDeck waits for the first bytes before sending headers, so a refused tuner
+OTADeck waits for the first bytes before sending headers, so a refused tuner
 becomes a real `503` with the HDHomeRun's reason rather than an empty stream.
 The XMLTV is the SiliconDust guide, fetched forward in steps to cover about
 24 hours. Channel ids match the M3U's `tvg-id`.
@@ -190,7 +190,7 @@ busy". x264 runs with `-threads FFMPEG_THREADS` (default 2).
 
 `GET /api/streams` also returns `tuners_free`, from the device's `/status.json`
 (cached 3 s), so the header can say how many tuners are free on the device
-including TVs and other apps; `tuners_in_use` stays TunerDeck's own count.
+including TVs and other apps; `tuners_in_use` stays OTADeck's own count.
 
 ## Live updates (SSE)
 
@@ -199,7 +199,7 @@ including TVs and other apps; `tuners_in_use` stays TunerDeck's own count.
 ## ATSC 3.0
 
 ATSC 3.0 (NextGen TV) channels carry HEVC video and AC-4 audio. ffmpeg identifies
-AC-4 but has no decoder, so TunerDeck plays those channels **video-only**: when the
+AC-4 but has no decoder, so OTADeck plays those channels **video-only**: when the
 lineup says `AudioCodec` AC4 (or ffmpeg reports an `ac4` stream), the encoder runs
 without audio instead of failing, and the tile shows "No audio (AC-4)". HEVC
 10-bit sources are converted to 8-bit yuv420p like everything else. The channel
@@ -261,7 +261,7 @@ at most 4 tiles per screen; more tuners serve more people, M3U players and other
 
 The HDHomeRun answers a stream request with HTTP 5xx and an
 `X-HDHomeRun-Error` header when it can't serve it. ffmpeg only reports a
-generic "5XX", so on a refusal while starting, TunerDeck:
+generic "5XX", so on a refusal while starting, OTADeck:
 
 1. **Probes** the stream URL itself (3 s timeout) to read the real code.
 2. **Retries** after 1.5 s and then 3 s, or immediately if the probe found the
@@ -289,7 +289,7 @@ request waits up to 30 s to cover this.
 - First run creates `admin/admin` with **must-change-password**, or uses `ADMIN_PASSWORD`. While the default password is unchanged, the public `GET /api/auth/setup` returns it so the login page can show it. It only ever reveals the documented default, never `ADMIN_PASSWORD`, and stops as soon as the password changes.
 - Login throttling: 10 failures per IP per minute → HTTP 429.
 - The device's `DeviceAuth` token (a credential for the SiliconDust cloud) never leaves the server. The API whitelists which device and channel fields it returns.
-- The client never sends a stream URL. It sends a channel number, which the server resolves against the device's own lineup, so TunerDeck can't be used to proxy or transcode arbitrary URLs.
+- The client never sends a stream URL. It sends a channel number, which the server resolves against the device's own lineup, so OTADeck can't be used to proxy or transcode arbitrary URLs.
 - Segment file names are validated against `seg_<digits>.ts` / `index.m3u8`, so there's no path traversal.
 
 ## Principals and permissions
@@ -311,7 +311,7 @@ Each request resolves a **principal** from the session (`backend/permissions.py`
 
 **Self-role protection.** An admin can't change their own role, disable or delete themselves (409). The last active admin can't be demoted, disabled or deleted by anyone (409). The Users UI disables those controls with an explanation.
 
-**View as.** An admin can `POST /api/auth/view-as {role: viewer|guest}`: the session cookie gets a signed `view_as` claim and every request is then evaluated with that role's permissions (admin endpoints answer 403, including starting another view-as). `POST /api/auth/view-as/exit` restores the admin session without signing in again. A claim with an unknown role, or on an account that is no longer admin, is rejected (401). Streams started meanwhile are real streams of the admin's account. Start and exit are logged (`tunerdeck.audit`). The UI shows an amber "Viewing as … · Exit" bar on every page.
+**View as.** An admin can `POST /api/auth/view-as {role: viewer|guest}`: the session cookie gets a signed `view_as` claim and every request is then evaluated with that role's permissions (admin endpoints answer 403, including starting another view-as). `POST /api/auth/view-as/exit` restores the admin session without signing in again. A claim with an unknown role, or on an account that is no longer admin, is rejected (401). Streams started meanwhile are real streams of the admin's account. Start and exit are logged (`otadeck.audit`). The UI shows an amber "Viewing as … · Exit" bar on every page.
 
 ## Guest access
 
@@ -331,9 +331,9 @@ Fields pinned by an environment variable are shown read-only in the UI.
 
 | What | Where | Persistent? |
 |---|---|---|
-| Users, roles, favorites, settings (incl. the device list, `hdhomerun_hosts`) | `/data/tunerdeck.db` | yes, mount a volume |
+| Users, roles, favorites, settings (incl. the device list, `hdhomerun_hosts`) | `/data/otadeck.db` | yes, mount a volume |
 | Session signing key (if `JWT_SECRET` unset) | `/data/.jwt_secret` | yes |
-| Live video segments | `/tmp/tunerdeck-hls` | no, tmpfs recommended |
+| Live video segments | `/tmp/otadeck-hls` | no, tmpfs recommended |
 | Guide | memory, 15 min cache | no |
 
 ## Frontend structure
@@ -364,7 +364,7 @@ Mobile details that matter:
 - On iOS/iPadOS the player uses **native** HLS (AirPlay, battery, iOS fullscreen); everywhere else it uses hls.js.
 - Leaving the Watch page stops its players (freeing tuners). The tiles are remembered and resume when you come back.
 - **Preferences are either account-level or device-level.** Account-level ones are stored on the server (`users.preferences` JSON) and follow the user to every device: currently only `favorites`. Device-level ones live in the browser's `localStorage` (`store/watch.ts`): quality, captions mode, favorites filter, recently watched, theme (`td-theme`: dark, light or system, in `store/theme.ts`, which also follows `prefers-color-scheme`) and Retro TV mode (`td-retro`) and its effect settings (`td-retro-fx` = `{preset, values}`, sliders 0-100; written as `--fx-*` CSS variables on `.retro-screen`; CSS in `index.css`, `components/RetroEffect.tsx`, at most 4 `.retro-layer` per tile, only transform/opacity animated, hold slips set `data-slip` on `.retro-picture`). `PUT /api/auth/preferences` is a partial update: only the keys present change, other stored keys are kept, `{}` changes nothing, and unknown keys or invalid values are rejected with 422 (`favorites`: list of strings, at most 500). To add an account-level preference, add a field to `PreferencesRequest` in `backend/api/auth.py`.
-- Open tiles live in `sessionStorage`: a reload restores them, but a new tab or a later visit starts empty, so TunerDeck never takes tuners on its own. (The device-level preferences in the bullet above live in `localStorage`.)
+- Open tiles live in `sessionStorage`: a reload restores them, but a new tab or a later visit starts empty, so OTADeck never takes tuners on its own. (The device-level preferences in the bullet above live in `localStorage`.)
 - `100dvh`, safe-area insets, 16 px inputs (no iOS zoom), a bottom tab bar, and a bottom-sheet channel picker.
 - A web app manifest, so it can be added to the home screen as an app.
 

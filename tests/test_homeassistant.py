@@ -132,7 +132,7 @@ def ha_mode(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "HA_INGRESS_PEERS", (SUPERVISOR,))
     static = tmp_path / "static"
     static.mkdir()
-    (static / "index.html").write_text("<!DOCTYPE html><html><head><title>TunerDeck</title></head><body></body></html>")
+    (static / "index.html").write_text("<!DOCTYPE html><html><head><title>OTADeck</title></head><body></body></html>")
     monkeypatch.setattr(main_mod, "STATIC_DIR", static)
 
 

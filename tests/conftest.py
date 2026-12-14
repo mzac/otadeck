@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 # Configure the app for tests *before* anything imports backend.config.
-_TMP = Path(tempfile.mkdtemp(prefix="tunerdeck-test-"))
+_TMP = Path(tempfile.mkdtemp(prefix="otadeck-test-"))
 os.environ.update(
     {
         "DATA_DIR": str(_TMP),

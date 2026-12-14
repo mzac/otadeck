@@ -63,7 +63,7 @@ class AppSettings:
     # The first device's address (compatibility with single-device clients).
     hdhomerun_host: str
     hdhomerun_port: int
-    # Optional overall cap on tuners TunerDeck uses (default: no cap).
+    # Optional overall cap on tuners OTADeck uses (default: no cap).
     max_streams: int
     default_quality: str
     # "Watch as guest" on the sign-in page, and how many tuners (distinct channels) guests may use at once.
