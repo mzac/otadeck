@@ -2,7 +2,7 @@
 
 All notable changes are documented here. This project follows [Semantic Versioning](https://semver.org/).
 
-## [1.0.0] - 2026-12-15
+## [1.0.0] - 2026-12-14
 
 ### Upgrade notes (from 0.1.0)
 - **TunerDeck is now OTADeck.** Change the image to `ghcr.io/mzac/otadeck:latest` and recreate the container. The old image name `ghcr.io/mzac/tunerdeck` keeps receiving the same tags for the 1.x series.
