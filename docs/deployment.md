@@ -108,6 +108,8 @@ Checklist:
 3. Allow up to ~35 s for the first playlist request (tuner lock, ffmpeg start, retries).
 4. Set `COOKIE_SECURE=true`.
 5. Set `TRUSTED_PROXIES` to the proxy's address.
+6. Forward the original `Host` header (the examples do), or set `PUBLIC_URL`. Older browsers are checked against
+   it before a change is accepted (cross-site protection, see [security.md](security.md)).
 
 TunerDeck believes `X-Forwarded-For` / `X-Forwarded-Proto` **only** when the
 connection comes from an address in `TRUSTED_PROXIES` (comma-separated IPs or

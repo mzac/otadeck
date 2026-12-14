@@ -19,6 +19,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend import config
+from backend.proxy import tcp_peer
 from backend.models import OidcIdentity, User
 
 logger = logging.getLogger("tunerdeck.audit")
@@ -42,7 +43,7 @@ def clean_prefix(raw: str | None) -> str:
 
 
 def ingress_prefix(request: Request) -> str:
-    if not from_ingress_proxy(request.client.host if request.client else None):
+    if not from_ingress_proxy(tcp_peer(request.scope)):
         return ""
     return clean_prefix(request.headers.get("x-ingress-path"))
 
@@ -55,8 +56,9 @@ class HaIdentity:
 
 
 def identity(request: Request) -> HaIdentity | None:
-    """The Home Assistant user behind a trusted Ingress request, else None."""
-    if not from_ingress_proxy(request.client.host if request.client else None):
+    """The Home Assistant user behind a trusted Ingress request, else None. Decided by the TCP peer itself:
+    X-Forwarded-For (even from a trusted proxy) can never make a request look like it came from the Supervisor."""
+    if not from_ingress_proxy(tcp_peer(request.scope)):
         return None
     uid = request.headers.get("x-remote-user-id", "").strip()
     if not uid or len(uid) > 128:
@@ -125,11 +127,8 @@ class IngressMiddleware:
     async def __call__(self, scope, receive, send):
         if scope["type"] not in ("http", "websocket") or not config.HA_MODE:
             return await self.app(scope, receive, send)
-        client = scope.get("client")
         headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
-        prefix = (
-            clean_prefix(headers.get("x-ingress-path")) if from_ingress_proxy(client[0] if client else None) else ""
-        )
+        prefix = clean_prefix(headers.get("x-ingress-path")) if from_ingress_proxy(tcp_peer(scope)) else ""
         token = current_prefix.set(prefix)
 
         async def send_wrapped(message):

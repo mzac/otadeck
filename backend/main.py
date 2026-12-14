@@ -16,6 +16,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from backend import config
 from backend import homeassistant as ha
 from backend import proxy as proxy_mod
+from backend.security import SecurityMiddleware
 from backend.api import auth as auth_api
 from backend.api import oidc as oidc_api
 from backend.api import playlists as playlists_api
@@ -36,13 +37,18 @@ logger = logging.getLogger("tunerdeck")
 
 
 class _RedactPlaylistKeys(logging.Filter):
-    """Keep playlist keys (they grant access) out of the access log."""
+    """Keep secrets in URLs out of the access log: playlist keys (they grant access) and the single sign-on
+    callback's `code`/`state`."""
 
     _pattern = re.compile(r"(/m3u/)[^/\s?]+")
+    _query = re.compile(r"([?&](?:code|state|session_state)=)[^&\s]+")
+
+    def redact(self, text: str) -> str:
+        return self._query.sub(r"\1***", self._pattern.sub(r"\1***", text))
 
     def filter(self, record: logging.LogRecord) -> bool:
         if isinstance(record.args, tuple):
-            record.args = tuple(self._pattern.sub(r"\1***", a) if isinstance(a, str) else a for a in record.args)
+            record.args = tuple(self.redact(a) if isinstance(a, str) else a for a in record.args)
         return True
 
 
@@ -110,6 +116,7 @@ app = FastAPI(
 
 proxy_mod.install(app, config.TRUSTED_PROXIES)
 app.add_middleware(ha.IngressMiddleware)
+app.add_middleware(SecurityMiddleware)  # outermost: cross-site check, body size limit, security headers
 
 for r in (
     auth_api.router,

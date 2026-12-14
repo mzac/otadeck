@@ -137,6 +137,18 @@ def _validate(data: object) -> dict:
     return data
 
 
+def _type_ok(current: object, value: object) -> bool:
+    """A setting from the file must have the same shape as the current one (a crafted file can't smuggle in
+    objects, huge numbers as text, or lists where a switch belongs)."""
+    if isinstance(current, bool):
+        return isinstance(value, bool)
+    if isinstance(current, int):
+        return isinstance(value, int) and not isinstance(value, bool) and -(2**31) < value < 2**31
+    if isinstance(current, list):
+        return isinstance(value, list) and len(value) <= 64 and all(isinstance(v, str) and len(v) <= 512 for v in value)
+    return isinstance(value, str) and len(value) <= 4096
+
+
 def _setting_label(group: str, key: str) -> str:
     return key if group == "app" else f"sign-in: {key}"
 
@@ -188,6 +200,10 @@ async def make_plan(
             if _norm(getattr(current, key, None)) == _norm(value):
                 continue
             item = {"key": _setting_label(group, key), "from": getattr(current, key, None), "to": value}
+            if not _type_ok(getattr(current, key, None), value):
+                plan.settings_skipped.append({**item, "reason": "the value in the file has the wrong type"})
+                plan.warnings.append(f"Skipped the setting {_setting_label(group, key)}: wrong type in the file.")
+                continue
             if is_locked:
                 plan.settings_skipped.append({**item, "reason": "pinned by an environment variable"})
             else:

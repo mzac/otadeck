@@ -27,6 +27,9 @@ router = APIRouter(prefix="/api/streams", tags=["streams"])
 
 DEVICE_UNREACHABLE = "The HDHomeRun can't be reached right now"
 _NO_CACHE = {"Cache-Control": "no-cache, no-store, must-revalidate"}
+# Open tiles one guest session may have (the UI shows at most 4; headroom for a tile switching channel). Stops a
+# guest from piling up viewers with a script; tuners are capped separately by "Tuners guests may use".
+GUEST_MAX_VIEWERS = 8
 
 
 class StartStreamRequest(BaseModel):
@@ -141,6 +144,11 @@ async def start_stream(
     pool: DevicePool = Depends(get_pool),
     user: Principal = Depends(require_permission(WATCH)),
 ):
+    if (
+        user.is_guest_session
+        and sum(v.username == user.username for v in manager.viewers.values()) >= GUEST_MAX_VIEWERS
+    ):
+        raise HTTPException(status_code=429, detail="Too many open streams for a guest. Close one first")
     channel = await find_playable(pool, body.channel, user.is_admin)
     try:
         viewer = await manager.start(

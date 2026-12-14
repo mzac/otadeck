@@ -54,6 +54,17 @@ def verify_password(plain: str, hashed: str) -> bool:
         return False
 
 
+_DUMMY_HASH: str | None = None
+
+
+def burn_password_check(plain: str) -> None:
+    """Spend the same bcrypt time as a real check, for a username that doesn't exist (no timing oracle)."""
+    global _DUMMY_HASH
+    if _DUMMY_HASH is None:
+        _DUMMY_HASH = bcrypt.hashpw(secrets.token_bytes(16), bcrypt.gensalt()).decode()
+    verify_password(plain, _DUMMY_HASH)
+
+
 def password_version(hashed_password: str) -> str:
     """Short fingerprint of the password hash; changing the password changes it."""
     return hashlib.sha256(hashed_password.encode()).hexdigest()[:16]

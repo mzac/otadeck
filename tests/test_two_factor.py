@@ -28,7 +28,9 @@ async def enable_2fa(client) -> tuple[str, list[str]]:
     r = await client.post("/api/auth/2fa/setup")
     assert r.status_code == 200
     secret = r.json()["secret"]
-    r = await client.post("/api/auth/2fa/enable", json={"code": code(secret)})
+    # The previous step's code (still accepted) so the current one stays unused for the sign-in tests: the code
+    # that turned two-factor on can't be replayed to sign in.
+    r = await client.post("/api/auth/2fa/enable", json={"code": code(secret, -1)})
     assert r.status_code == 200, r.text
     return secret, r.json()["recovery_codes"]
 
@@ -91,7 +93,8 @@ async def test_totp_window_is_one_step(client):
     ticket = await step_one(client)
     assert (await step_two(client, ticket, code(secret, 3))).status_code == 401
     assert (await step_two(client, ticket, code(secret, -3))).status_code == 401
-    assert (await step_two(client, ticket, code(secret, -1))).status_code == 200
+    assert (await step_two(client, ticket, code(secret, -1))).status_code == 401  # used to turn it on: replay
+    assert (await step_two(client, ticket, code(secret, 1))).status_code == 200
 
 
 async def test_recovery_code_single_use(client):

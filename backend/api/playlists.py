@@ -249,7 +249,7 @@ def build_xmltv(guide: list[dict]) -> bytes:
 @public_router.get("/{key}/guide.xml", include_in_schema=False)
 async def xmltv(key: str, _user: User = Depends(user_for_key), pool: DevicePool = Depends(get_pool)):
     guide = await pool.guide_range(hours=24)
-    return Response(build_xmltv(guide), media_type="application/xml", headers={"Cache-Control": "max-age=600"})
+    return Response(build_xmltv(guide), media_type="application/xml", headers={"Cache-Control": "private, max-age=600"})
 
 
 # ── stream ───────────────────────────────────────────────────────────────────

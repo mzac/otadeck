@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend import oidc, twofactor
 from backend.auth import (
+    burn_password_check,
     needs_two_factor_setup,
     password_version,
     check_guest_login_allowed,
@@ -139,6 +140,8 @@ def principal_out(principal: Principal) -> dict:
 async def login(body: LoginRequest, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
     check_login_allowed(request, body.username)
     user = (await db.execute(select(User).where(User.username == body.username.strip()))).scalar_one_or_none()
+    if user is None:
+        burn_password_check(body.password)  # an unknown name takes as long as a wrong password
     if user is None or not verify_password(body.password, user.hashed_password):
         record_login_failure(request, body.username)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid username or password")
@@ -275,13 +278,18 @@ async def exit_view_as(response: Response, principal: Principal = Depends(requir
 @router.put("/password")
 async def change_password(
     body: ChangePasswordRequest,
+    request: Request,
     response: Response,
     db: AsyncSession = Depends(get_db),
     principal: Principal = Depends(require_permission(ACCOUNT, setup_ok=True)),
 ):
     user = principal.user
+    # Throttled like sign-in, so a stolen session can't be used to guess the password.
+    check_login_allowed(request, user.username)
     if not verify_password(body.current_password, user.hashed_password):
+        record_login_failure(request, user.username)
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is incorrect")
+    reset_login_failures(request, user.username)
     user.hashed_password = hash_password(body.new_password)
     user.must_change_password = False
     await clear_default_login(db, user)

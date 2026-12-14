@@ -21,6 +21,28 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 logger = logging.getLogger("tunerdeck")
 
+# Where the TCP peer is kept before X-Forwarded-For rewrites scope["client"]. Home Assistant sign-in must look at
+# the real connection (the Supervisor's ingress proxy), never at an address a client or another proxy claims.
+PEER_KEY = "tunerdeck.tcp_peer"
+
+
+class TrustedProxyHeaders:
+    """uvicorn's ProxyHeadersMiddleware that first records the real TCP peer in the scope (see `tcp_peer`)."""
+
+    def __init__(self, app, trusted_hosts=None):
+        self.inner = ProxyHeadersMiddleware(app, trusted_hosts=trusted_hosts or [])
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") in ("http", "websocket") and PEER_KEY not in scope:
+            scope[PEER_KEY] = scope.get("client")
+        await self.inner(scope, receive, send)
+
+
+def tcp_peer(scope) -> str | None:
+    """The address of the connection itself (ignores X-Forwarded-For, even from trusted proxies)."""
+    client = scope.get(PEER_KEY, scope.get("client"))
+    return client[0] if client else None
+
 
 def parse_trusted_proxies(raw: str) -> list[str]:
     """Split a comma-separated list, dropping blanks and warning about bad entries."""
@@ -44,7 +66,7 @@ def _use_for_uvicorn(trusted: list[str]) -> None:
     import uvicorn.config
 
     def factory(app, trusted_hosts=None):  # uvicorn passes its own --forwarded-allow-ips; ignore it
-        return ProxyHeadersMiddleware(app, trusted_hosts=trusted)
+        return TrustedProxyHeaders(app, trusted_hosts=trusted)
 
     uvicorn.config.ProxyHeadersMiddleware = factory
 
@@ -54,6 +76,6 @@ def install(app: FastAPI, raw: str) -> list[str]:
     trusted = parse_trusted_proxies(raw)
     _use_for_uvicorn(trusted)
     if trusted:
-        app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=trusted)
+        app.add_middleware(TrustedProxyHeaders, trusted_hosts=trusted)
         logger.info("Trusting X-Forwarded-* from: %s", ", ".join(trusted))
     return trusted

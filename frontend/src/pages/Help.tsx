@@ -457,6 +457,12 @@ const TOPICS: Topic[] = [
           example <code className="font-mono text-gray-200">172.16.0.0/12</code>. Left empty, everyone behind the proxy counts as one
           visitor, so a few wrong passwords can slow sign-in for all of them.
         </Q>
+        <Q q="Saving a change says “Cross-site request refused”">
+          TunerDeck refuses changes that another website tries to make in your name. On an older browser behind a proxy it can
+          mistake you for one: let the proxy pass the original address (the example configs do) or set{' '}
+          <code className="font-mono text-gray-200">PUBLIC_URL</code>. How TunerDeck protects accounts is described in{' '}
+          <code className="font-mono text-gray-200">docs/security.md</code>.
+        </Q>
         <Q q="Locked out?">
           On the server: <code className="font-mono text-gray-200">docker exec tunerdeck python -m backend.cli reset-password admin NEWPASS</code>
         </Q>

@@ -86,13 +86,14 @@ async def enable(
     secret = twofactor.decrypt_secret(user.totp_secret)
     if secret is None:
         raise HTTPException(status_code=409, detail="Start the setup first")
-    if twofactor.match_totp(secret, body.code) is None:
+    step = twofactor.match_totp(secret, body.code)
+    if step is None:
         record_login_failure(request, user.username)
         raise HTTPException(status_code=400, detail="That code isn't right. Check the time on your phone and try again")
     reset_login_failures(request, user.username)
     codes = twofactor.new_recovery_codes()
     user.totp_enabled = True
-    user.totp_last_step = 0
+    user.totp_last_step = step  # the code that turned it on can't be replayed to sign in
     user.recovery_codes = twofactor.encode_recovery(codes)
     await db.commit()
     logger.info("audit: %s turned on two-factor sign-in", user.username)

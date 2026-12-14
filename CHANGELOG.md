@@ -5,6 +5,18 @@ All notable changes are documented here. This project follows [Semantic Versioni
 ## [Unreleased]
 
 ### Security
+- **Security review of sign-in and permissions** (results in the new [docs/security.md](docs/security.md), with a "Reporting a vulnerability" section). Fixed:
+  - Home Assistant mode: with `TRUSTED_PROXIES` set (or `*`), a client could send `X-Forwarded-For: 172.30.32.2` and be treated as the Supervisor, then sign in as any Home Assistant user via `X-Remote-User-*`. The check now uses the real TCP connection.
+  - Cross-site protection: API POST/PUT/PATCH/DELETE requests a browser marks as `cross-site` or `same-site` (`Sec-Fetch-Site`; older browsers: `Origin` vs Host/`X-Forwarded-Host`/`PUBLIC_URL`) are refused with 403. `SameSite=Lax` alone doesn't stop another app on the same host/IP.
+  - Request bodies are limited to 1 MiB (config import 10 MiB); larger ones get 413.
+  - API answers are `Cache-Control: no-store` unless a route sets its own; all answers get `X-Content-Type-Options: nosniff` and `Referrer-Policy: same-origin`; the keyed XMLTV guide is `private`.
+  - The code that turned two-factor on can no longer be replayed to sign in.
+  - Signing in with an unknown username takes as long as a wrong password (no timing hint about which names exist).
+  - Change password is throttled like sign-in (10 wrong current passwords a minute → 429).
+  - Single sign-on: a groups claim sent as one string is split on commas only (`"TV Admins"` no longer matches an admin group `Admins`); signing keys must match the token's algorithm and key type; the provider's key set is re-read at most once a minute on unknown keys.
+  - A guest session may have at most 8 open streams.
+  - Config import skips settings whose value has the wrong type (with a warning) instead of failing.
+  - The access log hides single sign-on `code`/`state` values.
 - **Trusted proxies**: the image no longer trusts `X-Forwarded-For` from everyone (it ran uvicorn with `--forwarded-allow-ips "*"`, so any client could fake its IP and dodge the login throttle). New `TRUSTED_PROXIES` (IPs/CIDRs, default empty = ignore proxy headers). **If you run behind a reverse proxy, set it** (e.g. `172.16.0.0/12`), otherwise all users share the proxy's IP for login throttling. Examples and the Kubernetes ConfigMap are updated.
 
 ### Fixed

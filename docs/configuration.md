@@ -101,7 +101,7 @@ Register this **redirect URI** at your provider (Settings → Sign-in shows the 
 | `OIDC_ADMIN_GROUPS` | — | Comma-separated groups whose members are admins. Checked at every sign-in; others get the default role. The last active admin is never demoted. Empty: roles are only changed in Users, and a manually promoted admin stays admin |
 | `OIDC_ALLOWED_GROUPS` | — | Comma-separated groups; only their members may sign in. Empty: everyone the provider lets in |
 | `OIDC_USERNAME_CLAIM` | `preferred_username` | Claim used as the username (made unique if taken). A dotted name reads a nested claim |
-| `OIDC_GROUPS_CLAIM` | `groups` | Claim that lists the groups (a list, or a space/comma separated string; dotted names allowed, e.g. `realm_access.roles`) |
+| `OIDC_GROUPS_CLAIM` | `groups` | Claim that lists the groups (a list, or a comma-separated string, never split on spaces; dotted names allowed, e.g. `realm_access.roles`) |
 | `LOCAL_LOGIN` | `false` | `true` always shows the password form on the sign-in page, even if an admin chose to hide it (break-glass) |
 
 Two more switches live only in Settings → Sign-in: **Link existing users by username** (off: a first sign-in never takes over an existing account) and **Hide password sign-in** (takes effect only while at least one active admin has signed in with the provider, so you can't lock yourself out; the password API stays available and `LOCAL_LOGIN=true` shows the form again).

@@ -7,6 +7,11 @@ served at **`/api/docs`**.
 
 Errors are `{"detail": "message"}` with a meaningful HTTP status.
 
+For every endpoint: a POST/PUT/PATCH/DELETE that a browser marks as coming from another site (`Sec-Fetch-Site:
+cross-site` or `same-site`, or a foreign `Origin` on older browsers) gets **403** "Cross-site request refused";
+request bodies over 1 MiB (10 MiB for `/api/system/config/import*`) get **413**. API answers carry
+`Cache-Control: no-store` unless noted. Scripts (no browser headers) are unaffected. See [security.md](security.md).
+
 ## Auth
 
 | Method | Path | Who | Description |
@@ -22,7 +27,7 @@ Errors are `{"detail": "message"}` with a meaningful HTTP status.
 | GET | `/api/auth/me` | signed in | `{id, username, kind, role, real_role, is_admin, view_as, permissions, must_change_password, favorites}`. `role`, `is_admin` and `permissions` are the effective ones (see View as) |
 | POST | `/api/auth/view-as` | admin | `{role: "viewer"\|"guest"}`: from now on this session is treated as that role (admin endpoints 403) until exit. Returns the `me` object |
 | POST | `/api/auth/view-as/exit` | signed in | Back to the admin session |
-| PUT | `/api/auth/password` | account | `{current_password, new_password}` (min 6) |
+| PUT | `/api/auth/password` | account | `{current_password, new_password}` (min 6). 400 wrong current password, 429 after 10 wrong ones a minute (like sign-in) |
 | PUT | `/api/auth/preferences` | favorites | `{favorites: ["5.1", …]}` (partial update: only keys sent change; unknown keys → 422; ≤ 500 favorites) |
 
 ## TV
@@ -43,7 +48,7 @@ Errors are `{"detail": "message"}` with a meaningful HTTP status.
 | Method | Path | Who | Description |
 |---|---|---|---|
 | GET | `/api/streams` | user | `{active, tuners_in_use, tuners_free, limit, viewers, devices, streams: [...], ended: [{id, reason}]}` (your own; admins see all). `limit` = total tuners of the reachable devices, capped by `MAX_STREAMS`. `tuners_free` = idle tuners summed over the devices per their `/status.json` (TVs and other apps count as busy), `null` if unavailable. `devices` = `[{id, name, host, online, tuners, in_use, free}]` (`in_use` = TunerDeck's own). Each stream has `device: {id, name}`, the HDHomeRun serving it. Viewers get `device: null` and `devices: []`, so no device addresses leave the server. `ended` lists your streams stopped on purpose (a guest's tuner given to a family member), kept 5 minutes. Guest streams show as `Guest (ip)` to admins |
-| POST | `/api/streams` | user | `{channel: "5.1", quality?: "low"\|"medium"\|"high"}` → 201 `StreamInfo`. 404 unknown channel, 422 DRM, 429 limit reached or `The server is busy` (transcode budget full). `quality` in the response is the quality actually served (it differs from the request when the viewer joined an existing encoder; `requested_quality` then says what was asked). `audio_unsupported` is `"AC-4"` for ATSC 3.0 channels, which play video-only |
+| POST | `/api/streams` | user | `{channel: "5.1", quality?: "low"\|"medium"\|"high"}` → 201 `StreamInfo`. 404 unknown channel, 422 DRM, 429 limit reached, `The server is busy` (transcode budget full) or a guest session already has 8 open streams. `quality` in the response is the quality actually served (it differs from the request when the viewer joined an existing encoder; `requested_quality` then says what was asked). `audio_unsupported` is `"AC-4"` for ATSC 3.0 channels, which play video-only |
 | GET | `/api/streams/{id}/index.m3u8` | owner/admin | HLS playlist. The first request waits (≤30 s, including tuner retries) for the stream to start. 410 if the stream died (with the reason) |
 | GET | `/api/streams/{id}/seg_NNNNN.ts` | owner/admin | MPEG-TS segment |
 | DELETE | `/api/streams/{id}` | owner/admin | Stop the stream |

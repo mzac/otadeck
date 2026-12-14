@@ -70,7 +70,8 @@ async def test_bare_uvicorn_ignores_forwarded_for_when_unset():
         async def inner(scope, receive, send):
             seen["client"] = scope["client"][0]
 
-        loaded.loaded_app.app = inner  # observe the scope after uvicorn's middleware, before the app
+        assert isinstance(loaded.loaded_app, proxy.TrustedProxyHeaders)
+        loaded.loaded_app.inner.app = inner  # observe the scope after uvicorn's middleware, before the app
         scope = {
             "type": "http",
             "client": ("127.0.0.1", 5000),
@@ -78,3 +79,4 @@ async def test_bare_uvicorn_ignores_forwarded_for_when_unset():
         }
         await loaded.loaded_app(scope, None, None)
         assert seen["client"] == expected
+        assert proxy.tcp_peer(scope) == "127.0.0.1"  # the real connection is kept for Home Assistant checks

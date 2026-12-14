@@ -233,16 +233,33 @@ async def discover(issuer: str) -> dict:
     return doc
 
 
+# Key types that fit each signature family; a key of another type (e.g. a symmetric "oct" key) is never used.
+_KTY_FOR_ALG = {"RS": "RSA", "PS": "RSA", "ES": "EC"}
+_JWKS_MIN_REFRESH = 60  # unknown kids / bad signatures re-read the key set at most once a minute
+
+
+def _usable_key(k: Any, alg: str) -> bool:
+    return (
+        isinstance(k, dict)
+        and k.get("use") in (None, "sig")
+        and k.get("kty") == _KTY_FOR_ALG.get(alg[:2])
+        and k.get("alg") in (None, alg)  # a key published for one algorithm isn't used with another
+    )
+
+
 async def _jwk_for(jwks_uri: str, kid: str | None, alg: str, refresh: bool = False) -> Any:
     for attempt in (0, 1):  # a second pass re-reads the key set once, for rotated keys
         hit = _jwks.get(jwks_uri)
-        if refresh or attempt == 1 or not hit or time.monotonic() - hit[0] >= _CACHE_SECONDS:
+        age = time.monotonic() - hit[0] if hit else None
+        stale = age is None or age >= _CACHE_SECONDS
+        if stale or ((refresh or attempt == 1) and age >= _JWKS_MIN_REFRESH):
             _jwks[jwks_uri] = (time.monotonic(), await _fetch_json(jwks_uri, "signing keys"))
-        keys = [k for k in _jwks[jwks_uri][1].get("keys", []) if isinstance(k, dict) and k.get("use") in (None, "sig")]
+        elif attempt == 1:
+            break  # read moments ago: don't let forged tokens make us hammer the provider
+        raw = _jwks[jwks_uri][1].get("keys", [])
+        keys = [k for k in (raw if isinstance(raw, list) else []) if _usable_key(k, alg)]
         if kid:
             keys = [k for k in keys if k.get("kid") == kid]
-        elif len(keys) > 1:
-            keys = [k for k in keys if k.get("alg") in (None, alg)]
         if len(keys) == 1 or (keys and not kid):
             try:
                 return jwt.PyJWK(keys[0]).key
@@ -414,7 +431,8 @@ def claim_value(claims: dict, path: str) -> Any:
 def groups_of(claims: dict, path: str) -> list[str]:
     value = claim_value(claims, path)
     if isinstance(value, str):
-        return split_list(value.replace(" ", ","))
+        # One group, or a comma-separated list. Never split on spaces: "TV Admins" must not become "Admins".
+        return split_list(value)
     if isinstance(value, list):
         return [str(v) for v in value if isinstance(v, (str, int))]
     return []

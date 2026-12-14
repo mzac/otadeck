@@ -282,6 +282,7 @@ TunerDeck also runs as a Home Assistant app (available once 1.0 is released): op
 - [Deployment](docs/deployment.md): Docker, Compose, Kubernetes, reverse proxies, HTTPS
 - [Configuration](docs/configuration.md): every setting
 - [API](docs/api.md): REST endpoints
+- [Security](docs/security.md): how accounts and sessions are protected, review results, reporting a vulnerability
 - [Development](docs/development.md): run locally, tests, fake tuner, screenshots
 - [Examples](examples/): Caddy, nginx, Traefik, `docker run`
 
