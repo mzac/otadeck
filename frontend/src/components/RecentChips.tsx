@@ -1,23 +1,64 @@
+import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
 import { useTv } from '../store/tv'
 import { useWatch } from '../store/watch'
 import { ChannelLogo } from './ChannelLogo'
 
-/** "Recently watched" chips. Each has a small ✕ in a circle (a sibling button, not nested) that forgets it. */
+/** "Recently watched" chips. Each has a small ✕ in a circle (a sibling button, not nested) that forgets it;
+ *  "Clear all" forgets the whole list, with an Undo for a few seconds. */
 export function RecentChips() {
   const channels = useTv((s) => s.channels)
   const guideMap = useTv((s) => s.guideMap)
   const recent = useWatch((s) => s.recent)
   const tune = useWatch((s) => s.tune)
   const removeRecent = useWatch((s) => s.removeRecent)
+  const setRecent = useWatch((s) => s.setRecent)
+  const [undo, setUndo] = useState<string[] | null>(null)
+  useEffect(() => {
+    if (!undo) return
+    const t = setTimeout(() => setUndo(null), 6000)
+    return () => clearTimeout(t)
+  }, [undo])
   const list = recent
     .map((num) => channels.find((c) => c.GuideNumber === num))
     .filter((c): c is NonNullable<typeof c> => !!c && !c.DRM)
     .slice(0, 4)
-  if (list.length === 0) return null
+  if (list.length === 0) {
+    if (!undo) return null
+    return (
+      <div data-testid="recent-cleared" role="status" className="text-sm text-muted flex items-center gap-2">
+        Recently watched cleared.
+        <button
+          data-testid="recent-undo"
+          className="text-accent hover:underline"
+          onClick={() => {
+            setRecent(undo)
+            setUndo(null)
+          }}
+        >
+          Undo
+        </button>
+      </div>
+    )
+  }
   return (
     <div data-testid="recent-chips">
-      <div className="text-xs uppercase tracking-wide mb-2 text-muted">Recently watched</div>
+      <div className="flex items-baseline justify-between gap-2 mb-2">
+        <div className="text-xs uppercase tracking-wide text-muted">Recently watched</div>
+        {list.length > 1 && (
+          <button
+            data-testid="recent-clear-all"
+            className="text-xs text-muted hover:text-danger"
+            title="Forget all recently watched channels"
+            onClick={() => {
+              setUndo(recent)
+              setRecent([])
+            }}
+          >
+            Clear all
+          </button>
+        )}
+      </div>
       <div className="flex flex-wrap gap-2">
         {list.map((c) => (
           <div key={c.GuideNumber} data-testid="recent-chip" data-channel={c.GuideNumber} className="group relative max-w-full">

@@ -173,7 +173,7 @@ export function ChannelGrid({ hideToolbar = false }: { hideToolbar?: boolean }) 
 function ProgramArt({ src }: { src: string }) {
   const [broken, setBroken] = useState(false)
   if (broken) return null
-  return <img src={src} alt="" loading="lazy" data-testid="card-art" className="hidden sm:block h-12 aspect-video flex-shrink-0 rounded object-cover" onError={() => setBroken(true)} />
+  return <img src={src} alt="" loading="lazy" data-testid="card-art" className="h-14 sm:h-20 aspect-video flex-shrink-0 rounded-md object-cover" onError={() => setBroken(true)} />
 }
 
 function Empty({ title, children }: { title: string; children: React.ReactNode }) {

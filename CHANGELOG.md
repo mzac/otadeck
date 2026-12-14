@@ -5,6 +5,8 @@ All notable changes are documented here. This project follows [Semantic Versioni
 ## [Unreleased]
 
 ### Added
+- **Recently watched → Clear all**: forget the whole list at once, with an Undo for a few seconds.
+- **Bigger show pictures**: programme details in the guide open with the show's picture across the top (with roomier spacing), and the "What's on now" grid cards show it larger, phones included.
 - **Colourful channel grid**: every channel gets its own colour (the same one in the grid and the channel list): a tinted box with a colour stripe, a matching progress bar and channel number, and, when a channel has no logo, its initials on a coloured plate. Logos are a little bigger, and a small picture of the current show appears when the guide has one.
 - **Grid with channel list**: new Settings → Appearance option *On, with channel list* keeps the channel list beside the grid on large screens. One search box (the list's) filters both, and the list's + button opens a channel in a new tile. Phones and small windows show the grid only.
 - **Retro TV effects menu** (Settings → Appearance, with Retro TV mode on): four presets (Classic, Clean 80s Trinitron, Worn 70s set, VHS night) plus *Customize effects* with a live preview and a 0-100 slider per effect: scanlines, phosphor mask, glow, tube curve, snow, flicker and hum bar, VHS tracking, and new **vertical hold** and **horizontal hold** (the picture is steady, rolls on a channel change and slips now and then). Also colour (normal, warm, washed-out), and switches for the 4:3 screen, channel-change static, on-screen display (now also MUTE and volume) and power-on warm-up. Moving effects are switched off when the device asks for reduced motion. The default look is unchanged.

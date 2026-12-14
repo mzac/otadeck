@@ -269,12 +269,13 @@ export function GuidePage() {
           label={`${detail.prog.Title}, details`}
           onClose={() => setDetail(null)}
           overlayClass="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center"
-          className="card w-full sm:max-w-md p-5 space-y-3 rounded-b-none sm:rounded-b-lg pb-safe"
+          className="card w-full sm:max-w-lg p-6 sm:p-7 space-y-4 rounded-b-none sm:rounded-b-lg pb-safe max-h-[90dvh] overflow-y-auto"
         >
+            {detail.prog.ImageURL && <DetailArt src={detail.prog.ImageURL} />}
             <div className="flex items-start gap-3">
-              <ChannelLogo src={detail.prog.ImageURL ?? detail.logo} />
+              <ChannelLogo src={detail.logo} />
               <div className="flex-1 min-w-0">
-                <div className="font-semibold leading-snug">{detail.prog.Title}</div>
+                <div className="text-lg font-semibold leading-snug">{detail.prog.Title}</div>
                 {detail.prog.EpisodeTitle && <div className="text-sm text-gray-300">{detail.prog.EpisodeTitle}</div>}
                 <div className="text-xs text-muted mt-1">
                   {detail.channelName} · {fmtTime(detail.prog.StartTime)}–{fmtTime(detail.prog.EndTime)} · {fmtDuration(detail.prog.StartTime, detail.prog.EndTime)}
@@ -299,7 +300,7 @@ export function GuidePage() {
             )}
             {detail.prog.Synopsis && <p className="text-sm text-muted leading-relaxed">{detail.prog.Synopsis}</p>}
             {watchable.has(detail.channel) && (
-              <div className="flex gap-2 pt-1">
+              <div className="flex gap-3 pt-2">
                 <button className="btn-primary flex-1" onClick={() => watch(detail.channel)}>
                   <Play className="w-4 h-4" /> {detail.prog.StartTime <= now ? 'Watch now' : 'Watch channel'}
                 </button>
@@ -318,5 +319,20 @@ export function GuidePage() {
       )}
     </div>
     </div>
+  )
+}
+
+/** Show picture at the top of the programme details: full width, 16:9; hidden if it fails to load. */
+function DetailArt({ src }: { src: string }) {
+  const [broken, setBroken] = useState(false)
+  if (broken) return null
+  return (
+    <img
+      src={src}
+      alt=""
+      data-testid="detail-art"
+      className="w-full aspect-video rounded-lg object-cover bg-surface-3"
+      onError={() => setBroken(true)}
+    />
   )
 }

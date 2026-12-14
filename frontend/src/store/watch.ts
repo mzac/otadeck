@@ -45,6 +45,8 @@ interface WatchState {
   remove: (key: string) => void
   /** Forget a channel in Recently watched. */
   removeRecent: (channel: string) => void
+  /** Replace the whole Recently watched list (Clear all, and its Undo). */
+  setRecent: (recent: string[]) => void
   removeAll: () => void
   focus: (key: string) => void
   setSoundOn: (on: boolean) => void
@@ -169,6 +171,8 @@ export const useWatch = create<WatchState>()(
       },
 
       removeRecent: (channel) => set({ recent: get().recent.filter((c) => c !== channel) }),
+
+      setRecent: (recent) => set({ recent }),
 
       removeAll: () => set({ tiles: [], audioKey: null, hearAll: false }),
 
