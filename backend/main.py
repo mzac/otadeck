@@ -34,9 +34,10 @@ from backend.hdhomerun.streams import StreamManager
 from backend.models import Setting, User
 
 logging.basicConfig(level=config.LOG_LEVEL, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-for _noisy in ("aiosqlite", "sqlalchemy"):
+for _noisy in ("aiosqlite", "sqlalchemy", "httpx", "httpcore"):
     # At DEBUG (and for SQLAlchemy already at INFO) these log every SQL statement with its parameters
-    # (playlist keys, password hashes), so they stay quiet whatever LOG_LEVEL is.
+    # (playlist keys, password hashes); httpx logs request URLs, which carry the DeviceAuth token.
+    # They stay quiet whatever LOG_LEVEL is.
     logging.getLogger(_noisy).setLevel(max(logging.WARNING, logging.getLogger().level))
 logger = logging.getLogger("otadeck")
 if LEGACY_DB_RENAMED:

@@ -137,9 +137,10 @@ async def test_login_throttle_per_username(client, monkeypatch):
     assert (await login(client)).status_code == 200
 
 
-async def test_login_throttle_username_dict_capped(client):
+async def test_login_throttle_username_dict_capped(client, monkeypatch):
     from backend import auth as auth_mod
 
+    monkeypatch.setattr(auth_mod, "_MAX_TRACKED_USERS", 20)
     for i in range(auth_mod._MAX_TRACKED_USERS + 50):
         auth_mod._failures.clear()
         await login(client, f"u{i}", "x")

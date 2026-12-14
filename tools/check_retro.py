@@ -726,7 +726,7 @@ def main() -> None:
         print("video survives, v-hold roll on channel change ok")
 
         # ── 4 tiles: no long tasks from the effect ───────────────────────────
-        for name in ("KDEV-HD", "KLAB", "NATURE"):
+        for name in [n for n in ("KDEV-HD", "KLAB", "NATURE", "NEWS 5") if n != target][:3]:
             page.locator("aside li", has_text=name).get_by_label("Open in a new tile").click()
         wait_playing(page, 4, timeout=60)
         time.sleep(3.5)  # let OSDs end

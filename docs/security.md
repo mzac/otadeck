@@ -28,7 +28,7 @@ release is supported. (The same policy is in [SECURITY.md](../SECURITY.md).)
 - **HTTP**: cross-site state changes are refused, request bodies are size-limited, API answers are never cached
   (`Cache-Control: no-store`), and every answer has `X-Content-Type-Options: nosniff` and
   `Referrer-Policy: same-origin`.
-- **Logs** never contain passwords, 2FA codes, tickets, playlist keys or single sign-on codes.
+- **Logs** never contain passwords, 2FA codes, tickets, playlist keys, single sign-on codes or the HDHomeRun DeviceAuth token (database and HTTP client libraries are held at WARNING even when LOG_LEVEL=DEBUG).
 
 ## Review of the v1.0.0 sign-in and permission features (December 2026)
 
