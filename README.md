@@ -24,7 +24,11 @@
 ## Features
 
 - **Live TV in the browser.** Chrome, Edge, Firefox, Opera and Safari on desktop, plus **iPhone, iPad and Android**. Nothing to install, no plugins.
-- **As many channels at once as you have tuners** (up to 4 on one screen) in an automatic grid. Tap a tile to hear it.
+- **As many channels at once as you have tuners** (up to 4 on one screen) in an automatic grid. Tap a tile to hear it, drag tiles to rearrange them, and use **Full screen** to fill the display with all of them.
+- **A colourful channel grid.** With nothing playing, *What's on now* shows a box per channel with its logo, the current show (with its picture), a progress bar and what is next. A slider sets the card size; phones get one column.
+- **Volume per tile**, not just mute: hover slider, mouse wheel, arrow keys, or tile **⚙ → Volume** on touch.
+- **Second audio (SAP).** Channels with more than one audio track (Spanish, French, audio description) offer all of them in the tile's **⚙ → Audio** menu, with no restart.
+- **Captions** with a per-device **caption style** (size, colour, edge, background, font), and automatic captions if you want them.
 - **Pause live TV** and pick up where you left off (about a minute of buffer), or jump back to live.
 - **Synced playback.** Everyone watching the same channel sees the same moment (within about a second), so you can follow a game in separate rooms or devices without spoilers. Pausing steps you out of sync; **Go live** brings you back.
 - **Program guide.** What's on now and next, with a scrollable grid you can tap to watch.
@@ -34,11 +38,18 @@
 - **Accounts.** Every viewer signs in. *Admins* manage the tuners and users; *viewers* just watch. Admins can use **View as viewer / guest** to see what others see, and can't lock themselves (or the last admin) out.
 - **Account menu.** A round avatar at the top right (next to the light/dark toggle) holds your account settings and **Sign out**; guests get **Sign in**, and **Exit view as** appears while an admin is viewing as someone else.
 - **Favorites, search, dark/light/match-device theme**, and "Add to Home Screen" on phones. Star channels in the list or the guide; favorites follow your account, while quality, captions and theme are remembered per device. Caption size, colour, edge, background and font are adjustable in **Settings → Playback → Caption style** (iPhone full screen uses the system style: iOS Settings → Accessibility → Subtitles & Captioning).
-- **Retro TV mode.** Optional, per device (Settings → Appearance): pictures on an old 4:3 tube screen with scanlines, grain and a green channel number in the corner, like old Sony TVs. Four presets plus per-effect sliders (scanlines, phosphor mask, glow, tube curve, snow, flicker, VHS tracking, vertical and horizontal hold, colour). Pure CSS, no extra CPU.
+- **Retro TV mode.** Optional, per device (Settings → Appearance): pictures on an old 4:3 tube screen with scanlines, grain and a green channel number in the corner, like old Sony TVs. Four presets plus per-effect sliders (scanlines, phosphor mask, glow, tube curve, snow, flicker, VHS tracking, vertical and horizontal hold, colour, black & white). Optional **camera and signal effects**, and **TV knobs** in fullscreen: a wood-grain panel with Channel, Volume, V-Hold and H-Hold knobs, an antenna to adjust and a TV to give a whack when the picture misbehaves. The basic effects are pure CSS, no extra CPU.
 
-  <img src="docs/images/retro.png" alt="Retro TV mode: 4:3 picture with scanlines and a green channel number" width="600">
+  <table>
+    <tr>
+      <td><img src="docs/images/retro.png" alt="Retro TV mode: 4:3 picture with scanlines and a green channel number" width="420"></td>
+      <td><img src="docs/images/retro-knobs.png" alt="Retro TV mode in fullscreen with the wood-grain knob panel" width="420"></td>
+    </tr>
+  </table>
 
 - **Watch away from home.** Connected to your home network over a VPN (Tailscale, WireGuard, your router's VPN), your phone or laptop gets your home TV anywhere, in the browser. See [Watch away from home](#watch-away-from-home).
+- **Home Assistant.** Runs as a Home Assistant app with a sidebar panel (Ingress) that signs you in as your Home Assistant user. See [Home Assistant](#home-assistant).
+- **Config export and import.** Move settings and users to another install as a JSON file (no secrets; password hashes only if you tick the box), separate from the full zip backup.
 - **Use it in other apps.** Personal M3U playlists (all channels or favorites), an XMLTV guide and per-channel links for VLC, Kodi, TiviMate, Jellyfin and other IPTV players. Choose original quality (no CPU) or a smaller transcode.
 - **Update notices.** Admins see when a new OTADeck release or HDHomeRun firmware is out, and can install the firmware from OTADeck.
 - **Built-in help.** A searchable Help page, laid out like Settings (topic menu on the left, a list of topics on phones), covers everything from first steps to error messages.
@@ -93,6 +104,12 @@ docker compose up -d
 </details>
 
 <details>
+<summary><b>Home Assistant</b></summary>
+
+Add the OTADeck app repository (button under [Home Assistant](#home-assistant) below), install **OTADeck**, enter your HDHomeRun's address in the app options, start it and open it from the sidebar. Details in [docs/home-assistant.md](docs/home-assistant.md).
+</details>
+
+<details>
 <summary><b>Kubernetes</b></summary>
 
 ```bash
@@ -116,9 +133,9 @@ docker compose -f docker-compose.demo.yml up --build
 Open http://localhost:8080 (admin / admin).
 </details>
 
-### Upgrading from TunerDeck
+### Upgrading from TunerDeck 0.1.0
 
-OTADeck was called TunerDeck up to 0.1.0. Nothing is lost: change the image name to `ghcr.io/mzac/otadeck:latest` and recreate the container. Your existing volume can stay named `tunerdeck-data`, and the database file `tunerdeck.db` is renamed to `otadeck.db` automatically on first start. Passwords, 2FA codes and sessions keep working. If you keep pulling `ghcr.io/mzac/tunerdeck:latest` (the legacy image name, still published for the 1.x series), you get the same updates. `TUNERDECK_VERSION` is still read when `OTADECK_VERSION` is not set.
+OTADeck was called TunerDeck up to 0.1.0. Nothing is lost (see the [1.0.0 upgrade notes](CHANGELOG.md)): change the image name to `ghcr.io/mzac/otadeck:latest` and recreate the container. Your existing volume can stay named `tunerdeck-data`, and the database file `tunerdeck.db` is renamed to `otadeck.db` automatically on first start. Passwords, 2FA codes and sessions keep working. If you keep pulling `ghcr.io/mzac/tunerdeck:latest` (the legacy image name, still published for the 1.x series), you get the same updates. `TUNERDECK_VERSION` is still read when `OTADECK_VERSION` is not set.
 
 ## Using it
 
@@ -147,8 +164,20 @@ Browsers block autoplay with sound, so streams start muted. Tap **Tap to unmute*
 
 <table>
   <tr>
+    <td><img src="docs/images/grid.png" alt="The What's on now channel grid" width="420"></td>
+    <td><img src="docs/images/watch-menu.png" alt="Four tiles with a tile's gear menu open: quality, captions, stats, move" width="420"></td>
+  </tr>
+  <tr>
     <td><img src="docs/images/guide.png" alt="Program guide with favorites" width="420"></td>
+    <td><img src="docs/images/guide-details.png" alt="Guide details dialog with the show's picture" width="420"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/watch-quad-light.png" alt="The light theme" width="420"></td>
+    <td><img src="docs/images/settings-appearance.png" alt="Settings, Appearance" width="420"></td>
+  </tr>
+  <tr>
     <td><img src="docs/images/settings-apps.png" alt="M3U and XMLTV links for other apps" width="420"></td>
+    <td><img src="docs/images/guide-light.png" alt="Program guide, light theme" width="420"></td>
   </tr>
   <tr>
     <td><img src="docs/images/settings.png" alt="Settings with the section menu" width="420"></td>
@@ -287,7 +316,7 @@ less at `low` or with `FFMPEG_PRESET=ultrafast`. Bandwidth to each viewer is abo
 
 [![Add the app to Home Assistant](https://my.home-assistant.io/badges/supervisor_addon.svg)](https://my.home-assistant.io/redirect/supervisor_app/?app=3f6e2cf8_otadeck&repository_url=https%3A%2F%2Fgithub.com%2Fmzac%2Fha-apps)
 
-OTADeck also runs as a Home Assistant app (available once 1.0 is released): options for your HDHomeRun, a sidebar panel through Ingress that signs you in as your Home Assistant user, and the direct port for TVs and VLC. See [docs/home-assistant.md](docs/home-assistant.md).
+OTADeck also runs as a Home Assistant app: options for your HDHomeRun, a sidebar panel through Ingress that signs you in as your Home Assistant user, and the direct port for TVs and VLC. See [docs/home-assistant.md](docs/home-assistant.md).
 
 ## Documentation
 

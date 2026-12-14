@@ -83,7 +83,7 @@ def main() -> None:
         page.evaluate("() => { localStorage.removeItem('td-watch'); sessionStorage.removeItem('td-watch') }")
         page.reload()
         page.locator("[data-testid=channel-grid] >> text=NEWS 5").wait_for()
-        page.screenshot(path=out / "empty.png")  # the "What's on now" grid
+        page.screenshot(path=out / "grid.png")  # the "What's on now" grid
 
         # Single channel: tap its box
         page.locator("[data-testid=channel-card][data-channel='5.1']").locator("button").first.click()
@@ -101,16 +101,36 @@ def main() -> None:
         time.sleep(2)
         page.screenshot(path=out / "watch-quad.png")
 
+        # Gear menu on the second tile
+        tile2 = page.locator("[role=group]").nth(1)
+        tile2.hover()
+        tile2.get_by_role("button", name="Settings").click()
+        page.get_by_role("menu").first.wait_for()
+        time.sleep(0.5)
+        page.screenshot(path=out / "watch-menu.png")
+        page.keyboard.press("Escape")
+
         page.click("nav:visible >> text=Guide")
         page.locator("text=Morning Report").first.wait_for()
         time.sleep(1)
         page.screenshot(path=out / "guide.png")
+        # Details dialog with the show picture
+        page.locator("button:has(span:text-is('Morning Report'))").first.click()
+        page.get_by_test_id("detail-art").wait_for()
+        time.sleep(0.5)
+        page.screenshot(path=out / "guide-details.png")
+        page.keyboard.press("Escape")
 
         page.click("nav:visible >> text=Settings")
         page.locator("aside >> text=HDHomeRun").click()  # Settings → Admin → HDHomeRun
         page.locator("text=IP address or hostname").wait_for()
         time.sleep(6)  # tuner status poll
         page.screenshot(path=out / "settings.png")
+        page.goto(f"{args.url}/settings/appearance")
+        page.locator("text=Retro TV").first.wait_for()
+        time.sleep(1)
+        page.screenshot(path=out / "settings-appearance.png")
+        page.go_back()
 
         # Backup (admin): the download is a zip
         page.locator("aside >> text=Backup").click()
@@ -142,10 +162,15 @@ def main() -> None:
         page.mouse.move(400, 300)
         time.sleep(2)
         page.screenshot(path=out / "watch-quad-light.png")
+        page.click("nav:visible >> text=Guide")
+        page.locator("text=Morning Report").first.wait_for()
+        time.sleep(1)
+        page.screenshot(path=out / "guide-light.png")
+        page.click("nav:visible >> text=Watch")
         page.get_by_label("Toggle theme").click()
 
         # Retro TV mode: one tile, caught while the green channel number is still on screen (3 s).
-        page.evaluate("() => { localStorage.setItem('td-retro', '1'); localStorage.removeItem('td-watch'); sessionStorage.removeItem('td-watch') }")
+        page.evaluate("() => { localStorage.setItem('td-retro', '1'); localStorage.setItem('td-retro-knobs', '1'); localStorage.removeItem('td-watch'); sessionStorage.removeItem('td-watch') }")
         page.reload()
         page.locator("[data-testid=channel-card]", has_text="KDEV-HD").locator("button").first.click()
         deadline = time.time() + 40
@@ -155,7 +180,14 @@ def main() -> None:
             time.sleep(0.1)
         page.mouse.move(500, 400)
         page.screenshot(path=out / "retro.png")
-        page.evaluate("() => localStorage.removeItem('td-retro')")
+        # Retro TV with the front-panel knobs (fullscreen)
+        page.get_by_label("Fullscreen").click()
+        page.get_by_test_id("tv-knobs").wait_for(timeout=5000)
+        page.mouse.move(700, 450)
+        time.sleep(1)
+        page.screenshot(path=out / "retro-knobs.png")
+        page.keyboard.press("Escape")
+        page.evaluate("() => { localStorage.removeItem('td-retro'); localStorage.removeItem('td-retro-knobs') }")
 
         # Free the tuners before the phone session.
         page.evaluate("() => { localStorage.removeItem('td-watch'); sessionStorage.removeItem('td-watch') }")

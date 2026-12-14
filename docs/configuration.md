@@ -76,6 +76,8 @@ signing each other out. Changing the key signs everyone out, as before.
 | `DATA_DIR` | `/data` | Persistent data directory |
 | `PUID` / `PGID` | `1000` | Container only: the app drops to this user/group after making `/data` and the HLS folder writable. Ignored when the container is started as non-root (Kubernetes `runAsUser`, `docker --user`) |
 | `DATABASE_PATH` | `$DATA_DIR/otadeck.db` | SQLite database file |
+| `STATIC_DIR` | `<app>/static` | Folder with the built web app (the container sets it; only change it when running from source with a different build folder) |
+| `OTADECK_VERSION` | `dev` | Version shown in the UI and used by the update check. Set by the image at build time; `TUNERDECK_VERSION` is still read as a fallback for upgrades from 0.1.0 |
 | `LOG_LEVEL` | `INFO` | `DEBUG` also logs ffmpeg's messages per stream |
 | `TZ` | UTC | Container time zone (log timestamps only; the guide uses the browser's time zone) |
 

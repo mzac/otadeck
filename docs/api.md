@@ -17,6 +17,12 @@ request bodies over 1 MiB (10 MiB for `/api/system/config/import*`) get **413**.
 | Method | Path | Who | Description |
 |---|---|---|---|
 | POST | `/api/auth/login` | anyone | `{username, password}` → sets cookie, returns `{user}`. 401 bad credentials, 403 disabled, 429 throttled |
+| POST | `/api/auth/login/2fa` | anyone | Second sign-in step for accounts with two-factor: `{ticket, code}` (the `ticket` comes from `/login`, valid a few minutes; `code` is an authenticator code or a recovery code). Sets the cookie. 401 wrong code or expired ticket, 429 throttled |
+| GET | `/api/auth/2fa` | account | `{enabled, recovery_codes_left, required}` |
+| POST | `/api/auth/2fa/setup` | account | Start setup: `{secret, otpauth_uri, qr_svg}`. The secret stays pending until `enable` confirms it. 409 if already on |
+| POST | `/api/auth/2fa/enable` | account | `{code}` from the authenticator app: turns two-factor on and returns the one-time recovery codes |
+| POST | `/api/auth/2fa/recovery-codes` | account | `{code}`: replaces the recovery codes and returns the new ones |
+| POST | `/api/auth/2fa/disable` | account | `{password, code}`: turns two-factor off (400 for a wrong password or code) |
 | GET | `/api/auth/setup` | anyone | `{default_login: {username, password} \| null, guest_access, sso: {label, hide_password} \| null}`: the first-run default login, until it's changed, whether to show "Watch as guest", and the single sign-on button (null when not set up) |
 | GET | `/api/auth/oidc/login` | anyone | Single sign-on: redirect to the provider (`?ch=` keeps a channel). Failures redirect to `/login?sso_error=...` |
 | GET | `/api/auth/oidc/callback` | anyone | The provider's return address: validates, signs in (session cookie) and redirects to `/` |
@@ -49,9 +55,12 @@ request bodies over 1 MiB (10 MiB for `/api/system/config/import*`) get **413**.
 |---|---|---|---|
 | GET | `/api/streams` | user | `{active, tuners_in_use, tuners_free, limit, viewers, devices, streams: [...], ended: [{id, reason}]}` (your own; admins see all). `limit` = total tuners of the reachable devices, capped by `MAX_STREAMS`. `tuners_free` = idle tuners summed over the devices per their `/status.json` (TVs and other apps count as busy), `null` if unavailable. `devices` = `[{id, name, host, online, tuners, in_use, free}]` (`in_use` = OTADeck's own). Each stream has `device: {id, name}`, the HDHomeRun serving it. Viewers get `device: null` and `devices: []`, so no device addresses leave the server. `ended` lists your streams stopped on purpose (a guest's tuner given to a family member, an admin stopping your stream or its channel), kept 5 minutes; their playlist then answers 410 with the reason. Guest streams show as `Guest (ip)` to admins |
 | POST | `/api/streams` | user | `{channel: "5.1", quality?: "low"\|"medium"\|"high"}` → 201 `StreamInfo`. 404 unknown channel, 422 DRM, 429 limit reached, `<channel> is only on <device>, and all its tuners are in use` (viewers: `its HDHomeRun`) or `The server is busy` (transcode budget full) or a guest session already has 8 open streams. `quality` in the response is the quality actually served (it differs from the request when the viewer joined an existing encoder; `requested_quality` then says what was asked). `audio_unsupported` is `"AC-4"` for ATSC 3.0 channels, which play video-only |
+| POST | `/api/streams/{id}/keepalive` | owner/admin | 204. The player pings this while paused so the stream isn't reaped |
+| POST | `/api/streams/channel/{channel}/stop` | admin | Stop every viewer of a channel (frees its tuner): `{stopped}` |
 | GET | `/api/streams/{id}/signal` | owner/admin | `{tuner}`: the tuner status (signal strength/quality/symbol quality) of the tuner serving this stream, or `null`. Used by Stats for nerds; never contains device ids or addresses |
 | GET | `/api/streams/{id}/index.m3u8` | owner/admin | HLS playlist. The first request waits (≤30 s, including tuner retries) for the stream to start. 410 if the stream died (with the reason) |
 | GET | `/api/streams/{id}/seg_NNNNN.ts` | owner/admin | MPEG-TS segment |
+| GET | `/api/streams/{id}/{name}` | owner/admin | The general form of the two rows above: any playlist (`index.m3u8`, the master and per-quality playlists) or segment file the stream has written. Anything else is 404 |
 | DELETE | `/api/streams/{id}` | owner/admin | Stop the stream |
 | POST | `/api/streams/{id}/stop` | owner/admin | Same, for `navigator.sendBeacon` |
 
@@ -74,6 +83,12 @@ request bodies over 1 MiB (10 MiB for `/api/system/config/import*`) get **413**.
 Any playlist or segment request keeps the stream alive. After
 `STREAM_IDLE_TIMEOUT` seconds without one, it's stopped.
 
+## Live updates (server-sent events)
+
+| Method | Path | Who | Description |
+|---|---|---|---|
+| GET | `/api/events` | watchers | `text/event-stream`. First a `streams` event, then another on every change (debounced 0.3 s) and a `: heartbeat` comment every 15 s: counts only (channel to viewers, tuners in use, the limit; free tuners for those who may see device info), never who. Browsers reconnect by themselves (`retry: 3000`). 429 above 6 open connections per account. Behind a reverse proxy, turn response buffering off for this path (OTADeck sends `X-Accel-Buffering: no`) |
+
 ## Playlists for other apps
 
 | Method | Path | Who | Description |
@@ -91,6 +106,12 @@ Any playlist or segment request keeps the stream alive. After
 | Method | Path | Who | Description |
 |---|---|---|---|
 | GET | `/api/system/version` | user | `{version, release_build, check_enabled, latest: {version, url, published_at} \| null, update_available}` |
+| GET | `/api/time` | watchers | `{now_ms, target_latency_s}`: the server clock. Synced playback measures its offset from it (NTP style) and aims every viewer of a channel at the same moment |
+| GET | `/api/system/diagnostics` | admin | Support snapshot for bug reports: versions, devices (numbered, no addresses), guide and stream counts. No addresses, credentials or user names |
+| GET | `/api/system/backup` | admin | Zip with the database and the login secret (**Settings → Backup**) |
+| GET | `/api/system/config/export?include_password_hashes=false` | admin | Settings and users as a versioned JSON file download. Password hashes only when asked, secrets never |
+| POST | `/api/system/config/import/preview` | admin | `{config, mode: "merge"\|"replace", overwrite_users?}` → what an import would add, change and remove, without changing anything. 422 for an invalid file |
+| POST | `/api/system/config/import` | admin | Same body. Saves an automatic backup, then applies: `{backup, added, updated, removed, settings_changed, new_passwords}` (new users without a hash get a one-time password, shown once) |
 | POST | `/api/tv/devices/{id}/firmware/install` | admin | Install the firmware update that's waiting on that HDHomeRun (it reboots). 409 if there's none. `POST /api/tv/firmware/install` does it for a single-device setup (400 with several) |
 
 `GET /api/tv/device` also returns `firmware_update`: the waiting version, `"available"` on older models, or `null`.
@@ -111,6 +132,7 @@ Any playlist or segment request keeps the stream alive. After
 | POST | `/api/users` | `{username, password, role}` |
 | PUT | `/api/users/{id}` | `{role?, is_active?, password?}`. 409 when changing your own role, disabling yourself, or removing the last active admin |
 | DELETE | `/api/users/{id}` | 409 for yourself or the last active admin |
+| POST | `/api/users/{id}/reset-2fa` | Turn two-factor off for a user who lost their phone and recovery codes (they set it up again). Resetting your own needs `{password, code}` |
 
 ## Health
 

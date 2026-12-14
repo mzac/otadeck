@@ -10,31 +10,41 @@ live stream.
 flowchart LR
   subgraph Browser
     UI[React SPA<br/>Watch · Guide · Settings]
-    P[Player tiles ×4<br/>hls.js or native HLS]
+    P[Player tiles<br/>hls.js or native HLS<br/>synced playback]
   end
 
+  HA[Home Assistant<br/>Ingress proxy]
+
   subgraph Container["OTADeck container"]
-    API[FastAPI<br/>auth · tv · streams · users · settings]
-    SM[StreamManager<br/>limit · idle reaper]
+    API[FastAPI<br/>auth · tv · streams · users · settings · events]
+    POOL[DevicePool<br/>merged lineup · tuner choice]
+    SM[StreamManager<br/>limit · transcode budget · idle reaper]
     FF1[ffmpeg]
     FF2[ffmpeg]
     HLS[(HLS segments<br/>tmpfs)]
     DB[(SQLite /data<br/>users · settings)]
   end
 
-  HDHR[HDHomeRun(s)<br/>:80 API · :5004 streams]
+  HDHR[HDHomeRun 1..n<br/>:80 API · :5004 streams]
   SD[SiliconDust cloud<br/>guide · discovery]
+  IDP[OpenID Connect<br/>provider]
 
   UI -- JSON + cookie --> API
+  UI -- SSE /api/events<br/>watching counts --> API
+  P -- GET /api/time<br/>clock offset --> API
   P -- m3u8 / .ts --> API
+  HA -. Ingress: X-Remote-User --> API
+  API -. optional sign-in .-> IDP
   API --> DB
+  API --> POOL
   API --> SM
   SM --> FF1 & FF2
+  SM -- picks a device --> POOL
   FF1 & FF2 -- MPEG-TS --> HDHR
   FF1 & FF2 --> HLS
   API -- reads --> HLS
-  API -- discover/lineup/status --> HDHR
-  API -- guide (DeviceAuth) --> SD
+  POOL -- discover/lineup/status --> HDHR
+  POOL -- guide (DeviceAuth) --> SD
 ```
 
 | Layer | Tech | Where |
@@ -328,6 +338,10 @@ environment variable  >  value saved from the Settings page (SQLite)  >  default
 ```
 
 Fields pinned by an environment variable are shown read-only in the UI.
+
+## Home Assistant ingress
+
+Run as a Home Assistant app, OTADeck sits behind the Supervisor's Ingress proxy. `IngressMiddleware` (`backend/homeassistant.py`) believes the `X-Remote-User-*` and `X-Ingress-Path` headers only from the proxy's address (`HA_INGRESS_PEER`, default `172.30.32.2`), signs that Home Assistant user in (creating the account on first visit; names in `HA_ADMINS` become admins) and serves the app under the ingress path. The direct port keeps normal sign-in, so TVs and VLC still work. See [home-assistant.md](home-assistant.md).
 
 ## Data
 

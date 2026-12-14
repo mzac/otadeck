@@ -77,6 +77,9 @@ CI runs it against the demo stack and uploads the pictures.
 ```bash
 pip install playwright && playwright install chromium
 python tools/screenshots.py --url http://localhost:8080 --new-password demo-pass-123 --out docs/images
+# writes grid, watch-single, watch-quad(+light), watch-menu (gear menu), guide(+light), guide-details (with a show
+# picture: the fake tuner generates them), settings, settings-appearance, settings-apps, help, retro, retro-knobs
+# and the phone views. Look at every image before committing.
 ```
 
 ## Project layout

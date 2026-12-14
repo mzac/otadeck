@@ -90,6 +90,26 @@ SHOWS = [
     ("Retro Toons", "Saturday-morning cartoons, any day."),
 ]
 
+
+def _art(title: str, i: int) -> str:
+    """A small generated poster (SVG data URI), so the guide has show pictures the browser can always load."""
+    from urllib.parse import quote
+
+    hue = (i * 47 + 200) % 360
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360">'
+        f'<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl({hue},65%,38%)"/>'
+        f'<stop offset="1" stop-color="hsl({(hue + 60) % 360},70%,20%)"/></linearGradient></defs>'
+        '<rect width="640" height="360" fill="url(#g)"/>'
+        f'<circle cx="520" cy="80" r="46" fill="hsl({(hue + 150) % 360},80%,70%)" opacity=".55"/>'
+        f'<text x="32" y="316" font-family="sans-serif" font-size="44" font-weight="bold" fill="#fff">{title}</text>'
+        "</svg>"
+    )
+    return "data:image/svg+xml," + quote(svg)
+
+
+ART = {title: _art(title, i) for i, (title, _) in enumerate(SHOWS)}
+
 FONT = next(
     (
         p
@@ -196,6 +216,7 @@ async def guide(Start: int | None = None):
             length = rng.choice([1800, 1800, 3600, 3600, 5400])
             title, synopsis = rng.choice(SHOWS)
             prog = {"StartTime": t, "EndTime": t + length, "Title": title, "Synopsis": synopsis}
+            prog["ImageURL"] = ART[title]
             if rng.random() < 0.6:
                 prog["EpisodeTitle"] = f"Episode {rng.randint(1, 120)}"
             if rng.random() < 0.3:

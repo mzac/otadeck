@@ -89,6 +89,14 @@ of RAM; `MAX_TRANSCODES` (default: one per tuner) caps how many run at once. The
 (which counts toward that limit). Size `limits.cpu` for `MAX_TRANSCODES` at your
 chosen quality, and lower `MAX_TRANSCODES` on a small machine.
 
+## Home Assistant
+
+Run it as a Home Assistant app instead of a container you manage: add the app repository, install OTADeck, set your HDHomeRun's address in the app options, and start it. A sidebar panel (Ingress) signs you in as your Home Assistant user; the direct port still works for TVs and VLC. Options, admins and what Ingress trusts are in [home-assistant.md](home-assistant.md).
+
+## Watching away from home
+
+Use a VPN (Tailscale, WireGuard, your router's) rather than exposing OTADeck. If you must publish it, put it behind HTTPS and a reverse proxy (next section) and set `COOKIE_SECURE=true`, `TRUSTED_PROXIES` and `PUBLIC_URL`. See [Watch away from home](../README.md#watch-away-from-home).
+
 ## Reverse proxies and HTTPS
 
 The simplest and safest way to watch away from home is a VPN to your home network
