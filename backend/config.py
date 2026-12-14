@@ -91,7 +91,9 @@ STREAM_LIMIT_CEILING = 32
 
 # Most ffmpeg transcodes (shared HLS encoders + transcoded M3U streams) running at once.
 # 0 = unlimited. Each one uses roughly one CPU core and ~150-250 MB of RAM.
-MAX_TRANSCODES = max(0, _int("MAX_TRANSCODES", 4))
+# Concurrent ffmpeg transcodes. Unset or "auto" = one per tuner (follows the tuner limit); 0 = unlimited.
+_mt = os.getenv("MAX_TRANSCODES", "").strip().lower()
+MAX_TRANSCODES: int | None = None if _mt in ("", "auto") else max(0, int(_mt))
 # Threads per x264 encode, so one transcode can't take every core.
 FFMPEG_THREADS = max(1, _int("FFMPEG_THREADS", 2))
 

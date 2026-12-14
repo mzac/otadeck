@@ -899,7 +899,35 @@ async def test_budget_unlimited_and_default(tmp_path):
     for i, q in enumerate(("low", "medium", "high")):
         await m.start(**join_kw("1", q, f"u{i}"))
     assert len(m.encoders) == 3
-    assert StreamManager(hls_root=tmp_path).max_transcodes == 4
+    assert StreamManager(hls_root=tmp_path).max_transcodes is None  # auto: follows the tuner limit
+    await m.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_budget_auto_follows_the_tuner_limit(tmp_path):
+    """Default (auto): one transcode per tuner, so 6 tuners = 6 channels in browsers, not a fixed 4."""
+    up = FakeUpstream()
+    m = make_manager(tmp_path, up)
+    assert m.transcode_budget(6) == 6 and m.transcode_budget(2) == 2
+    for ch in ("1", "2", "3", "4", "5", "6"):
+        v = await m.start(**join_kw(ch, "low", f"u{ch}", limit=6))
+        assert v.error is None
+    assert len(m.encoders) == 6
+    # A 7th encoder (another quality of a playing channel) would exceed one-per-tuner: joins the existing one.
+    w = await m.start(**join_kw("1", "high", "x", limit=6))
+    assert w.quality == "low" and len(m.encoders) == 6
+    await m.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_budget_explicit_value_still_caps(tmp_path):
+    up = FakeUpstream()
+    m = make_manager(tmp_path, up, max_transcodes=2)
+    assert m.transcode_budget(8) == 2
+    await m.start(**join_kw("1", "low", "a", limit=8))
+    await m.start(**join_kw("2", "low", "b", limit=8))
+    with pytest.raises(StreamLimitError, match="The server is busy"):
+        await m.start(**join_kw("3", "low", "c", limit=8))
     await m.shutdown()
 
 

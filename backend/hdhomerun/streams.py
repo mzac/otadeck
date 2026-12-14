@@ -82,6 +82,7 @@ GUEST_NO_TUNER = (
     "No tuner is free for guests right now: one is kept free for signed-in users. Try a channel that's already playing."
 )
 ENDED_TTL = 300.0  # seconds a viewer's "why it ended" note is kept
+TUNERS_BUSY = "All {limit} tuners are in use — join a channel that's already playing or stop one"
 TRANSCODES_BUSY = "The server is busy — try a lower quality or a channel that's already playing"
 # Audio codecs ffmpeg can identify but not decode (ATSC 3.0): such channels play video-only.
 UNDECODABLE_AUDIO = {"ac4": "AC-4"}
@@ -882,7 +883,7 @@ class StreamManager:
         idle_timeout: int = 30,
         preset: str = "veryfast",
         transport: httpx.AsyncBaseTransport | None = None,
-        max_transcodes: int = 4,
+        max_transcodes: int | None = None,
         threads: int = 2,
     ):
         self.hls_root = hls_root
@@ -890,7 +891,8 @@ class StreamManager:
         self.idle_timeout = idle_timeout
         self.preset = preset
         self.transport = transport  # tests: fake upstream
-        self.max_transcodes = max_transcodes  # concurrent ffmpeg transcodes; 0 = unlimited
+        # Concurrent ffmpeg transcodes: None = auto (one per tuner, i.e. the current tuner limit), 0 = unlimited.
+        self.max_transcodes = max_transcodes
         self.threads = threads  # x264 threads per transcode
         self.viewers: dict[str, Viewer] = {}
         self.sources: dict[str, ChannelSource] = {}
@@ -1058,8 +1060,13 @@ class StreamManager:
         direct = sum(1 for v in self.viewers.values() if v.kind == "direct" and v.quality != "source")
         return encoders + direct
 
-    def _budget_full(self) -> bool:
-        return self.max_transcodes > 0 and self.transcodes_in_use() >= self.max_transcodes
+    def transcode_budget(self, limit: int) -> int:
+        """Effective MAX_TRANSCODES: auto follows the tuner limit, so every tuner can be watched in a browser."""
+        return limit if self.max_transcodes is None else self.max_transcodes
+
+    def _budget_full(self, limit: int) -> bool:
+        budget = self.transcode_budget(limit)
+        return budget > 0 and self.transcodes_in_use() >= budget
 
     def _alt_encoder(self, channel: str, quality: str) -> HlsEncoder | None:
         """A running encoder of this channel at another quality, the closest to the one wanted."""
@@ -1156,7 +1163,7 @@ class StreamManager:
         if source is not None and source.live:
             return source
         if self.tuners_in_use() >= limit and not self._evict_idle():
-            raise StreamLimitError(f"All {limit} tuners are in use — join a channel that's already playing or stop one")
+            raise StreamLimitError(TUNERS_BUSY.format(limit=limit))
         source = ChannelSource(
             channel,
             url,
@@ -1198,13 +1205,16 @@ class StreamManager:
                 self.encoders.pop((channel, quality), None)
                 asyncio.create_task(enc.close())
                 enc = None
-            if enc is None and self._budget_full():
+            if enc is None and self._budget_full(limit):
                 enc = self._alt_encoder(channel, quality)
                 if enc is not None:
                     quality = enc.quality
                     logger.info("Transcode budget full: viewer of ch %s joins the %s encoder", channel, quality)
                 elif not await self._free_transcode_slot() and not (not guest and await self._preempt_guests()):
-                    logger.warning("Transcode budget (%d) full: refusing a new encoder", self.max_transcodes)
+                    src = self.sources.get(channel)
+                    if (src is None or not src.live) and self.tuners_in_use() >= limit:
+                        raise StreamLimitError(TUNERS_BUSY.format(limit=limit))  # the real reason, not the CPU budget
+                    logger.warning("Transcode budget (%d) full: refusing a new encoder", self.transcode_budget(limit))
                     raise StreamLimitError(TRANSCODES_BUSY)
             await self._make_room(channel, limit, guest, guest_tuners)
             source = self._source_for(channel, source_url, limit, candidates)
@@ -1264,8 +1274,8 @@ class StreamManager:
         """
         transcoded = quality != "source"
         async with self._lock:
-            if transcoded and self._budget_full() and not await self._free_transcode_slot():
-                logger.warning("Transcode budget (%d) full: refusing a transcoded stream", self.max_transcodes)
+            if transcoded and self._budget_full(limit) and not await self._free_transcode_slot():
+                logger.warning("Transcode budget (%d) full: refusing a transcoded stream", self.transcode_budget(limit))
                 raise StreamLimitError(TRANSCODES_BUSY)
             await self._make_room(channel, limit, False, 1)
             source = self._source_for(channel, source_url, limit, candidates)

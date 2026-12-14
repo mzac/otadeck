@@ -160,7 +160,7 @@ share both. Lifetimes:
 - A new encoder subscribes to the source *before* its awaited ffmpeg spawn, so a source can't linger-close under a joining viewer.
 - An encoder that can't keep up is cut off with "The server is too busy to transcode this channel right now" (a viewer's own slow connection gets "Your connection was too slow").
 
-`MAX_TRANSCODES` (default 4, `0` = unlimited) caps live ffmpeg transcodes: HLS
+`MAX_TRANSCODES` (default auto = the current tuner limit, `0` = unlimited) caps live ffmpeg transcodes: HLS
 encoders plus transcoded M3U streams. A viewer needing a *new* encoder when the
 budget is full joins the channel's existing encoder at the closest other quality
 (the API reports the actual `quality`); with none to join, an encoder that only

@@ -27,7 +27,7 @@ docker run -d --name tunerdeck --restart unless-stopped \
   ghcr.io/mzac/tunerdeck:latest
 ```
 
-- `--tmpfs` keeps video segments in RAM, which saves SD-card and SSD writes. It's optional, but recommended. That RAM counts toward any `--memory` limit you set: allow about 2 GB for the default 4 transcodes (`MAX_TRANSCODES`).
+- `--tmpfs` keeps video segments in RAM, which saves SD-card and SSD writes. It's optional, but recommended. That RAM counts toward any `--memory` limit you set: allow about 2 GB for 4 transcodes, plus ~0.5 GB per extra tuner (`MAX_TRANSCODES` defaults to one per tuner).
 - The app runs as UID/GID 1000 by default. At startup the container makes `/data` writable for that user, so named volumes **and** bind mounts (`-v ./data:/data`) work without a manual `chown`. To match your own user instead, add `-e PUID=$(id -u) -e PGID=$(id -g)`.
 - When the container is started as non-root (`docker --user`, Kubernetes `runAsUser`), it skips that step. `/data` must then already be writable, and if it isn't, TunerDeck stops with a clear message.
 
@@ -84,7 +84,7 @@ in the ConfigMap when using TLS. Set `TRUSTED_PROXIES` in the ConfigMap to the
 ingress controller pods' CIDR (or the cluster pod CIDR).
 
 **Resources:** each transcode is one ffmpeg using roughly 0.3–1 core and 150–250 MB
-of RAM; `MAX_TRANSCODES` (default 4) caps how many run at once. The example sets
+of RAM; `MAX_TRANSCODES` (default: one per tuner) caps how many run at once. The example sets
 `limits.memory: 2Gi`, enough for 4 transcodes plus the Memory-backed HLS `emptyDir`
 (which counts toward that limit). Size `limits.cpu` for `MAX_TRANSCODES` at your
 chosen quality, and lower `MAX_TRANSCODES` on a small machine.
