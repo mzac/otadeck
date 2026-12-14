@@ -206,8 +206,12 @@ const TOPICS: Topic[] = [
         <Q q="Retro TV: knobs and TV trouble">
           With Retro TV mode on, two extra options appear in <Link className="text-accent hover:underline" to="/settings/appearance">Settings → Appearance</Link>.{' '}
           <i>Show TV knobs in fullscreen</i> puts an 80s-style panel along the bottom of a fullscreen picture (it hides after a few seconds;
-          move the mouse or tap to bring it back). <b>Channel</b> clicks to the previous or next channel, <b>Volume</b> turns the tile's volume up
-          and down (the same volume as the slider; it isn't shown on iPhone and iPad, where web pages can't set volume), and <b>V-Hold</b> and <b>H-Hold</b> are for fixing the picture (below). Each knob works with the arrow keys, the mouse wheel,
+          move the mouse or tap to bring it back). <b>Volume</b> turns the tile's volume up
+          and down (the same volume as the slider; it isn't shown on iPhone and iPad, where web pages can't set volume). <b>Color</b> turns the
+          colour down (all the way is black and white) or up, <b>Hue</b> shifts the tint (faces go green or purple, like an old set; the middle
+          is as broadcast), and the <b>Color · B&amp;W</b> switch flips to black and white. These are remembered on this device. <b>V-Hold</b>,{' '}
+          <b>H-Hold</b> and the antenna hold the picture steady: turn one off its spot and the picture rolls, tears or fills with snow, and
+          they fix TV trouble (below). Each knob works with the arrow keys, the mouse wheel,
           dragging round in a circle, or tapping its left or right half. <i>TV trouble</i> (Off, Now and then, Often) makes the picture go wonky now and
           then, like old sets did. It only affects how the picture looks, never the stream or your tuner, and never in the first minute of a channel.
           <ul className="list-disc pl-5 mt-2 space-y-1">

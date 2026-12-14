@@ -13,7 +13,7 @@ import { targetLatency, useLiveSync } from '../lib/liveSync'
 import { FragSample, StatsOverlay } from './StatsOverlay'
 import { withBase } from '../base'
 import { useAuth } from '../store/auth'
-import { useRetro, useRetroFx, useRetroGl, useTvToys } from '../store/theme'
+import { pictureFilter, useRetro, useRetroFx, useRetroGl, useTvToys } from '../store/theme'
 import { RetroEffect, retroFilter, retroVars, useReducedMotion } from './RetroEffect'
 import { RetroGL, cometTileAllowed, glTileAllowed } from './RetroGL'
 import { RabbitEars, TvKnobs } from './TvKnobs'
@@ -96,19 +96,14 @@ interface Props {
   onUnmute: () => void
   onMuteToggle: () => void
   onClose: () => void
-  /** Previous (-1) or next (1) channel for this tile: the CHANNEL knob. */
-  onStep?: (dir: number) => void
 }
 
 // Media Session is page-global: track which tile holds it so a released tile
 // never wipes another's, and a remaining audible tile can take over.
-// Tuning a tile mounts a new Player, which would drop a fullscreen tile out of fullscreen. The CHANNEL knob sets this
-// (it is a user gesture, so the browser still allows it) and the new Player goes fullscreen again.
-let reFullscreenUntil = 0
 let sessionOwner: object | null = null
 const sessionClaimants = new Set<() => void>()
 
-export function Player({ channel, channelName, guide, quality, qualityOverride, index, count, onQuality, onMove, tileKey, order, className, dragging, dropTarget, onDragStart, captions, audible, selected, soundOn, volume, onVolume, compact, onSelect, onUnmute, onMuteToggle, onClose, onStep }: Props) {
+export function Player({ channel, channelName, guide, quality, qualityOverride, index, count, onQuality, onMove, tileKey, order, className, dragging, dropTarget, onDragStart, captions, audible, selected, soundOn, volume, onVolume, compact, onSelect, onUnmute, onMuteToggle, onClose }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const retro = useRetro((s) => s.retro)
   const fx = useRetroFx((s) => s.values)
@@ -743,6 +738,7 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
 
   // ── Retro TV knobs (fullscreen) and TV trouble ────────────────────────────
   const knobsOn = useTvToys((s) => s.knobs)
+  const picture = { color: useTvToys((s) => s.color), hue: useTvToys((s) => s.hue), mono: useTvToys((s) => s.mono) }
   const trouble = useTvToys((s) => s.trouble)
   const soundsOn = useTvToys((s) => s.sounds)
   const reduced = useReducedMotion()
@@ -763,17 +759,6 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
   const tv = useTvTrouble({ boxRef, retro, level: trouble, reduced, playing: status === 'playing', index, flash, wake: poke, sound: tvSound })
   const [chip, setChip] = useState(false)
   const [knobsH, setKnobsH] = useState(0)
-  useEffect(() => {
-    if (Date.now() > reFullscreenUntil) return
-    reFullscreenUntil = 0
-    const box = boxRef.current as (HTMLDivElement & { webkitRequestFullscreen?: () => void }) | null
-    // Let the old tile's fullscreen finish ending first, or the browser drops this request.
-    const t = window.setTimeout(() => {
-      if (box?.requestFullscreen) box.requestFullscreen().catch(() => {})
-      else box?.webkitRequestFullscreen?.()
-    }, 120)
-    return () => window.clearTimeout(t)
-  }, [])
   const fixKnob = ({ roll: 'v', tear: 'h', snow: 'a' } as const)[tv.fault?.kind as 'roll' | 'tear' | 'snow']
   const fixName = ({ v: 'V-Hold', h: 'H-Hold', a: 'Antenna' } as const)[fixKnob as 'v' | 'h' | 'a']
   // Fullscreen is this tile, or the multi-view grid / theater overlay around it (the knobs then sit on the selected tile).
@@ -819,7 +804,7 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
         data-testid={retro ? 'retro-screen' : undefined}
         style={retro ? retroVars(fx) : undefined}
       >
-        <div className="retro-picture" data-testid="retro-picture">
+        <div className="retro-picture" data-testid="retro-picture" style={retro && knobsOn ? { filter: pictureFilter(picture) } : undefined}>
           <video
             ref={videoRef}
             className={`absolute inset-0 w-full h-full ${retro && fx.screen43 ? 'object-cover' : 'object-contain'}`}
@@ -1024,12 +1009,10 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
 
       {showKnobs && (
         <TvKnobs
-          channel={channel}
           volume={volumeOk ? (muted ? 0 : volume) : undefined}
           knobs={tv.knobs}
           trouble={!!tv.fault}
           visible={show}
-          onStep={(d) => { if (ownFs) reFullscreenUntil = Date.now() + 4000; onSelect(); onStep?.(d) }}
           onVolume={(v) => setVol(v)}
           onTurn={tv.turn}
           onWhack={tv.whack}

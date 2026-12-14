@@ -222,10 +222,27 @@ interface TvToysState {
   sounds: boolean
   /** "TVs fixed: N", kept on the device just for fun. */
   fixed: number
+  /** The set's own picture knobs (0-100, 50 = as broadcast) and its Color / B&W switch. Device-wide, like a real TV. */
+  color: number
+  hue: number
+  mono: boolean
+  setPicture: (p: Partial<{ color: number; hue: number; mono: boolean }>) => void
   setKnobs: (on: boolean) => void
   setTrouble: (t: TroubleLevel) => void
   setSounds: (on: boolean) => void
   addFixed: () => void
+}
+const readKnob = (k: string): number => {
+  const n = parseInt(lsGet(k) ?? '', 10)
+  return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 50
+}
+/** CSS filter for the set's COLOR / HUE knobs and Color / B&W switch ('none' when untouched). */
+export function pictureFilter(p: { color: number; hue: number; mono: boolean }): string {
+  if (p.mono) return 'grayscale(1)'
+  const parts: string[] = []
+  if (p.color !== 50) parts.push(`saturate(${(p.color / 50).toFixed(2)})`)
+  if (p.hue !== 50) parts.push(`hue-rotate(${Math.round((p.hue - 50) * 1.2)}deg)`)
+  return parts.join(' ') || 'none'
 }
 const readTrouble = (): TroubleLevel => {
   const v = lsGet('td-retro-trouble')
@@ -239,6 +256,15 @@ export const useTvToys = create<TvToysState>((set, get) => ({
   setKnobs: (knobs) => { lsSet('td-retro-knobs', knobs ? '1' : '0'); set({ knobs }) },
   setTrouble: (trouble) => { lsSet('td-retro-trouble', trouble); set({ trouble }) },
   setSounds: (sounds) => { lsSet('td-retro-sounds', sounds ? '1' : '0'); set({ sounds }) },
+  color: readKnob('td-tv-color'),
+  hue: readKnob('td-tv-hue'),
+  mono: lsGet('td-tv-mono') === '1',
+  setPicture: (p) => {
+    if (p.color !== undefined) lsSet('td-tv-color', String(p.color))
+    if (p.hue !== undefined) lsSet('td-tv-hue', String(p.hue))
+    if (p.mono !== undefined) lsSet('td-tv-mono', p.mono ? '1' : '0')
+    set(p)
+  },
   addFixed: () => { const fixed = get().fixed + 1; lsSet('td-tv-fixed', String(fixed)); set({ fixed }) },
 }))
 window.addEventListener('storage', (e) => {

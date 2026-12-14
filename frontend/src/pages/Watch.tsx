@@ -352,7 +352,6 @@ export function WatchPage() {
                 onUnmute={() => setSoundOn(true)}
                 onMuteToggle={() => setSoundOn(!soundOn)}
                 onClose={() => remove(t.key)}
-                onStep={(d) => { focus(t.key); stepChannel(d) }}
               />
               )
             })}

@@ -192,7 +192,7 @@ def check_knobs(ctx, url: str) -> None:
     assert page.get_by_test_id("tv-knobs").count() == 0
     page.get_by_label("Fullscreen").click()
     page.get_by_test_id("tv-knobs").wait_for(timeout=3000)
-    for name in ("Channel", "Volume", "V-Hold", "H-Hold"):
+    for name in ("Volume", "Color", "Hue", "V-Hold", "H-Hold"):
         # Volume also has the tile's own slider (an <input>): the knob is the div.
         assert page.locator(f"div[role=slider][aria-label='{name}']").count() == 1, name
     assert page.get_by_test_id("tv-antenna-btn").is_visible() and page.get_by_test_id("tv-whack-btn").is_visible()
@@ -203,15 +203,8 @@ def check_knobs(ctx, url: str) -> None:
             .filter((b) => b.offsetParent).map((b) => { const r = b.getBoundingClientRect(); const e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return [b.getAttribute('aria-label'), b.contains(e) || e === b] }).filter((x) => !x[1])"""
     )
     assert not covered, covered
-    # 18: CHANNEL tunes the next channel and shows the OSD; VOLUME changes video.volume
-    before = page.locator("[role=group][aria-label]").first.get_attribute("aria-label")
-    page.get_by_role("slider", name="Channel").press("ArrowRight")
-    page.get_by_test_id("retro-osd").wait_for(timeout=2000)
-    page.wait_for_function(
-        "(b) => document.querySelector('[role=group][aria-label]').getAttribute('aria-label') !== b",
-        arg=before,
-        timeout=5000,
-    )
+    # 18: no CHANNEL knob (removed); VOLUME changes video.volume
+    assert page.get_by_test_id("tv-knob-channel").count() == 0
     # The VOLUME knob drives the tile's real volume (the same slider/state), 10 points per step
     knob = page.get_by_test_id("tv-knob-volume")
     knob.press("ArrowRight")
@@ -343,8 +336,10 @@ def check_knobs_phone(ctx_factory, url: str, shot_dir: str | None, user: str, pa
     panel = page.get_by_test_id("tv-knobs").bounding_box()
     assert panel["x"] >= 0 and panel["x"] + panel["width"] <= 391, panel
     for tid in (
-        "tv-knob-channel",
         "tv-knob-volume",
+        "tv-knob-color",
+        "tv-knob-hue",
+        "tv-mono-btn",
         "tv-knob-vhold",
         "tv-knob-hhold",
         "tv-antenna-btn",

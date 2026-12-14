@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { HandFist } from 'lucide-react'
 import { VOLUME_STEP } from '../lib/volume'
 import { KnobId, KnobValues } from './tvTrouble'
+import { useTvToys } from '../store/theme'
 
 /** Two rabbit ears on a little base. */
 export function RabbitEars({ className = 'w-6 h-6' }: { className?: string }) {
@@ -101,14 +102,12 @@ function Knob({ label, frac, now, min, max, text, degPerStep, onDelta, testId }:
 }
 
 interface Props {
-  channel: string
   /** Tile volume 0-100 (0 while muted), or undefined where the device can't set volume (iOS): no VOLUME knob. */
   volume?: number
   knobs: KnobValues
   /** Tell the user which knob needs turning (a fault is on). */
   trouble: boolean
   visible: boolean
-  onStep: (dir: number) => void
   onVolume: (v: number) => void
   onTurn: (id: KnobId, v: number) => void
   onWhack: () => void
@@ -120,7 +119,7 @@ interface Props {
 }
 
 /** The 80s TV panel along the bottom of a fullscreen tile (Retro + "Show TV knobs"). */
-export function TvKnobs({ channel, volume, knobs, trouble, visible, onStep, onVolume, onTurn, onWhack, onClick, onTick, onHeight }: Props) {
+export function TvKnobs({ volume, knobs, trouble, visible, onVolume, onTurn, onWhack, onClick, onTick, onHeight }: Props) {
   const [antenna, setAntenna] = useState(false)
   const panel = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -133,6 +132,10 @@ export function TvKnobs({ channel, volume, knobs, trouble, visible, onStep, onVo
     return () => { ro.disconnect(); onHeight(0) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+  const color = useTvToys((s) => s.color)
+  const hue = useTvToys((s) => s.hue)
+  const mono = useTvToys((s) => s.mono)
+  const setPicture = useTvToys((s) => s.setPicture)
   const vol = Math.round(volume ?? 0)
   const frac = (v: number) => v / 100
   return (
@@ -146,17 +149,32 @@ export function TvKnobs({ channel, volume, knobs, trouble, visible, onStep, onVo
       onDoubleClick={(e) => e.stopPropagation()}
       onKeyDown={onClick}
     >
-      <Knob label="Channel" testId="tv-knob-channel" now={parseFloat(channel) || 0} min={0} max={999} text={`Channel ${channel}`} degPerStep={30}
-        onDelta={(d) => { onTick(); onStep(d > 0 ? 1 : -1) }} />
       {volume !== undefined && (
         <Knob label="Volume" testId="tv-knob-volume" frac={vol / 100} now={vol} min={0} max={100} text={`${vol}%`} degPerStep={27}
           onDelta={(d) => { onTick(); onVolume(Math.min(100, Math.max(0, vol + d * 2 * VOLUME_STEP))) }} />
       )}
+      <Knob label="Color" testId="tv-knob-color" frac={color / 100} now={color} min={0} max={100} text={`Color ${color}`} degPerStep={13.5}
+        onDelta={(d) => { onTick(); setPicture({ color: Math.min(100, Math.max(0, color + d * 5)) }) }} />
+      <Knob label="Hue" testId="tv-knob-hue" frac={hue / 100} now={hue} min={0} max={100} text={`Hue ${hue}`} degPerStep={13.5}
+        onDelta={(d) => { onTick(); setPicture({ hue: Math.min(100, Math.max(0, hue + d * 5)) }) }} />
       <Knob label="V-Hold" testId="tv-knob-vhold" frac={frac(knobs.v)} now={knobs.v} min={0} max={100} degPerStep={13.5}
         onDelta={(d) => { onTick(); onTurn('v', knobs.v + d * 5) }} />
       <Knob label="H-Hold" testId="tv-knob-hhold" frac={frac(knobs.h)} now={knobs.h} min={0} max={100} degPerStep={13.5}
         onDelta={(d) => { onTick(); onTurn('h', knobs.h + d * 5) }} />
       <div className="flex items-end gap-2">
+        <button
+          type="button"
+          data-testid="tv-mono-btn"
+          aria-pressed={mono}
+          title="Color or black & white"
+          className="tv-btn min-w-[44px] min-h-[44px] px-2 flex flex-col items-center justify-center gap-0.5 rounded-md"
+          onClick={(e) => { e.stopPropagation(); onTick(); setPicture({ mono: !mono }) }}
+        >
+          <span className="text-[11px] font-bold leading-none tracking-wide">
+            <span className={mono ? 'opacity-40' : ''}>COLOR</span> · <span className={mono ? '' : 'opacity-40'}>B&amp;W</span>
+          </span>
+          <span className="text-[10px] font-semibold leading-none">{mono ? 'Black & white' : 'Color'}</span>
+        </button>
         <button
           type="button"
           data-testid="tv-antenna-btn"
