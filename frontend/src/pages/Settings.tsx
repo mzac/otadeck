@@ -30,6 +30,7 @@ import { api, DeviceInfo, Permission, ViewAsRole, LineupStatus, ManagedUser, Pro
 import { useAuth } from '../store/auth'
 import { useTv } from '../store/tv'
 import { CaptionMode, useWatch } from '../store/watch'
+import { CAPTION_OPTIONS, CaptionStyle, captionFontSize, captionTextStyle } from '../lib/captionStyle'
 import { useTheme } from '../store/theme'
 import { ChangePasswordModal } from '../components/ChangePasswordModal'
 import { TwoFactorPanel } from '../components/TwoFactor'
@@ -255,6 +256,7 @@ function PlaybackSection() {
         </select>
         <p className="text-xs text-muted mt-1">Shows the broadcast's captions when the channel has them. The CC button on each tile overrides this for that tile.</p>
       </div>
+      <CaptionStyleEditor />
       <div>
         <label className="label" htmlFor="audio-lang">Preferred audio language</label>
         <select id="audio-lang" className="input" value={audioLang} onChange={(e) => setAudioLang(e.target.value)}>
@@ -264,6 +266,48 @@ function PlaybackSection() {
         <p className="text-xs text-muted mt-1">For channels with a second audio program (SAP), start on this language when the channel has it. You can switch per tile in the tile's gear menu → Audio.</p>
       </div>
     </Section>
+  )
+}
+
+const CAPTION_FIELDS: [keyof CaptionStyle, string][] = [
+  ['size', 'Size'], ['color', 'Text colour'], ['edge', 'Edge'], ['background', 'Background'], ['font', 'Font'],
+]
+
+function CaptionStyleEditor() {
+  const { captionStyle, setCaptionStyle, resetCaptionStyle } = useWatch()
+  return (
+    <div data-testid="caption-style">
+      <h3 className="label">Caption style</h3>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {CAPTION_FIELDS.map(([key, label]) => (
+          <div key={key}>
+            <label className="label" htmlFor={`cs-${key}`}>{label}</label>
+            <select
+              id={`cs-${key}`}
+              className="input"
+              value={captionStyle[key]}
+              onChange={(e) => setCaptionStyle({ [key]: e.target.value } as Partial<CaptionStyle>)}
+            >
+              {CAPTION_OPTIONS[key].map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+            </select>
+          </div>
+        ))}
+      </div>
+      <div
+        className="mt-3 h-36 rounded-lg overflow-hidden relative flex items-end justify-center pb-4 px-2 border border-surface-4"
+        style={{ background: 'linear-gradient(135deg, #f5f1e0 0%, #9ec5e8 35%, #3b5c3a 65%, #151515 100%)' }}
+        data-testid="caption-preview"
+        aria-label="Caption preview"
+      >
+        <div className="text-center max-w-full" style={{ fontSize: captionFontSize(360, captionStyle.size), lineHeight: 1.35 }}>
+          <span data-testid="caption-preview-text" style={captionTextStyle(captionStyle)}>This is how captions will look.</span>
+        </div>
+      </div>
+      <div className="flex items-center gap-3 mt-2">
+        <button type="button" className="btn-ghost" onClick={resetCaptionStyle}>Reset to default</button>
+        <p className="text-xs text-muted">Applies on this device only. iPhone full screen uses the system style (see Help).</p>
+      </div>
+    </div>
   )
 }
 

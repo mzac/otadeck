@@ -109,6 +109,10 @@ const TOPICS: Topic[] = [
           Tap the <Key>CC</Key> button on a tile (or press <Key>c</Key>) to show the channel's captions, big and at the bottom
           of the picture. To choose when they appear automatically, use{' '}
           <Link className="text-accent hover:underline" to="/settings/playback">Settings → Playback</Link> → <i>Closed captions</i>.
+          To change how they look (size, colour, edge, background and font, with a live preview), use{' '}
+          <Link className="text-accent hover:underline" to="/settings/playback">Settings → Playback</Link> → <i>Caption style</i>.
+          It is remembered on this device only. When an iPhone plays a tile in its own full-screen player, iOS draws the
+          captions itself with your system style: change it in iOS <i>Settings → Accessibility → Subtitles &amp; Captioning</i>.
           If you turn captions on and the channel has none, TunerDeck tells you. Not every show has captions.
         </Q>
         <Q q="Second audio (SAP)">

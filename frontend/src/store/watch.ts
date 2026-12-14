@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist, StateStorage } from 'zustand/middleware'
 import { Quality } from '../api'
+import { CaptionStyle, DEFAULT_CAPTION_STYLE, sanitizeCaptionStyle } from '../lib/captionStyle'
 
 export const MAX_TILES = 4
 export const MAX_RECENT = 6
@@ -31,6 +32,7 @@ interface WatchState {
   /** Show only favourite channels (Watch list and Guide). */
   favoritesOnly: boolean
   captions: CaptionMode
+  captionStyle: CaptionStyle
   /** Preferred audio language (ISO 639-1, e.g. 'fr'); '' = the broadcast's default track. */
   audioLang: string
   /** Recently tuned channel numbers, most recent first (max 6; remembered on this device). */
@@ -51,6 +53,8 @@ interface WatchState {
   moveTile: (key: string, to: number) => void
   setFavoritesOnly: (on: boolean) => void
   setCaptions: (c: CaptionMode) => void
+  setCaptionStyle: (patch: Partial<CaptionStyle>) => void
+  resetCaptionStyle: () => void
   setAudioLang: (lang: string) => void
 }
 
@@ -107,6 +111,7 @@ export const useWatch = create<WatchState>()(
       quality: null,
       favoritesOnly: false,
       captions: 'off',
+      captionStyle: DEFAULT_CAPTION_STYLE,
       audioLang: '',
       recent: [],
 
@@ -174,6 +179,8 @@ export const useWatch = create<WatchState>()(
       },
       setFavoritesOnly: (favoritesOnly) => set({ favoritesOnly }),
       setCaptions: (captions) => set({ captions }),
+      setCaptionStyle: (patch) => set({ captionStyle: { ...get().captionStyle, ...patch } }),
+      resetCaptionStyle: () => set({ captionStyle: DEFAULT_CAPTION_STYLE }),
       setAudioLang: (audioLang) => set({ audioLang }),
     }),
     {
@@ -189,9 +196,9 @@ export const useWatch = create<WatchState>()(
         const recent = Array.isArray(p.recent)
           ? [...new Set(p.recent.filter((c) => typeof c === 'string'))].slice(0, MAX_RECENT)
           : []
-        return { ...current, ...p, tiles, audioKey, recent }
+        return { ...current, ...p, tiles, audioKey, recent, captionStyle: sanitizeCaptionStyle(p.captionStyle) }
       },
-      partialize: (s) => ({ tiles: s.tiles, audioKey: s.audioKey, hearAll: s.hearAll, quality: s.quality, favoritesOnly: s.favoritesOnly, captions: s.captions, audioLang: s.audioLang, recent: s.recent }),
+      partialize: (s) => ({ tiles: s.tiles, audioKey: s.audioKey, hearAll: s.hearAll, quality: s.quality, favoritesOnly: s.favoritesOnly, captions: s.captions, captionStyle: s.captionStyle, audioLang: s.audioLang, recent: s.recent }),
     },
   ),
 )

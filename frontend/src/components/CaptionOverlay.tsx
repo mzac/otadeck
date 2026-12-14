@@ -1,7 +1,9 @@
 import { RefObject, useEffect, useState } from 'react'
+import { useWatch } from '../store/watch'
+import { captionFontSize, captionTextStyle } from '../lib/captionStyle'
 
 /** Draws closed captions ourselves — big, bottom-centred, white text with a soft
- *  dark shadow and no box — the way Netflix does, instead of letting the browser render CEA-608 cues
+ *  dark shadow and no box by default (the viewer can change colour, size, edge, background and font in Settings) — the way Netflix does, instead of letting the browser render CEA-608 cues
  *  small and wherever the broadcaster positioned them (often top-left).
  *
  *  The browser's caption tracks stay in mode "hidden": cues keep arriving and
@@ -62,6 +64,7 @@ export function CaptionOverlay({
 }) {
   const [lines, setLines] = useState<string[]>([])
   const [height, setHeight] = useState(0)
+  const style = useWatch((s) => s.captionStyle)
 
   // Follow the active cues of every caption track.
   useEffect(() => {
@@ -130,7 +133,7 @@ export function CaptionOverlay({
 
   if (!enabled || lines.length === 0) return null
 
-  const fontSize = Math.round(Math.min(44, Math.max(13, height * 0.05)))
+  const fontSize = captionFontSize(height, style.size)
   return (
     <div
       className="absolute inset-x-0 z-[5] flex justify-center pointer-events-none transition-[bottom] duration-300"
@@ -142,15 +145,8 @@ export function CaptionOverlay({
         {lines.map((line, i) => (
           <div key={i}>
             <span
-              className="text-white px-[0.2em]"
-              style={{
-                // Netflix-style: no box — white text with a soft dark glow
-                // plus a slight drop shadow, readable on any picture.
-                textShadow:
-                  '0 0 0.12em rgba(0,0,0,0.95), 0 0 0.3em rgba(0,0,0,0.75), 0.06em 0.06em 0.12em rgba(0,0,0,0.9)',
-                fontWeight: 500,
-                fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
-              }}
+              data-testid="caption-line"
+              style={captionTextStyle(style)}
             >
               {line}
             </span>

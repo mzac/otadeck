@@ -5,6 +5,7 @@ All notable changes are documented here. This project follows [Semantic Versioni
 ## [Unreleased]
 
 ### Added
+- **Caption style**: Settings → Playback → Caption style lets each device choose caption size (Small to Extra large), text colour (white, yellow, cyan, green), edge (drop shadow, outline, raised, depressed, none), background (none, semi-transparent, black) and font (system fonts: sans-serif, serif, monospace, casual, small caps), with a live preview and Reset to default. Stored per device, not synced to the account. iPhone native full screen keeps using the system caption style.
 - **Second audio (SAP)**: channels that broadcast more than one audio track (Spanish/French SAP, audio description) now offer all of them. Tile gear menu → **Audio** switches instantly without restarting the video, per tile (Safari/iPhone use the native track list). Tracks are named by language ("English", "Français", "Español") or "Audio description". New device preference **Settings → Playback → Preferred audio language** picks the starting track when the channel has it. Caption tracks show language names too. Transcoded playlist links accept `audio=<lang>` (e.g. `?quality=low&audio=spa`); passthrough keeps every track. Channels with one track behave exactly as before. The fake tuner's channel 4.1 now carries English + French audio for testing.
 
 ### Changed
