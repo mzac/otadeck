@@ -8,9 +8,15 @@ export function osdNumber(channel: string) {
 }
 
 const OSD_MS = 3000
-const NOTE_MS = 2000
+const NOTE_MS = 1500
 const BURST_MS = 300
 const WARM_MS = 1200
+
+/** "VOL ▮▮▮▮▯▯▯▯": 8 segments, at least one lit while the volume is above 0. */
+export function volBar(volume: number) {
+  const on = volume <= 0 ? 0 : Math.max(1, Math.round((volume / 100) * 8))
+  return `VOL ${'▮'.repeat(on)}${'▯'.repeat(8 - on)}`
+}
 
 /** Each effect slider as a 0–1 CSS variable on .retro-screen (read by the .retro-* rules in index.css). */
 export function retroVars(fx: RetroValues): CSSProperties {
@@ -58,6 +64,8 @@ interface Props {
   fx: RetroValues
   compact?: boolean
   muted?: boolean
+  /** Tile volume 0-100: the OSD shows a bar when it changes. */
+  volume?: number
   /** Changing this number plays one slip now (Settings preview feedback). */
   poke?: number
 }
@@ -68,7 +76,7 @@ interface Props {
  * and one container for the transients (static burst, VHS tracking, warm-up). All CSS; the only JS is one
  * timer chain per tile that sets data-slip on .retro-picture. A layer exists only while its slider is above 0.
  */
-export function RetroEffect({ channel, fx, compact, muted, poke = 0 }: Props) {
+export function RetroEffect({ channel, fx, compact, muted, volume = 100, poke = 0 }: Props) {
   const reduced = useReducedMotion()
   const root = useRef<HTMLSpanElement>(null)
   const [osd, setOsd] = useState(true)
@@ -76,6 +84,7 @@ export function RetroEffect({ channel, fx, compact, muted, poke = 0 }: Props) {
   const [warm, setWarm] = useState(true)
   const [note, setNote] = useState<string | null>(null)
   const prevMuted = useRef(muted)
+  const prevVolume = useRef(volume)
   const picture = () => root.current?.parentElement?.querySelector<HTMLElement>('.retro-picture') ?? null
 
   const slip = (kind: 'v' | 'h') => {
@@ -112,14 +121,17 @@ export function RetroEffect({ channel, fx, compact, muted, poke = 0 }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // MUTE / VOL note on the screen for 2 s.
+  // MUTE / VOL ▮▮▮▮▯▯▯▯ note on the screen for 1.5 s.
   useEffect(() => {
-    if (prevMuted.current === muted) return
+    if (prevMuted.current === muted && prevVolume.current === volume) return
+    const muteChanged = prevMuted.current !== muted
     prevMuted.current = muted
-    setNote(muted ? 'MUTE' : 'VOL ▮▮▮▮▮▮')
+    prevVolume.current = volume
+    if (muted && !muteChanged) return // volume dragged on a tile you can't hear
+    setNote(muted ? 'MUTE' : volBar(volume))
     const t = window.setTimeout(() => setNote(null), NOTE_MS)
     return () => window.clearTimeout(t)
-  }, [muted])
+  }, [muted, volume])
 
   // Random slips while the hold knob is up. One timeout chain; paused while the page is hidden.
   const hold = Math.max(fx.vhold, fx.hhold)

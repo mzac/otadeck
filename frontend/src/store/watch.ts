@@ -19,6 +19,8 @@ export interface Tile {
   channel: string
   /** This tile's own quality; unset follows the device preference (Settings → Playback). */
   quality?: Quality
+  /** This tile's volume 0-100 (starts at the device's last-used volume). */
+  volume?: number
 }
 
 interface WatchState {
@@ -29,6 +31,8 @@ interface WatchState {
   soundOn: boolean
   /** "Hear all": every tile is audible (needs 2+ tiles; session only). */
   hearAll: boolean
+  /** Last-used volume 0-100 on this device: new tiles start here. */
+  volume: number
   quality: Quality | null
   /** Show only favourite channels (Watch list and Guide). */
   favoritesOnly: boolean
@@ -51,6 +55,8 @@ interface WatchState {
   focus: (key: string) => void
   setSoundOn: (on: boolean) => void
   setHearAll: (on: boolean) => void
+  /** Set one tile's volume (0-100); also remembered as the device's last-used volume. */
+  setTileVolume: (key: string, v: number) => void
   setQuality: (q: Quality | null) => void
   /** Change one tile's quality (its stream restarts; other tiles are untouched). null = follow the default. */
   setTileQuality: (key: string, q: Quality | null) => void
@@ -115,6 +121,7 @@ export const useWatch = create<WatchState>()(
       audioKey: null,
       soundOn: false,
       hearAll: false,
+      volume: 100,
       quality: null,
       favoritesOnly: false,
       captions: 'off',
@@ -142,7 +149,7 @@ export const useWatch = create<WatchState>()(
         // New key → the old player unmounts (stops its stream) and a new one starts.
         const key = newKey()
         set({
-          tiles: tiles.map((t) => (t.key === target.key ? { key, channel } : t)),
+          tiles: tiles.map((t) => (t.key === target.key ? { key, channel, volume: get().volume } : t)),
           audioKey: key,
           recent: withRecent(get().recent, channel),
         })
@@ -160,7 +167,7 @@ export const useWatch = create<WatchState>()(
         const gl = guestTileLimit()
         if (gl !== null && tiles.length >= gl) return false
         const key = newKey()
-        set({ tiles: [...tiles, { key, channel }], audioKey: key, recent: withRecent(get().recent, channel) })
+        set({ tiles: [...tiles, { key, channel, volume: get().volume }], audioKey: key, recent: withRecent(get().recent, channel) })
         return true
       },
 
@@ -179,9 +186,13 @@ export const useWatch = create<WatchState>()(
       focus: (key) => set({ audioKey: key }),
       setSoundOn: (soundOn) => set({ soundOn }),
       setHearAll: (hearAll) => set({ hearAll }),
+      setTileVolume: (key, v) => {
+        const volume = Math.max(0, Math.min(100, Math.round(v)))
+        set({ tiles: get().tiles.map((t) => (t.key === key ? { ...t, volume } : t)), volume })
+      },
       setQuality: (quality) => set({ quality }),
       setTileQuality: (key, q) =>
-        set({ tiles: get().tiles.map((t) => (t.key === key ? { key: t.key, channel: t.channel, ...(q ? { quality: q } : {}) } : t)) }),
+        set({ tiles: get().tiles.map((t) => (t.key === key ? { key: t.key, channel: t.channel, volume: t.volume, ...(q ? { quality: q } : {}) } : t)) }),
       moveTile: (key, to) => {
         const tiles = [...get().tiles]
         const from = tiles.findIndex((t) => t.key === key)
@@ -217,9 +228,10 @@ export const useWatch = create<WatchState>()(
         const recent = Array.isArray(p.recent)
           ? [...new Set(p.recent.filter((c) => typeof c === 'string'))].slice(0, MAX_RECENT)
           : []
-        return { ...current, ...p, tiles, audioKey, recent, captionStyle: sanitizeCaptionStyle(p.captionStyle) }
+        const volume = typeof p.volume === 'number' && p.volume >= 0 && p.volume <= 100 ? Math.round(p.volume) : 100
+        return { ...current, ...p, volume, tiles, audioKey, recent, captionStyle: sanitizeCaptionStyle(p.captionStyle) }
       },
-      partialize: (s) => ({ tiles: s.tiles, audioKey: s.audioKey, hearAll: s.hearAll, quality: s.quality, favoritesOnly: s.favoritesOnly, captions: s.captions, captionStyle: s.captionStyle, audioLang: s.audioLang, recent: s.recent }),
+      partialize: (s) => ({ tiles: s.tiles, audioKey: s.audioKey, hearAll: s.hearAll, volume: s.volume, quality: s.quality, favoritesOnly: s.favoritesOnly, captions: s.captions, captionStyle: s.captionStyle, audioLang: s.audioLang, recent: s.recent }),
     },
   ),
 )

@@ -123,6 +123,7 @@ Open http://localhost:8080 (admin / admin).
 | Change channel | Tap another channel. It replaces the highlighted tile |
 | Watch several at once | Tap **+** next to a channel (up to 4 per screen, and as many as you have tuners) |
 | Choose which one you hear | Tap that tile. The highlighted tile has the sound |
+| Volume | Per tile: hover the speaker for a slider, mouse wheel, **↑/↓** or **+/-** keys; on touch, tile **⚙ → Volume** (iPhone/iPad: side buttons, TunerDeck can only mute) |
 | Pause / resume | ⏸ on the tile. You resume where you paused (up to ~60 s back) |
 | Catch up to live | **Go live** (shown when you're behind; otherwise you'll see a red **LIVE**) |
 | Stop a stream | ✕ in the tile's top-right corner (frees the tuner). **Stop all** when several are open |

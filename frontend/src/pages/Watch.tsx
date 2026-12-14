@@ -120,7 +120,7 @@ function useMultiView(gridRef: React.RefObject<HTMLDivElement | null>, active: b
 }
 
 export function WatchPage() {
-  const { tiles, audioKey, soundOn, quality, captions, focus, remove, tune, setTileQuality, moveTile, swapTiles, removeAll, setSoundOn, hearAll: hearAllPref, setHearAll } = useWatch()
+  const { tiles, audioKey, soundOn, quality, captions, focus, remove, tune, setTileQuality, moveTile, swapTiles, removeAll, setSoundOn, hearAll: hearAllPref, setHearAll, setTileVolume, volume: lastVolume } = useWatch()
   const { device, channels, guideMap, loading, error, refreshStreams } = useTv()
   const user = useAuth((s) => s.user)
   const [sheet, setSheet] = useState(false)
@@ -342,6 +342,8 @@ export function WatchPage() {
                 audible={hearAll || t.key === audioKey}
                 selected={t.key === audioKey}
                 soundOn={soundOn}
+                volume={t.volume ?? lastVolume}
+                onVolume={(v) => setTileVolume(t.key, v)}
                 compact={compact}
                 onSelect={() => focus(t.key)}
                 onUnmute={() => setSoundOn(true)}

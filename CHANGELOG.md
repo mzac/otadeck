@@ -5,6 +5,7 @@ All notable changes are documented here. This project follows [Semantic Versioni
 ## [Unreleased]
 
 ### Added
+- **Volume control**: every tile has its own volume (0-100), not just mute. Desktop: a slider slides out beside the speaker on hover (drag it, or scroll the wheel over the speaker; dragging up from muted unmutes, and unmuting restores the previous volume). Keys for the tile you hear: **↑/↓** or **+/-** (steps of 5). Touch screens get a *Volume* slider in the tile's gear menu. A brief "Volume 60%" pill confirms key and wheel changes, and Retro TV shows its green `VOL ▮▮▮▮▯▯▯▯` bar. New tiles start at the device's last-used volume. The slider uses a squared curve (50% is a quarter of the amplitude). iPhone and iPad don't let web pages set volume, so the sliders are hidden there (use the side buttons; TunerDeck can still mute).
 - **Card size slider** on large screens: the "What's on now" grid has a slider (top right) from Compact to Extra large; the whole card grows, text and pictures included. Remembered per device.
 - **Recently watched → Clear all**: forget the whole list at once, with an Undo for a few seconds.
 - **Bigger show pictures**: programme details in the guide open with the show's picture across the top (with roomier spacing), and the "What's on now" grid cards show it larger, phones included.

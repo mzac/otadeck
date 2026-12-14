@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Hls from 'hls.js'
-import { AlertCircle, Loader2, Maximize, Pause, Play, RotateCw, Volume2, VolumeX, X, Captions, Settings, GripVertical } from 'lucide-react'
+import { AlertCircle, Loader2, Maximize, Pause, Play, RotateCw, Volume1, Volume2, VolumeX, X, Captions, Settings, GripVertical } from 'lucide-react'
 import { api, ApiError, GuideChannel, Quality, SourceInfo } from '../api'
 import { CaptionMode, useWatch } from '../store/watch'
 import { AudioTrackInfo, captionLabels, langName, preferredTrack } from '../lib/lang'
@@ -8,6 +8,7 @@ import { currentProgram, fmtTime, nextProgram, isAppleMobile, progress } from '.
 import { ChannelLogo } from './ChannelLogo'
 import { CaptionOverlay } from './CaptionOverlay'
 import { ignoreKey } from '../lib/keys'
+import { canHover, toGain, VOLUME_STEP, volumeSupported } from '../lib/volume'
 import { FragSample, StatsOverlay } from './StatsOverlay'
 import { withBase } from '../base'
 import { useRetro, useRetroFx } from '../store/theme'
@@ -81,6 +82,9 @@ interface Props {
   /** This is the selected tile: it answers keyboard shortcuts. */
   selected?: boolean
   soundOn: boolean
+  /** This tile's volume 0-100. */
+  volume: number
+  onVolume: (v: number) => void
   compact: boolean
   onSelect: () => void
   onUnmute: () => void
@@ -93,7 +97,7 @@ interface Props {
 let sessionOwner: object | null = null
 const sessionClaimants = new Set<() => void>()
 
-export function Player({ channel, channelName, guide, quality, qualityOverride, index, count, onQuality, onMove, tileKey, order, className, dragging, dropTarget, onDragStart, captions, audible, selected, soundOn, compact, onSelect, onUnmute, onMuteToggle, onClose }: Props) {
+export function Player({ channel, channelName, guide, quality, qualityOverride, index, count, onQuality, onMove, tileKey, order, className, dragging, dropTarget, onDragStart, captions, audible, selected, soundOn, volume, onVolume, compact, onSelect, onUnmute, onMuteToggle, onClose }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const retro = useRetro((s) => s.retro)
   const fx = useRetroFx((s) => s.values)
@@ -376,6 +380,8 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
   const [ccTracks, setCcTracks] = useState<CaptionTrackInfo[]>([])
   const [ccTrack, setCcTrack] = useState<string | null>(null)
   const isMuted = !(audible && soundOn)
+  const volumeOk = useRef(volumeSupported()).current
+  const hover = useRef(canHover()).current
   const ccOn = ccOverride ?? (captions === 'on' || (captions === 'muted' && isMuted))
 
   // Caption tracks stay "hidden": cues still arrive (CaptionOverlay draws them
@@ -454,8 +460,53 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
     const v = videoRef.current
     if (!v) return
     v.muted = !(audible && soundOn)
+    if (volumeOk) v.volume = toGain(volume)
     if (!v.muted && v.paused && !userPaused.current) v.play().catch(() => {})
-  }, [audible, soundOn])
+  }, [audible, soundOn, volume, volumeOk])
+
+  // ── Volume ────────────────────────────────────────────────────────────────
+  // The slider (desktop) and the gear menu (touch) change this tile's volume. Raising it
+  // from muted also unmutes, inside the same event, so iOS-style gesture rules hold.
+  const lastLoud = useRef(volume > 0 ? volume : 100)
+  if (volume > 0) lastLoud.current = volume
+  const [volPill, setVolPill] = useState<number | null>(null)
+  const pillTimer = useRef(0)
+  const [volOpen, setVolOpen] = useState(false) // slider stays open while dragging
+  const volDrag = useRef(false)
+  function setVol(raw: number, feedback = false) {
+    const v = Math.max(0, Math.min(100, Math.round(raw)))
+    if (v > 0 && !(audible && soundOn)) {
+      onSelect()
+      if (!soundOn) onUnmute()
+    }
+    const el = videoRef.current
+    if (el && volumeOk) el.volume = toGain(v)
+    onVolume(v)
+    if (feedback) {
+      setVolPill(v)
+      window.clearTimeout(pillTimer.current)
+      pillTimer.current = window.setTimeout(() => setVolPill(null), 1000)
+    }
+  }
+  useEffect(() => () => window.clearTimeout(pillTimer.current), [])
+  const setVolRef = useRef(setVol)
+  setVolRef.current = setVol
+  const volBox = useRef<HTMLDivElement>(null)
+  const hoverSlider = volumeOk && hover && !noAudio
+  useEffect(() => {
+    const el = volBox.current
+    if (!el) return
+    const h = (e: WheelEvent) => {
+      if (!e.deltaY) return
+      e.preventDefault()
+      e.stopPropagation()
+      setVolRef.current(volRef.current + (e.deltaY < 0 ? VOLUME_STEP : -VOLUME_STEP), true)
+    }
+    el.addEventListener('wheel', h, { passive: false })
+    return () => el.removeEventListener('wheel', h)
+  }, [hoverSlider, status])
+  const volRef = useRef(volume)
+  volRef.current = volume
 
   // ── Pause / live tracking ─────────────────────────────────────────────────
   function liveEdge(v: HTMLVideoElement): number | null {
@@ -629,7 +680,11 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
     } else if ((k === 'f' || k === 'F') && !e.shiftKey) fullscreen()
     else if (k === 'c' || k === 'C') setCcOverride(!ccOn)
     else if (k === 'i' || k === 'I') setStats((v) => !v)
-    else return
+    else if (volumeOk && !noAudio && (k === 'ArrowUp' || k === 'ArrowDown' || k === '+' || k === '=' || k === '-' || k === '_')) {
+      const up = k === 'ArrowUp' || k === '+' || k === '='
+      if (muted && !up) return
+      setVol((muted ? 0 : volume) + (up ? VOLUME_STEP : -VOLUME_STEP), true)
+    } else return
     e.preventDefault()
     poke()
   }
@@ -684,7 +739,7 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
             muted
           />
         </div>
-        {retro && <RetroEffect channel={channel} fx={fx} compact={compact} muted={muted} />}
+        {retro && <RetroEffect channel={channel} fx={fx} compact={compact} muted={muted} volume={volume} />}
       </div>
       <CaptionOverlay videoRef={videoRef} boxRef={boxRef} enabled={ccOn && status === 'playing'} lifted={show} track={ccTrack} />
 
@@ -829,6 +884,12 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
         <StatsOverlay channel={channel} streamId={streamId} videoRef={videoRef} frags={frags} hasHls={usingHls} source={source} quality={quality} behind={behind} />
       )}
 
+      {volPill !== null && !(retro && fx.osd) && (
+        <div className="absolute left-1/2 top-3 -translate-x-1/2 px-3 py-1.5 rounded-full bg-black/80 text-white text-xs font-medium pointer-events-none" role="status" data-testid="volume-pill">
+          Volume {volPill}%
+        </div>
+      )}
+
       {ccHint && (
         <div className="absolute left-1/2 bottom-14 -translate-x-1/2 px-3 py-1.5 rounded-full bg-black/80 text-white text-xs pointer-events-none" role="status">
           No captions on this channel
@@ -857,6 +918,8 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
           index={index}
           count={count}
           onMove={onMove}
+          volume={volumeOk && !hover && !noAudio ? (muted ? 0 : volume) : undefined}
+          onVolume={(v) => setVol(v)}
         />
       )}
 
@@ -895,20 +958,53 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
           <Captions className="w-5 h-5" />
         </CtrlButton>
         {!noAudio && (
-          <CtrlButton
-            label={muted ? 'Unmute' : 'Mute'}
-            onClick={() => {
-              if (!audible) {
-                // Moving audio to this tile always turns sound on.
-                onSelect()
-                if (!soundOn) onUnmute()
-              } else {
-                onMuteToggle()
-              }
-            }}
+          <div
+            ref={volBox}
+            className="flex items-center"
+            onPointerEnter={() => hoverSlider && setVolOpen(true)}
+            onPointerLeave={() => !volDrag.current && setVolOpen(false)}
           >
-            {muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
-          </CtrlButton>
+            <CtrlButton
+              label={muted || volume === 0 ? 'Unmute' : 'Mute'}
+              onClick={() => {
+                if (!audible) {
+                  // Moving audio to this tile always turns sound on.
+                  onSelect()
+                  if (!soundOn) onUnmute()
+                  if (volume === 0) setVol(lastLoud.current)
+                } else if (volume === 0) {
+                  setVol(lastLoud.current) // unmute restores the previous volume
+                } else {
+                  onMuteToggle()
+                }
+              }}
+            >
+              {muted || volume === 0 ? <VolumeX className="w-5 h-5" /> : volume < 50 ? <Volume1 className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
+            </CtrlButton>
+            {hoverSlider && (
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={muted ? 0 : volume}
+                aria-label="Volume"
+                aria-valuetext={`${muted ? 0 : volume}%`}
+                data-testid="volume-slider"
+                className={`h-1 rounded-full cursor-pointer accent-accent transition-[width,opacity,margin] duration-150 ${
+                  volOpen ? 'w-20 opacity-100 mx-1.5' : 'w-0 opacity-0 pointer-events-none'
+                } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
+                style={{ accentColor: 'var(--color-accent)' }}
+                onClick={(e) => e.stopPropagation()}
+                onFocus={() => setVolOpen(true)}
+                onBlur={() => { volDrag.current = false; setVolOpen(false) }}
+                onPointerDown={() => { volDrag.current = true }}
+                onPointerUp={() => { volDrag.current = false }}
+                onInput={(e) => setVol(Number((e.target as HTMLInputElement).value))}
+                onChange={() => {}}
+              />
+            )}
+          </div>
         )}
         <CtrlButton label="Fullscreen" onClick={fullscreen}><Maximize className="w-5 h-5" /></CtrlButton>
         <button

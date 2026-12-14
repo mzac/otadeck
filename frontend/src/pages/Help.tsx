@@ -79,7 +79,7 @@ const TOPICS: Topic[] = [
     id: 'watch',
     title: 'Watching TV',
     icon: MonitorPlay,
-    keywords: 'watching viewers live badge dimmed busy play tile multi four 4 grid sound audio mute unmute pause resume live go live stop fullscreen theater shift rearrange drag swap quality data gear settings menu stats nerds move reorder theme dark light retro crt tv appearance',
+    keywords: 'watching viewers live badge dimmed busy play tile multi four 4 grid sound audio mute unmute volume louder quieter slider keys arrow pause resume live go live stop fullscreen theater shift rearrange drag swap quality data gear settings menu stats nerds move reorder theme dark light retro crt tv appearance',
     body: (
       <div className="space-y-4">
         <Q q="Change channel">Tap another channel in the list. It replaces the highlighted tile.</Q>
@@ -118,6 +118,15 @@ const TOPICS: Topic[] = [
           has several), <i>Stats for nerds</i> (a small overlay with the stream details; press <Key>i</Key>) and, with two or
           more tiles, <i>Move</i> to put the tile left, right or at a position. On a phone the menu opens from the bottom of
           the screen. Press <Key>Esc</Key> or tap outside it to close it.
+        </Q>
+        <Q q="Volume">
+          Every tile has its own volume, so with <i>Hear all</i> you can balance channels against each other. A new tile starts at
+          the volume you used last on this device. With a mouse, hover over the speaker at the bottom of a tile and a slider
+          slides out: drag it, or scroll the mouse wheel over the speaker (steps of 5). Drag it to 0 to silence the tile;
+          the speaker button mutes, and unmutes back to the previous volume. On touch screens open the tile's <Key>⚙</Key> menu
+          and use <i>Volume</i>. Keys, for the tile you hear: <Key>↑</Key> / <Key>+</Key> louder, <Key>↓</Key> / <Key>-</Key> quieter
+          (steps of 5), <Key>m</Key> mute. With Retro TV on, the green on-screen display shows the level.{' '}
+          <b>On iPhone and iPad use the side buttons; TunerDeck can only mute.</b>
         </Q>
         <Q q="Captions (subtitles)">
           Tap the <Key>CC</Key> button on a tile (or press <Key>c</Key>) to show the channel's captions, big and at the bottom

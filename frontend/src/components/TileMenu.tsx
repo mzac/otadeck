@@ -1,6 +1,6 @@
 import { KeyboardEvent, ReactNode, RefObject, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Activity, AudioLines, Captions, Check, ChevronLeft, ChevronRight, Gauge, MoveHorizontal } from 'lucide-react'
+import { Activity, AudioLines, Captions, Check, ChevronLeft, ChevronRight, Gauge, MoveHorizontal, Volume2, VolumeX } from 'lucide-react'
 import { Quality } from '../api'
 import { useDialog } from '../lib/dialog'
 import { AudioTrackInfo } from '../lib/lang'
@@ -31,6 +31,9 @@ interface Props {
   index: number
   count: number
   onMove: (to: number) => void
+  /** Volume row with a slider; undefined hides it (hover devices have the slider by the speaker; iPhone can't set volume). */
+  volume?: number
+  onVolume: (v: number) => void
 }
 
 type View = 'main' | 'quality' | 'audio' | 'captions' | 'move'
@@ -95,6 +98,26 @@ export function TileMenu(p: Props) {
     >
       {view === 'main' ? (
         <div>
+          {p.volume !== undefined && (
+            <div className="flex items-center gap-3 px-4 py-2.5" data-row="volume">
+              <span className="text-muted">{p.volume === 0 ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}</span>
+              <label htmlFor="td-tile-volume" className="flex-1">Volume</label>
+              <input
+                id="td-tile-volume"
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={p.volume}
+                aria-valuetext={`${p.volume}%`}
+                className="w-32 cursor-pointer"
+                style={{ accentColor: 'var(--color-accent)' }}
+                onInput={(e) => p.onVolume(Number((e.target as HTMLInputElement).value))}
+                onChange={() => {}}
+              />
+              <span className="text-muted text-xs w-9 text-right">{p.volume}%</span>
+            </div>
+          )}
           <Row id="quality" icon={<Gauge className="w-4 h-4" />} label="Quality" value={effective} onClick={() => go('quality')} />
           {p.audioTracks.length > 1 && (
             <Row id="audio" icon={<AudioLines className="w-4 h-4" />} label="Audio" value={p.audioTracks.find((t) => t.id === p.audioTrack)?.label ?? ''} onClick={() => go('audio')} />
