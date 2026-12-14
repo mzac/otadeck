@@ -18,7 +18,8 @@ export function retroVars(fx: RetroValues): CSSProperties {
   return {
     '--fx-scan': v(fx.scan), '--fx-mask': v(fx.mask), '--fx-glow': v(fx.glow), '--fx-curve': v(fx.curve),
     '--fx-snow': v(fx.snow), '--fx-flicker': v(fx.flicker), '--fx-vhold': v(fx.vhold), '--fx-hhold': v(fx.hhold),
-    '--fx-vhs': v(fx.vhs),
+    '--fx-vhs': v(fx.vhs), '--fx-fringe': v(fx.fringe), '--fx-comet': v(fx.comet), '--fx-bloom': v(fx.bloom),
+    '--fx-ghost': v(fx.ghost), '--fx-chroma': v(fx.chroma),
   } as CSSProperties
 }
 
@@ -32,6 +33,7 @@ export function retroFilter(fx: RetroValues, compact: boolean): string {
   }
   if (fx.color === 'warm') parts.push('sepia(.18)', 'saturate(1.2)')
   if (fx.color === 'washed') parts.push('saturate(.75)', 'contrast(.92)', 'brightness(1.05)')
+  if (fx.color === 'bw') parts.push('grayscale(1)', 'contrast(1.1)')
   return parts.join(' ') || 'none'
 }
 

@@ -9,8 +9,9 @@ import { ChannelLogo } from './ChannelLogo'
 import { CaptionOverlay } from './CaptionOverlay'
 import { ignoreKey } from '../lib/keys'
 import { FragSample, StatsOverlay } from './StatsOverlay'
-import { useRetro, useRetroFx, useTvToys } from '../store/theme'
+import { useRetro, useRetroFx, useRetroGl, useTvToys } from '../store/theme'
 import { RetroEffect, retroFilter, retroVars, useReducedMotion } from './RetroEffect'
+import { RetroGL, cometTileAllowed, glTileAllowed } from './RetroGL'
 import { RabbitEars, TvKnobs } from './TvKnobs'
 import { useTvTrouble } from './tvTrouble'
 import { knobClick } from './tvSound'
@@ -104,6 +105,8 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
   const videoRef = useRef<HTMLVideoElement>(null)
   const retro = useRetro((s) => s.retro)
   const fx = useRetroFx((s) => s.values)
+  const glPref = useRetroGl((s) => s.on)
+  const [glFailed, setGlFailed] = useState(false)
   const boxRef = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<Status>('starting')
   const [error, setError] = useState<string | null>(null)
@@ -688,6 +691,7 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
   void fsTick
   const ownFs = !!fsEl && fsEl === boxRef.current
   const inFs = ownFs || (!!fsEl && !!boxRef.current && fsEl.contains(boxRef.current)) || !!boxRef.current?.closest('[data-multiview=theater]')
+  const useGl = retro && glPref && !glFailed && glTileAllowed(index)
   const showKnobs = retro && knobsOn && inFs && (ownFs || !!selected || count === 1)
   const knobTick = () => { if (tvSound) knobClick() }
   const volumeTo = (v: number) => {
@@ -733,11 +737,20 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
           <video
             ref={videoRef}
             className={`absolute inset-0 w-full h-full ${retro && fx.screen43 ? 'object-cover' : 'object-contain'}`}
-            style={retro ? { filter: retroFilter(fx, compact) } : undefined}
+            style={retro ? { filter: useGl ? 'none' : retroFilter(fx, compact) } : undefined}
             playsInline
             autoPlay
             muted
           />
+          {useGl && (
+            <RetroGL
+              source={videoRef}
+              fx={fx}
+              cover={fx.screen43}
+              comet={!reduced && cometTileAllowed(index, count)}
+              onFail={() => { setGlFailed(true); useRetroGl.getState().setFailed() }}
+            />
+          )}
         </div>
         {retro && <RetroEffect channel={channel} fx={fx} compact={compact} muted={muted} notice={notice} snowFault={tv.fault?.kind === 'snow'} />}
       </div>

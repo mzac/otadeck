@@ -175,6 +175,18 @@ const TOPICS: Topic[] = [
           If your device asks for reduced motion, the moving effects (hold, flicker, grain, tracking, static, warm-up) stay off.
           On iPhone, fullscreen uses the system player, so the effects only show in the page, not in fullscreen.
         </Q>
+        <Q q="Black and white, and old camera effects">
+          In <Link className="text-accent hover:underline" to="/settings/appearance">Settings → Appearance</Link> with Retro TV mode on,{' '}
+          <i>Colour</i> now has <i>Black &amp; white</i>, and there are two more presets: <i>60s black &amp; white set</i> and{' '}
+          <i>70s studio camera</i>. Tick <i>Camera and signal effects (uses more graphics power)</i> to add five sliders under{' '}
+          <i>Customize effects</i>: <i>Colour fringes</i> (red and blue outlines around people, like a three-tube TV camera that is
+          slightly out of line), <i>Comet tails</i> (bright things leave a fading trail, like camera tube lag), <i>Blooming</i> (bright
+          spots glow), <i>Ghosting</i> (a faint copy a little to the right, like an antenna echo) and <i>Chroma bleed</i> (colour
+          smears sideways, like old composite video). They are drawn by your graphics chip, so they are off by default; on a phone or
+          tablet they run on at most two tiles, and with three or four tiles on a computer comet tails are left off on the last two.
+          If your device cannot do it, Settings says <i>Not supported on this device</i> and you keep the normal Retro TV look.
+          With reduced motion on, comet tails stay off.
+        </Q>
         <Q q="Retro TV: knobs and TV trouble">
           With Retro TV mode on, two extra options appear in <Link className="text-accent hover:underline" to="/settings/appearance">Settings → Appearance</Link>.{' '}
           <i>Show TV knobs in fullscreen</i> puts an 80s-style panel along the bottom of a fullscreen picture (it hides after a few seconds;

@@ -3,7 +3,7 @@
 python tools/check_retro.py --url http://127.0.0.1:8521 --password testpass123 [--shot retro.png]
 
 Also (design E checks 17-23: TV knobs and TV trouble; --shot-dir saves phone screenshots)
-and (design D checks 1-9): Classic default, presets/Custom, slider 0 removes its layer, hold slips,
+and (design F checks 24-31: black & white, camera and signal effects) and (design D checks 1-9): Classic default, presets/Custom, slider 0 removes its layer, hold slips,
 reduced motion, no-stream preview, <video> survives preset changes, phone layout, layer budget with 4 tiles.
 
 Covers: Appearance menu position, Theme "Match device" following prefers-color-scheme live,
@@ -12,6 +12,7 @@ reduced motion, per-device persistence) and, with 4 tiles, that the effect cause
 """
 
 import argparse
+import json
 import sys
 import time
 
@@ -351,6 +352,221 @@ def check_knobs_phone(ctx_factory, url: str, shot_dir: str | None, user: str, pa
 ARGS = None
 
 
+ZERO = dict(
+    screen43=False, scan=0, mask=0, glow=0, curve=0, snow=0, flicker=0, vhold=0, hhold=0, vhs=0, burst=False,
+    osd=False, warmup=False, color="normal", fringe=0, comet=0, bloom=0, ghost=0, chroma=0,
+)  # fmt: skip
+
+# Reads points of the GL canvas (it keeps its drawing buffer) through a 2D canvas: [x, y] as fractions.
+PIX_JS = """(pts) => { const c = document.querySelector('[data-testid=retro-gl]'); const t = document.createElement('canvas');
+  t.width = c.width; t.height = c.height; const g = t.getContext('2d'); g.drawImage(c, 0, 0);
+  return { w: c.width, px: pts.map(([fx, fy]) => Array.from(g.getImageData(Math.round(fx * (c.width - 1)), Math.round(fy * (c.height - 1)), 1, 1).data)) } }"""
+
+
+def load_cam(page, url: str, **values) -> None:
+    """Settings with the camera box on, exactly these effect values (all else off), Customize open."""
+    st = json.dumps({"preset": "custom", "values": {**ZERO, **values}})
+    page.goto(f"{url}/settings/appearance")
+    page.evaluate(
+        "(st) => { localStorage.setItem('td-retro', '1'); localStorage.setItem('td-retro-gl', '1'); localStorage.setItem('td-retro-fx', st) }",
+        st,
+    )
+    page.reload()
+    page.locator("[data-testid=retro-customize] summary").click()
+    page.locator("canvas[data-testid=retro-gl]").wait_for(timeout=5000)
+    time.sleep(0.5)
+
+
+def edge_offset(page) -> float:
+    """Pixels between the red edge and the blue edge of the yellow -> cyan bar boundary (2/7 across, 40% down)."""
+    n = 400
+    pts = [[2 / 7 - 0.05 + i / n * 0.1, 0.4] for i in range(n)]
+    d = page.evaluate(PIX_JS, pts)
+    rx = next(i for i in range(n) if d["px"][i][0] < 100)
+    bx = next(i for i in range(n) if d["px"][i][2] > 100)
+    return abs(rx - bx) * 0.1 * d["w"] / n
+
+
+def trail_samples(page) -> int:
+    """Frames after the white bar passes a dark spot (bottom strip, 10% across) that are still clearly lit."""
+    return page.evaluate(
+        """async () => {
+          const c = document.querySelector('[data-testid=retro-gl]'); const t = document.createElement('canvas');
+          t.width = c.width; t.height = c.height; const g = t.getContext('2d');
+          const x = Math.round(c.width * 0.1), y = Math.round(c.height * 0.9);
+          let seen = false, after = 0, end = performance.now() + 7500;
+          while (performance.now() < end) {
+            await new Promise(r => setTimeout(r, 30));
+            g.drawImage(c, 0, 0); const v = g.getImageData(x, y, 1, 1).data[0];
+            if (v > 240) seen = true; else if (seen && v > 60) after++;
+            else if (seen && after > 0) break;
+          }
+          return seen ? after : -1 }"""
+    )
+
+
+def check_camera_settings(b, url: str) -> None:
+    """Checks 24 (colour select, preset, preview filter), 25 (preview pixels), 26, 27, 28, 30, and 31 (preview)."""
+    ctx = b.new_context(viewport={"width": 1440, "height": 900}, color_scheme="dark", reduced_motion="no-preference")
+    login(ctx.new_page(), url, ARGS.user, ARGS.password, None)
+    page = ctx.new_page()
+    logs: list[str] = []
+    page.on("console", lambda m: logs.append(m.text) if m.type == "error" or "WebGL:" in m.text else None)
+    # 24
+    page.goto(f"{url}/settings/appearance")
+    page.evaluate("localStorage.setItem('td-retro','1'); localStorage.setItem('td-retro-gl','0')")
+    page.reload()
+    page.locator("[data-testid=retro-customize] summary").click()
+    assert page.locator("#fx-color option[value=bw]").inner_text().startswith("Black"), "no B&W colour"
+    page.get_by_role("button", name="60s black & white set").click()
+    st = fx(page)
+    v = st["values"]
+    assert st["preset"] == "bw" and v["color"] == "bw" and v["curve"] == 90 and v["scan"] == 50, st
+    assert v["snow"] == 40 and v["glow"] == 40 and v["flicker"] == 30 and v["vhold"] == 20, st
+    assert v["screen43"] is True and v["osd"] is False, st
+    assert page.locator("#fx-color").input_value() == "bw"
+    flt = page.get_by_test_id("retro-preview").locator("div.absolute.inset-0").first.evaluate("e => e.style.filter")
+    assert "grayscale(1)" in flt, flt
+    assert page.get_by_test_id("retro-gl").count() == 0, "camera effects are opt-in"
+    print("check 24 (B&W) ok")
+
+    # 25: colour fringes in the preview
+    load_cam(page, url, fringe=100)
+    off = edge_offset(page)
+    assert off > 1, off
+    load_cam(page, url)
+    off0 = edge_offset(page)
+    assert off0 <= 1, off0
+    print("check 25 preview ok: fringe offset", round(off, 1), "px, aligned at 0:", round(off0, 1))
+    # 27: ghosting
+    load_cam(page, url, ghost=50)
+    edge = 1 / 7
+    d = page.evaluate(PIX_JS, [[edge + 0.03, 0.4], [edge + 0.03, 0.4], [edge - 0.02, 0.4]])["px"]
+    assert 15 < d[0][2] < 100, ("ghost echo missing", d)
+    load_cam(page, url)
+    d0 = page.evaluate(PIX_JS, [[edge + 0.03, 0.4]])["px"][0]
+    assert d0[2] < 5, d0
+    print("check 27 ghost ok")
+    # 26: comet tails
+    load_cam(page, url, comet=100)
+    n = trail_samples(page)
+    assert n >= 3, n
+    load_cam(page, url, comet=0)
+    n0 = trail_samples(page)
+    assert n0 == 0, n0
+    print("check 26 comet ok:", n, "frames of trail,", n0, "without")
+    # 31 (preview): no drawing while the tab is hidden, and no WebGL errors
+    load_cam(page, url, fringe=50, comet=50)
+    frames = lambda: page.evaluate("window.__tdGl.frames")  # noqa: E731
+    page.evaluate(
+        "Object.defineProperty(document, 'hidden', {get: () => true, configurable: true}); document.dispatchEvent(new Event('visibilitychange'))"
+    )
+    time.sleep(0.2)
+    f1 = frames()
+    time.sleep(1.0)
+    assert frames() == f1, "GL canvas kept drawing while hidden"
+    page.evaluate("delete document.hidden; document.dispatchEvent(new Event('visibilitychange'))")
+    time.sleep(0.6)
+    assert frames() > f1, "GL canvas did not resume"
+    assert not [m for m in logs if "webgl" in m.lower() or "gl error" in m.lower()], logs
+    print("check 31 preview ok")
+    # 30: reduced motion, comet is off, other effects still render
+    page.emulate_media(reduced_motion="reduce")
+    load_cam(page, url, fringe=100, comet=100)
+    assert page.get_by_test_id("retro-reduced-note").count() == 1
+    assert edge_offset(page) > 1
+    assert trail_samples(page) in (-1, 0), "comet tails must be off under reduced motion"
+    print("check 30 ok")
+    page.emulate_media(reduced_motion="no-preference")
+    ctx.close()
+
+    # 28: no WebGL: no canvas, CSS look stays, note shown
+    ctx = b.new_context(viewport={"width": 1440, "height": 900}, color_scheme="dark")
+    ctx.add_init_script(
+        "const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t, ...a) { return /webgl/.test(t) ? null : g.call(this, t, ...a) }"
+    )
+    login(ctx.new_page(), url, ARGS.user, ARGS.password, None)
+    page = ctx.new_page()
+    page.goto(f"{url}/settings/appearance")
+    page.evaluate(
+        "localStorage.setItem('td-retro','1'); localStorage.setItem('td-retro-gl','1'); localStorage.setItem('td-retro-fx', JSON.stringify({preset: 'camera', values: {}}))"
+    )
+    page.reload()
+    page.get_by_test_id("retro-gl-note").wait_for()
+    assert "Not supported" in page.get_by_test_id("retro-gl-note").inner_text()
+    assert page.get_by_test_id("retro-gl").count() == 0 and page.get_by_test_id("retro-glass").count() == 1
+    print("check 28 ok")
+    ctx.close()
+
+
+def check_camera_tiles(b, url: str) -> None:
+    """Checks 24 (video filter), 25 (canvas per tile), 29 (coarse pointer) and 31 (hidden tab) with live tiles."""
+
+    def open_tiles(page, n: int) -> None:
+        page.goto(url)
+        page.locator("aside li", has_text="NEWS 5").first.wait_for()
+        page.locator("aside li", has_text="KDEV-HD").locator("button").first.click()
+        for name in ("NEWS 5", "KLAB", "NATURE")[: n - 1]:
+            page.locator("aside li", has_text=name).get_by_label("Open in a new tile").click()
+        wait_playing(page, n, timeout=60)
+
+    def make(coarse: bool, **values):
+        ctx = b.new_context(viewport={"width": 1440, "height": 900}, color_scheme="dark")
+        if coarse:
+            ctx.add_init_script(
+                "const m = window.matchMedia.bind(window); window.matchMedia = q => /pointer: coarse/.test(q) ? Object.assign(m('(min-width:0px)'), {matches: true, media: q}) : m(q)"
+            )
+        login(ctx.new_page(), url, ARGS.user, ARGS.password, None)
+        page = ctx.new_page()
+        reqs: list[str] = []
+        page.on("request", lambda r: reqs.append(f"{r.method} {r.url}"))
+        page.goto(url)
+        st = json.dumps({"preset": "custom", "values": {**ZERO, "screen43": True, **values}})
+        page.evaluate(
+            "(st) => { localStorage.setItem('td-retro', '1'); localStorage.setItem('td-retro-gl', '1'); localStorage.setItem('td-retro-fx', st) }",
+            st,
+        )
+        return ctx, page, reqs
+
+    # 24 on a tile: B&W puts grayscale(1) on the video (camera effects off)
+    ctx, page, _ = make(False, color="bw")
+    page.evaluate("localStorage.setItem('td-retro-gl', '0')")
+    open_tiles(page, 1)
+    assert "grayscale(1)" in page.locator("video").first.evaluate("v => getComputedStyle(v).filter")
+    ctx.close()
+    # 25: every playing tile has a GL canvas
+    ctx, page, _ = make(False, fringe=60, comet=60, ghost=30)
+    open_tiles(page, 2)
+    assert page.locator("canvas[data-testid=retro-gl]").count() == 2
+    t0 = page.evaluate("[...document.querySelectorAll('video')].map(v => v.currentTime)")
+    time.sleep(1.5)
+    t1 = page.evaluate("[...document.querySelectorAll('video')].map(v => v.currentTime)")
+    assert all(b_ > a for a, b_ in zip(t0, t1)), (t0, t1)
+    frames = page.evaluate("window.__tdGl.frames")
+    assert frames > 10, frames
+    # 31: hidden tab, the canvases stop drawing
+    page.evaluate(
+        "Object.defineProperty(document, 'hidden', {get: () => true, configurable: true}); document.dispatchEvent(new Event('visibilitychange'))"
+    )
+    time.sleep(0.3)
+    f1 = page.evaluate("window.__tdGl.frames")
+    time.sleep(1.0)
+    assert page.evaluate("window.__tdGl.frames") == f1
+    ctx.close()
+    print("checks 24/25/31 on tiles ok")
+    # 29: coarse pointer, 4 tiles: at most 2 canvases, all playing, one stream request per tile
+    ctx, page, reqs = make(True, fringe=60, comet=60)
+    open_tiles(page, 4)
+    assert page.locator("canvas[data-testid=retro-gl]").count() == 2
+    assert len([r for r in reqs if r.startswith("POST") and "/api/streams" in r]) == 4, reqs
+    t0 = page.evaluate("[...document.querySelectorAll('video')].map(v => v.currentTime)")
+    time.sleep(1.5)
+    t1 = page.evaluate("[...document.querySelectorAll('video')].map(v => v.currentTime)")
+    assert len(t1) == 4 and all(b_ > a for a, b_ in zip(t0, t1)), (t0, t1)
+    ctx.close()
+    print("check 29 ok")
+
+
 def main() -> None:
     global ARGS
     ap = argparse.ArgumentParser()
@@ -455,6 +671,8 @@ def main() -> None:
         check_settings(ctx, args.url)
         check_knobs(ctx, args.url)
         check_trouble_schedule(ctx, args.url)
+        check_camera_settings(b, args.url)
+        check_camera_tiles(b, args.url)
         check_knobs_phone(lambda **kw: b.new_context(**kw), args.url, args.shot_dir, args.user, args.password)
 
         # 7: the same <video> survives toggling retro and changing presets (another tab changes the settings)

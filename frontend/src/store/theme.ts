@@ -95,20 +95,30 @@ export interface RetroValues {
   burst: boolean
   osd: boolean
   warmup: boolean
-  color: 'normal' | 'warm' | 'washed'
+  color: 'normal' | 'warm' | 'washed' | 'bw'
+  /** Camera and signal effects (WebGL, only drawn when the "Camera and signal effects" box is ticked). */
+  fringe: number
+  comet: number
+  bloom: number
+  ghost: number
+  chroma: number
 }
 export type RetroSlider = 'scan' | 'mask' | 'glow' | 'curve' | 'snow' | 'flicker' | 'vhold' | 'hhold' | 'vhs'
-export type PresetId = 'classic' | 'trinitron' | 'worn' | 'vhs' | 'custom'
+export type CameraSlider = 'fringe' | 'comet' | 'bloom' | 'ghost' | 'chroma'
+export type PresetId = 'classic' | 'trinitron' | 'worn' | 'vhs' | 'bw' | 'camera' | 'custom'
 
 const base: RetroValues = {
   screen43: true, scan: 0, mask: 0, glow: 0, curve: 0, snow: 0, flicker: 0, vhold: 0, hhold: 0, vhs: 0,
   burst: true, osd: true, warmup: true, color: 'normal',
+  fringe: 0, comet: 0, bloom: 0, ghost: 0, chroma: 0,
 }
 export const FX_PRESETS: { id: Exclude<PresetId, 'custom'>; label: string; values: RetroValues }[] = [
   { id: 'classic', label: 'Classic', values: { ...base, scan: 50, curve: 60, snow: 30 } },
   { id: 'trinitron', label: 'Clean 80s Trinitron', values: { ...base, scan: 30, mask: 40, glow: 40, curve: 20 } },
-  { id: 'worn', label: 'Worn 70s set', values: { ...base, scan: 40, mask: 20, glow: 60, curve: 80, snow: 50, flicker: 40, vhold: 30, hhold: 20, osd: false, color: 'warm' } },
+  { id: 'worn', label: 'Worn 70s set', values: { ...base, scan: 40, mask: 20, glow: 60, curve: 80, snow: 50, flicker: 40, vhold: 30, hhold: 20, osd: false, color: 'warm', fringe: 30, comet: 30 } },
   { id: 'vhs', label: 'VHS night', values: { ...base, scan: 20, glow: 50, curve: 40, snow: 30, flicker: 10, vhold: 10, vhs: 60, color: 'washed' } },
+  { id: 'bw', label: '60s black & white set', values: { ...base, scan: 50, glow: 40, curve: 90, snow: 40, flicker: 30, vhold: 20, osd: false, color: 'bw' } },
+  { id: 'camera', label: '70s studio camera', values: { ...base, scan: 20, glow: 40, curve: 30, fringe: 60, comet: 60, bloom: 50, chroma: 30 } },
 ]
 const CLASSIC = FX_PRESETS[0].values
 
@@ -124,7 +134,9 @@ function sanitize(raw: unknown): { preset: PresetId; values: RetroValues } {
     screen43: bool(v.screen43, c.screen43), scan: num(v.scan, c.scan), mask: num(v.mask, c.mask), glow: num(v.glow, c.glow),
     curve: num(v.curve, c.curve), snow: num(v.snow, c.snow), flicker: num(v.flicker, c.flicker), vhold: num(v.vhold, c.vhold),
     hhold: num(v.hhold, c.hhold), vhs: num(v.vhs, c.vhs), burst: bool(v.burst, c.burst), osd: bool(v.osd, c.osd),
-    warmup: bool(v.warmup, c.warmup), color: v.color === 'warm' || v.color === 'washed' ? v.color : 'normal',
+    warmup: bool(v.warmup, c.warmup), color: v.color === 'warm' || v.color === 'washed' || v.color === 'bw' ? v.color : 'normal',
+    fringe: num(v.fringe, c.fringe), comet: num(v.comet, c.comet), bloom: num(v.bloom, c.bloom), ghost: num(v.ghost, c.ghost),
+    chroma: num(v.chroma, c.chroma),
   }
   const known = FX_PRESETS.some((p) => p.id === r.preset)
   return { preset: known ? (r.preset as PresetId) : 'custom', values }
@@ -162,8 +174,20 @@ export const useRetroFx = create<FxState>((set, get) => ({
   },
 }))
 
+/** "Camera and signal effects" (WebGL): opt-in per device. `failed` is set when a tile or the preview could not use WebGL. */
+export const useRetroGl = create<{ on: boolean; failed: boolean; setOn: (on: boolean) => void; setFailed: () => void }>((set) => ({
+  on: (() => { try { return localStorage.getItem('td-retro-gl') === '1' } catch { return false } })(),
+  failed: false,
+  setOn: (on) => {
+    try { localStorage.setItem('td-retro-gl', on ? '1' : '0') } catch { /* ignore */ }
+    set({ on })
+  },
+  setFailed: () => set({ failed: true }),
+}))
+
 // Another tab of this browser changed the Retro TV settings: follow it.
 window.addEventListener('storage', (e) => {
+  if (e.key === 'td-retro-gl') useRetroGl.setState({ on: e.newValue === '1' })
   if (e.key === 'td-retro') useRetro.setState({ retro: e.newValue === '1' })
   if (e.key === 'td-retro-fx') useRetroFx.setState(readFx())
 })
