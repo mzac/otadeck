@@ -28,6 +28,7 @@
 - **Pause live TV** and pick up where you left off (about a minute of buffer), or jump back to live.
 - **Program guide.** What's on now and next, with a scrollable grid you can tap to watch.
 - **Guest access.** Optional (admins switch it on in Settings → Users): the sign-in page gets a *Watch as guest* button for visitors who need no account. Guests can watch and set device preferences, but get no playlists, settings or device info, use a limited number of tuners and always leave one free for the family; if a family member needs a tuner, a guest's channel yields.
+- **Two-factor sign-in.** Optional authenticator-app codes (TOTP) for password accounts, with recovery codes; admins can require it for admins and reset it for users. Lost everything? `python -m backend.cli reset-2fa <user>`.
 - **Accounts.** Every viewer signs in. *Admins* manage the tuners and users; *viewers* just watch. Admins can use **View as viewer / guest** to see what others see, and can't lock themselves (or the last admin) out.
 - **Favorites, search, dark/light theme**, and "Add to Home Screen" on phones. Star channels in the list or the guide; favorites follow your account, while quality, captions and theme are remembered per device.
 - **Watch away from home.** Connected to your home network over a VPN (Tailscale, WireGuard, your router's VPN), your phone or laptop gets your home TV anywhere, in the browser. See [Watch away from home](#watch-away-from-home).
@@ -262,6 +263,7 @@ less at `low` or with `FFMPEG_PRESET=ultrafast`. Bandwidth to each viewer is abo
 | Signed out after restart | Make sure `/data` is a persistent volume |
 | Permission error on `/data` | With a bind mount like `-v ./data:/data`, set `PUID`/`PGID` to the folder owner's ids (`id -u`, `id -g`). TunerDeck fixes ownership at startup |
 | Backup / restore | Settings → Backup → Download backup; restore with `python -m backend.cli restore FILE.zip` ([details](docs/deployment.md#backup-and-reset)). TunerDeck also backs up by itself before upgrades that change the database |
+| Locked out by two-factor (lost phone and recovery codes) | `docker exec tunerdeck python -m backend.cli reset-2fa admin` |
 | Forgot admin password | `docker exec tunerdeck python -m backend.cli reset-password admin NEWPASS` |
 
 ## Documentation

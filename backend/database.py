@@ -58,8 +58,21 @@ def _m2_device_list(conn) -> None:
     conn.exec_driver_sql("DELETE FROM settings WHERE key = 'max_streams' AND CAST(value AS INTEGER) >= 4")
 
 
+def _m3_two_factor(conn) -> None:
+    """users.totp_secret / totp_enabled / totp_last_step / recovery_codes (two-factor sign-in)."""
+    cols = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(users)").fetchall()}
+    for name, ddl in (
+        ("totp_secret", "TEXT"),
+        ("totp_enabled", "BOOLEAN NOT NULL DEFAULT 0"),
+        ("totp_last_step", "INTEGER NOT NULL DEFAULT 0"),
+        ("recovery_codes", "TEXT"),
+    ):
+        if name not in cols:
+            conn.exec_driver_sql(f"ALTER TABLE users ADD COLUMN {name} {ddl}")
+
+
 # Ordered; migration N is MIGRATIONS[N - 1]. Append only, never reorder. Each must be idempotent.
-MIGRATIONS = [_m1_playlist_key, _m2_device_list]
+MIGRATIONS = [_m1_playlist_key, _m2_device_list, _m3_two_factor]
 LATEST_SCHEMA = len(MIGRATIONS)
 KEEP_BACKUPS = 5
 

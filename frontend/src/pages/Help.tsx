@@ -13,6 +13,7 @@ import {
   Rocket,
   Search,
   Shield,
+  ShieldCheck,
   Tv,
 } from 'lucide-react'
 import { useAuth } from '../store/auth'
@@ -277,6 +278,48 @@ const TOPICS: Topic[] = [
             Settings → Admin → <Key>Users</Key> → <Key>Guest access</Key>. Set <Key>Tuners guests may use</Key> there too.
             Active streams shows guests as “Guest (address)”. Turning it off signs every guest out and stops their streams.
             To switch it on or off from the server instead, set <code className="font-mono text-gray-200">GUEST_ACCESS</code>.
+          </Q>
+        </AdminOnly>
+      </div>
+    ),
+  },
+  {
+    id: 'twofactor',
+    title: 'Two-factor sign-in',
+    icon: ShieldCheck,
+    keywords: '2fa two factor authenticator app totp code security recovery codes lost phone locked out qr',
+    body: (
+      <div className="space-y-4">
+        <Q q="What is it?">
+          With two-factor sign-in you type your password and then a 6-digit code from an app on your phone. A stolen password
+          alone no longer gets anyone in. It is optional for accounts with a password.
+        </Q>
+        <Q q="Setting it up">
+          <Steps>
+            <li>Install an authenticator app on your phone (Google Authenticator, Microsoft Authenticator, Authy, 1Password, Aegis…).</li>
+            <li>Open Settings → <Key>Account</Key> → <Key>Two-factor sign-in</Key> → <Key>Turn on</Key>.</li>
+            <li>Scan the picture with the app, or type the key under it. Then enter the 6-digit code the app shows.</li>
+            <li>Save the 10 <Key>recovery codes</Key> (copy or download them). They are shown only once.</li>
+          </Steps>
+        </Q>
+        <Q q="Signing in">
+          Enter your username and password, then the code from the app. Codes change every 30 seconds, and each one works once,
+          so wait for the next code if you just used it.
+        </Q>
+        <Q q="I lost my phone">
+          On the code screen choose <Key>Use a recovery code</Key> and enter one of your saved codes (each works once). Then make
+          new codes under Settings → Account. If you have no codes either, ask an admin to use <Key>Reset 2FA</Key> next to your name
+          in Settings → Users. You then sign in with just your password and can set it up again.
+        </Q>
+        <Q q="Turning it off or getting new recovery codes">
+          Settings → Account → Two-factor sign-in. Turning it off needs your password and a current code. Changing your password
+          keeps two-factor on.
+        </Q>
+        <AdminOnly>
+          <Q q="Admins: requiring it, and lockouts">
+            Settings → <Key>Users</Key> has <Key>Require two-factor for admins</Key>: an admin without it is sent to set it up
+            right after signing in and can't use TunerDeck until they do. If the only admin is locked out, run
+            {' '}<code className="font-mono text-gray-200">docker compose exec tunerdeck python -m backend.cli reset-2fa admin</code>.
           </Q>
         </AdminOnly>
       </div>

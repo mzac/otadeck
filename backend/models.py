@@ -24,6 +24,12 @@ class User(Base):
     playlist_key: Mapped[str | None] = mapped_column(String(64), unique=True, index=True, nullable=True)
     # JSON blob of per-user preferences (favourites, etc.)
     preferences: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Two-factor sign-in (TOTP). The secret is encrypted with a key derived from the instance secret; while
+    # totp_enabled is false a stored secret is a pending setup. Recovery codes are a JSON list of keyed hashes.
+    totp_secret: Mapped[str | None] = mapped_column(Text, nullable=True)
+    totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0", nullable=False)
+    totp_last_step: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    recovery_codes: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False)
 
     @property

@@ -5,6 +5,7 @@ import { useTheme } from '../store/theme'
 import { useTv } from '../store/tv'
 import { useAuth } from '../store/auth'
 import { ChangePasswordModal } from './ChangePasswordModal'
+import { ForcedTwoFactorSetup } from './TwoFactor'
 import { Logo } from './Logo'
 
 const NAV = [
@@ -154,6 +155,7 @@ export function Layout() {
       </nav>
 
       {user?.must_change_password && <ChangePasswordModal forced />}
+      {user?.two_factor_setup_required && !user.must_change_password && <ForcedTwoFactorSetup />}
     </div>
   )
 }

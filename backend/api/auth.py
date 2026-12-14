@@ -8,7 +8,10 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend import twofactor
 from backend.auth import (
+    needs_two_factor_setup,
+    password_version,
     check_guest_login_allowed,
     check_login_allowed,
     clear_auth_cookie,
@@ -46,6 +49,11 @@ class LoginRequest(BaseModel):
     password: str
 
 
+class TwoFactorLoginRequest(BaseModel):
+    ticket: str
+    code: str
+
+
 class ViewAsRequest(BaseModel):
     role: str
 
@@ -81,7 +89,7 @@ def load_preferences(user: User) -> dict:
     return prefs if isinstance(prefs, dict) else {}
 
 
-def user_out(user: User, view_as: str | None = None) -> dict:
+def user_out(user: User, view_as: str | None = None, two_factor_setup_required: bool = False) -> dict:
     """The signed-in account as the UI sees it. `role`, `is_admin` and `permissions` are the *effective*
     ones (what the server enforces right now); `real_role` is the account's own role."""
     p = principal_for(user, view_as)
@@ -96,6 +104,9 @@ def user_out(user: User, view_as: str | None = None) -> dict:
         "view_as": view_as,
         "permissions": sorted(p.permissions),
         "must_change_password": user.must_change_password,
+        "two_factor": user.totp_enabled,
+        # An admin must set up two-factor before using the app (the "Require two-factor for admins" setting).
+        "two_factor_setup_required": two_factor_setup_required,
         "favorites": prefs.get("favorites", []) if p.can(FAVORITES) else [],
     }
 
@@ -114,6 +125,8 @@ def principal_out(principal: Principal) -> dict:
         "view_as": None,
         "permissions": sorted(principal.permissions),
         "must_change_password": False,
+        "two_factor": False,
+        "two_factor_setup_required": False,
         "favorites": [],
     }
 
@@ -127,9 +140,52 @@ async def login(body: LoginRequest, request: Request, response: Response, db: As
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid username or password")
     if not user.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account disabled")
+    if user.totp_enabled:
+        # Password is right, but nothing is signed in yet. The failure counters are NOT reset here, so
+        # guessing codes can't be made free by repeating the password step.
+        return {
+            "two_factor_required": True,
+            "ticket": twofactor.create_ticket(user, password_version(user.hashed_password)),
+        }
     reset_login_failures(request, body.username)
     set_auth_cookie(response, create_access_token(user))
-    return {"user": user_out(user)}
+    return {"user": await _signed_in_out(db, user)}
+
+
+async def _signed_in_out(db: AsyncSession, user: User, view_as: str | None = None) -> dict:
+    p = principal_for(user, view_as)
+    return user_out(user, view_as, await needs_two_factor_setup(db, p))
+
+
+@router.post("/login/2fa")
+async def login_two_factor(
+    body: TwoFactorLoginRequest, request: Request, response: Response, db: AsyncSession = Depends(get_db)
+):
+    """Second sign-in step: the ticket from /login plus an authenticator code or a recovery code."""
+    claims = twofactor.read_ticket(body.ticket)
+    if claims is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Sign-in timed out. Start again")
+    username = claims["sub"]
+    check_login_allowed(request, username)
+    user = (await db.execute(select(User).where(User.username == username))).scalar_one_or_none()
+    if (
+        user is None
+        or not user.is_active
+        or not user.totp_enabled
+        or claims.get("pv") != password_version(user.hashed_password)
+    ):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Sign-in timed out. Start again")
+    kind = await twofactor.check_code(db, user, body.code, consume=True)
+    if kind is None:
+        record_login_failure(request, username)
+        twofactor.ticket_failed(claims)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="That code isn't right")
+    twofactor.burn_ticket(claims)
+    reset_login_failures(request, username)
+    if kind == "recovery":
+        logger.info("audit: %s signed in with a recovery code", username)
+    set_auth_cookie(response, create_access_token(user))
+    return {"user": await _signed_in_out(db, user), "recovery_codes_left": len(twofactor.stored_recovery(user))}
 
 
 @router.post("/guest")
@@ -175,8 +231,10 @@ async def logout(response: Response):
 
 
 @router.get("/me")
-async def me(principal: Principal = Depends(require_permission())):
-    return principal_out(principal)
+async def me(db: AsyncSession = Depends(get_db), principal: Principal = Depends(require_permission(setup_ok=True))):
+    out = principal_out(principal)
+    out["two_factor_setup_required"] = await needs_two_factor_setup(db, principal)
+    return out
 
 
 @router.post("/view-as")

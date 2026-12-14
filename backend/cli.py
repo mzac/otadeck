@@ -2,6 +2,7 @@
 
     python -m backend.cli create-user alice s3cretpw --role viewer
     python -m backend.cli reset-password admin newpassword
+    python -m backend.cli reset-2fa admin        # lost phone and recovery codes
     python -m backend.cli list-users
     python -m backend.cli backup [PATH]
     python -m backend.cli restore BACKUP.zip
@@ -76,15 +77,29 @@ async def _reset(username: str, password: str) -> None:
     console.print(f"[green]Password reset for '{username}'[/green]")
 
 
+async def _reset_2fa(username: str) -> None:
+    from backend import twofactor
+
+    await init_db()
+    async with AsyncSessionLocal() as db:
+        user = (await db.execute(select(User).where(User.username == username))).scalar_one_or_none()
+        if user is None:
+            console.print(f"[red]User '{username}' not found[/red]")
+            raise typer.Exit(1)
+        twofactor.clear_two_factor(user)
+        await db.commit()
+    console.print(f"[green]Two-factor sign-in turned off for '{username}'[/green]")
+
+
 async def _list() -> None:
     await init_db()
     async with AsyncSessionLocal() as db:
         users = (await db.execute(select(User).order_by(User.id))).scalars().all()
     table = Table(title="TunerDeck users")
-    for col in ("ID", "Username", "Role", "Active"):
+    for col in ("ID", "Username", "Role", "Active", "2FA"):
         table.add_column(col)
     for u in users:
-        table.add_row(str(u.id), u.username, u.role, "yes" if u.is_active else "no")
+        table.add_row(str(u.id), u.username, u.role, "yes" if u.is_active else "no", "on" if u.totp_enabled else "off")
     console.print(table)
 
 
@@ -104,6 +119,12 @@ def create_user(
 def reset_password(username: str, password: str):
     """Reset a user's password (also re-enables the account)."""
     asyncio.run(_reset(username, password))
+
+
+@app.command()
+def reset_2fa(username: str):
+    """Turn off two-factor sign-in for a user (lockout recovery). They can set it up again after signing in."""
+    asyncio.run(_reset_2fa(username))
 
 
 @app.command()

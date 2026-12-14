@@ -19,7 +19,7 @@ from backend import config
 from backend.database import get_db
 from backend.models import User
 from backend.permissions import ADMIN, VIEW_AS_ROLES, Principal, guest_principal, principal_for
-from backend.settings_store import guest_state
+from backend.settings_store import guest_state, require_2fa_for_admins
 
 JWT_ALGORITHM = "HS256"
 # Cookie name used before per-instance names; still accepted so upgrading doesn't sign anyone out.
@@ -238,8 +238,8 @@ async def _resolve_guest(claims: dict[str, Any], request: Request, db: AsyncSess
 
 async def _resolve(request: Request, db: AsyncSession) -> tuple[User, str | None]:
     claims = _claims(request)
-    if claims.get("kind") == "guest":
-        raise _unauthorized()  # a guest session has no account
+    if claims.get("kind") not in (None, "user"):
+        raise _unauthorized()  # a guest session has no account; a two-factor ticket is not a session
     return await _resolve_user(claims, db)
 
 
@@ -253,16 +253,34 @@ async def get_principal(request: Request, db: AsyncSession = Depends(get_db)) ->
     claims = _claims(request)
     if claims.get("kind") == "guest":
         return await _resolve_guest(claims, request, db)
+    if claims.get("kind") not in (None, "user"):
+        raise _unauthorized()
     user, view_as = await _resolve_user(claims, db)
     return principal_for(user, view_as)
 
 
-def require_permission(permission: str | None = None):
+async def needs_two_factor_setup(db: AsyncSession, principal: Principal) -> bool:
+    """True for an admin without two-factor while "Require two-factor for admins" is on (not while viewing as
+    someone else; guests never). Such an admin can only reach the pages that set it up."""
+    user = principal.user
+    if user is None or principal.view_as or not user.is_admin or user.totp_enabled:
+        return False
+    return await require_2fa_for_admins(db)
+
+
+def require_permission(permission: str | None = None, setup_ok: bool = False):
     """Route dependency: the caller must hold `permission` (None = any signed-in principal).
+
+    An admin who still has to set up two-factor (see `needs_two_factor_setup`) is refused everywhere except on
+    routes declared with `setup_ok=True` (who-am-I and the two-factor setup itself).
 
     Every non-public route declares one of these (tests/test_permissions.py enforces it)."""
 
-    async def dependency(principal: Principal = Depends(get_principal)) -> Principal:
+    async def dependency(
+        principal: Principal = Depends(get_principal), db: AsyncSession = Depends(get_db)
+    ) -> Principal:
+        if not setup_ok and await needs_two_factor_setup(db, principal):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Set up two-factor sign-in first")
         if permission is not None and not principal.can(permission):
             detail = "Admin required" if permission == ADMIN else "Not allowed"
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)

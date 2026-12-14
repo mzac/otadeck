@@ -78,3 +78,7 @@ signing each other out. Changing the key signs everyone out, as before.
 | `DATABASE_PATH` | `$DATA_DIR/tunerdeck.db` | SQLite database file |
 | `LOG_LEVEL` | `INFO` | `DEBUG` also logs ffmpeg's messages per stream |
 | `TZ` | UTC | Container time zone (log timestamps only; the guide uses the browser's time zone) |
+
+## Two-factor sign-in
+
+Two-factor (TOTP) is configured in the UI, not by environment variables: users turn it on in Settings → Account; admins can switch on **Require two-factor for admins** in Settings → Users (stored in the database). TOTP secrets are encrypted with a key derived from the instance secret (`JWT_SECRET`, or the generated `DATA_DIR/.jwt_secret`), so **keep that secret with your backups**: if it changes, stored secrets can't be decrypted and users must be reset (`python -m backend.cli reset-2fa <user>`). Lockout recovery: that CLI command, or an admin's **Reset 2FA** in Settings → Users.

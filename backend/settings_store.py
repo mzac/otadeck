@@ -69,6 +69,8 @@ class AppSettings:
     # "Watch as guest" on the sign-in page, and how many tuners (distinct channels) guests may use at once.
     guest_access: bool
     guest_tuners: int
+    # Admins must sign in with two-factor (they are sent to set it up after signing in).
+    require_2fa_admins: bool
     # Names of fields pinned by environment variables (read-only in the UI).
     locked: list[str]
 
@@ -90,6 +92,7 @@ _DEFAULTS = {
     "default_quality": "medium",
     "guest_access": False,
     "guest_tuners": 1,
+    "require_2fa_admins": False,
 }
 GUEST_EPOCH_KEY = "guest_epoch"  # bumped when guest access is turned off: every older guest session dies
 
@@ -156,6 +159,7 @@ async def load_settings(db: AsyncSession) -> AppSettings:
         default_quality=quality if quality in QUALITIES else "medium",
         guest_access=guest_access,
         guest_tuners=_clamp_guest_tuners(guest_tuners),
+        require_2fa_admins=_truthy(stored.get("require_2fa_admins", "false")),
         locked=sorted(locked),
     )
     if endpoints := settings.endpoints():
@@ -184,7 +188,7 @@ async def save_settings(db: AsyncSession, updates: dict) -> AppSettings:
             value = _clamp_streams(int(value))
         elif key == "default_quality" and value not in QUALITIES:
             continue
-        elif key == "guest_access":
+        elif key in ("guest_access", "require_2fa_admins"):
             value = "true" if value else "false"
         elif key == "guest_tuners":
             value = _clamp_guest_tuners(int(value))
@@ -218,3 +222,8 @@ async def bump_guest_epoch(db: AsyncSession) -> int:
     else:
         row.value = str(epoch + 1)
     return epoch + 1
+
+
+async def require_2fa_for_admins(db: AsyncSession) -> bool:
+    row = await db.get(Setting, "require_2fa_admins")
+    return row is not None and _truthy(row.value)

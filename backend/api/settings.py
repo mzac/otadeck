@@ -35,6 +35,7 @@ class SettingsUpdate(BaseModel):
     default_quality: str | None = None
     guest_access: bool | None = None
     guest_tuners: int | None = Field(default=None, ge=1, le=config.STREAM_LIMIT_CEILING)
+    require_2fa_admins: bool | None = None
 
 
 @router.get("")
@@ -43,7 +44,7 @@ async def read_settings(
 ):
     data = settings.as_dict()
     if not user.is_admin:  # device addresses and guest settings are for admins
-        data = {k: v for k, v in data.items() if not k.startswith(("hdhomerun_", "guest_"))}
+        data = {k: v for k, v in data.items() if not k.startswith(("hdhomerun_", "guest_", "require_"))}
     return {**data, "version": config.VERSION}
 
 

@@ -32,6 +32,7 @@ import { useTv } from '../store/tv'
 import { CaptionMode, useWatch } from '../store/watch'
 import { useTheme } from '../store/theme'
 import { ChangePasswordModal } from '../components/ChangePasswordModal'
+import { TwoFactorPanel } from '../components/TwoFactor'
 import { ExternalAppsSection } from '../components/ExternalApps'
 import { copyText } from '../components/Updates'
 import { UpdatesSection } from '../components/Updates'
@@ -55,7 +56,7 @@ interface MenuItem {
 }
 
 const MENU: MenuItem[] = [
-  { id: 'account', group: 'general', label: 'Account', description: 'Password, sign out', icon: UserRound, permission: 'account', render: () => <AccountSection /> },
+  { id: 'account', group: 'general', label: 'Account', description: 'Password, two-factor, sign out', icon: UserRound, permission: 'account', render: () => <AccountSection /> },
   { id: 'playback', group: 'general', label: 'Playback', description: 'Quality and captions on this device', icon: MonitorPlay, permission: 'preferences', render: () => <PlaybackSection /> },
   { id: 'appearance', group: 'general', label: 'Appearance', description: 'Light or dark theme on this device', icon: Palette, permission: 'preferences', render: () => <AppearanceSection /> },
   { id: 'apps', group: 'general', label: 'Other apps', description: 'Links for VLC, Kodi, TiviMate…', icon: ListVideo, permission: 'playlists', render: () => <ExternalAppsSection /> },
@@ -225,6 +226,7 @@ function AccountSection() {
         <button className="btn-ghost" onClick={() => setPw(true)}><KeyRound className="w-4 h-4" /> Password</button>
         <button className="btn-ghost" onClick={logout}><LogOut className="w-4 h-4" /> Sign out</button>
       </div>
+      {user?.permissions.includes('account') && <TwoFactorPanel />}
       <ViewAsPanel />
       {pw && <ChangePasswordModal onClose={() => setPw(false)} />}
     </Section>
@@ -797,6 +799,7 @@ function UsersSection() {
             <div className="flex-1 min-w-[8rem]">
               <span className={u.is_active ? '' : 'line-through text-muted'}>{u.username}</span>
               {self && <span className="text-xs text-muted"> (you)</span>}
+              {u.two_factor && <span className="text-xs text-accent ml-2" data-testid={`2fa-on-${u.username}`}>2FA on</span>}
               {lock && <div className="text-xs text-muted">{self ? "You can't change your own role, disable or delete your own account." : 'The last active admin can\'t be changed.'}</div>}
             </div>
             <select
@@ -827,6 +830,22 @@ function UsersSection() {
             >
               Reset password
             </button>
+            {u.two_factor && (
+              <button
+                className="btn-ghost px-2 py-1 text-xs"
+                onClick={() => {
+                  if (self) {
+                    const password = window.prompt('To reset your own two-factor, enter your password:')
+                    const code = password ? window.prompt('and a current code from your authenticator app:') : null
+                    if (password && code) run(() => api.resetTwoFactor(u.id, { password, code }))
+                  } else if (window.confirm(`Turn off two-factor for ${u.username}? They can set it up again after signing in.`)) {
+                    run(() => api.resetTwoFactor(u.id))
+                  }
+                }}
+              >
+                Reset 2FA
+              </button>
+            )}
             <button
               className="icon-btn text-danger disabled:opacity-40"
               aria-label={`Delete ${u.username}`}
@@ -892,6 +911,24 @@ function UsersSection() {
             </div>
           )}
         </div>
+      )}
+      {guest && (
+        <label className="flex items-start gap-3 text-sm border-t border-surface-4 pt-4">
+          <input
+            type="checkbox"
+            role="switch"
+            className="mt-1"
+            aria-label="Require two-factor for admins"
+            checked={!!guest.require_2fa_admins}
+            onChange={(e) => saveGuest({ require_2fa_admins: e.target.checked })}
+          />
+          <span>
+            <span className="font-medium">Require two-factor for admins</span>
+            <span className="block text-xs text-muted">
+              An admin without two-factor sign-in is asked to set it up right after signing in and can't use TunerDeck until they do. Turn it on only after setting up your own.
+            </span>
+          </span>
+        </label>
       )}
       {error && <div className="text-sm text-danger">{error}</div>}
       <p className="text-xs text-muted">Viewers can watch and use the guide. Admins can also change device settings, stop streams and manage users.</p>

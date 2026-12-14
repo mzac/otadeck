@@ -7,7 +7,7 @@ import { useTheme } from '../store/theme'
 import { Logo } from '../components/Logo'
 
 export function LoginPage() {
-  const { user, login, guestLogin } = useAuth()
+  const { user, login, loginCode, guestLogin } = useAuth()
   const { theme, toggle } = useTheme()
   const navigate = useNavigate()
   const ch = useSearchParams()[0].get('ch')
@@ -18,6 +18,10 @@ export function LoginPage() {
   const [busy, setBusy] = useState(false)
   const [defaults, setDefaults] = useState<{ username: string; password: string } | null>(null)
   const [guestAccess, setGuestAccess] = useState(false)
+  // Second step for accounts with two-factor: the ticket from the password step, and the code typed so far.
+  const [ticket, setTicket] = useState<string | null>(null)
+  const [code, setCode] = useState('')
+  const [recovery, setRecovery] = useState(false)
 
   // Fresh install: show the default login right here instead of making people
   // look it up. Disappears once the admin sets their own password.
@@ -32,13 +36,34 @@ export function LoginPage() {
     setError('')
     setBusy(true)
     try {
-      await login(username.trim(), password)
-      navigate(home)
+      const t = await login(username.trim(), password)
+      if (t) { setTicket(t); setCode(''); setRecovery(false) } else navigate(home)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign in failed')
     } finally {
       setBusy(false)
     }
+  }
+
+  async function submitCode(e: FormEvent) {
+    e.preventDefault()
+    if (!ticket) return
+    setError('')
+    setBusy(true)
+    try {
+      await loginCode(ticket, code.trim())
+      navigate(home)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Sign in failed'
+      setError(msg)
+      if (/start again/i.test(msg)) { setTicket(null); setPassword('') }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function backToPassword() {
+    setTicket(null); setCode(''); setError(''); setPassword('')
   }
 
   async function watchAsGuest() {
@@ -61,6 +86,30 @@ export function LoginPage() {
       </button>
       <div className="w-full max-w-sm">
         <div className="flex justify-center mb-8"><Logo large /></div>
+        {ticket ? (
+        <form className="card p-6 space-y-4" onSubmit={submitCode} data-testid="code-step">
+          <h1 className="font-semibold">Two-factor sign-in</h1>
+          <p className="text-sm text-muted">
+            {recovery ? 'Enter one of your recovery codes. Each works once.' : 'Enter the 6-digit code from your authenticator app.'}
+          </p>
+          <div>
+            <label className="label" htmlFor="code">{recovery ? 'Recovery code' : 'Code'}</label>
+            {recovery ? (
+              <input id="code" className="input font-mono" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus value={code} onChange={(e) => setCode(e.target.value)} placeholder="xxxxx-xxxxx" required />
+            ) : (
+              <input id="code" className="input font-mono tracking-widest text-center text-lg" inputMode="numeric" pattern="[0-9 ]*" autoComplete="one-time-code" maxLength={7} autoFocus value={code} onChange={(e) => setCode(e.target.value)} placeholder="123456" required />
+            )}
+          </div>
+          {error && <div className="text-sm text-danger bg-danger/10 border border-danger/30 rounded-md px-3 py-2">{error}</div>}
+          <button className="btn-primary w-full py-2.5" disabled={busy}>{busy ? 'Checking…' : 'Verify'}</button>
+          <div className="flex items-center justify-between text-sm">
+            <button type="button" className="text-accent hover:underline" onClick={() => { setRecovery(!recovery); setCode(''); setError('') }}>
+              {recovery ? 'Use an authenticator code' : 'Use a recovery code'}
+            </button>
+            <button type="button" className="text-muted hover:underline" onClick={backToPassword}>Back</button>
+          </div>
+        </form>
+        ) : (
         <form className="card p-6 space-y-4" onSubmit={submit}>
           <h1 className="font-semibold">Sign in</h1>
           {defaults && (
@@ -95,7 +144,8 @@ export function LoginPage() {
           {error && <div className="text-sm text-danger bg-danger/10 border border-danger/30 rounded-md px-3 py-2">{error}</div>}
           <button className="btn-primary w-full py-2.5" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
         </form>
-        {guestAccess && (
+        )}
+        {guestAccess && !ticket && (
           <div className="mt-4 text-center space-y-1">
             <button type="button" className="btn-ghost w-full py-2.5" disabled={busy} onClick={watchAsGuest}>
               <Eye className="w-4 h-4" /> Watch as guest

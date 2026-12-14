@@ -58,10 +58,16 @@ export interface User {
   view_as: ViewAsRole | null
   permissions: Permission[]
   must_change_password: boolean
+  two_factor: boolean
+  /** an admin who must set up two-factor before using the app */
+  two_factor_setup_required: boolean
   favorites: string[]
 }
 
-export interface ManagedUser { id: number; username: string; role: Role; is_active: boolean }
+export interface ManagedUser { id: number; username: string; role: Role; is_active: boolean; two_factor: boolean }
+
+export type LoginResult = { user: User } | { two_factor_required: true; ticket: string }
+export interface TwoFactorSetup { secret: string; otpauth_uri: string; qr_svg: string }
 
 export interface Channel {
   GuideNumber: string
@@ -230,6 +236,7 @@ export interface Settings {
   /** admins only */
   guest_access?: boolean
   guest_tuners?: number
+  require_2fa_admins?: boolean
   locked: string[]
   version: string
 }
@@ -237,7 +244,15 @@ export interface Settings {
 // ── Endpoints ────────────────────────────────────────────────────────────────
 
 export const api = {
-  login: (username: string, password: string) => request<{ user: User }>('/api/auth/login', json('POST', { username, password })),
+  login: (username: string, password: string) => request<LoginResult>('/api/auth/login', json('POST', { username, password })),
+  loginTwoFactor: (ticket: string, code: string) =>
+    request<{ user: User; recovery_codes_left: number }>('/api/auth/login/2fa', json('POST', { ticket, code })),
+  twoFactorStatus: () => request<{ enabled: boolean; recovery_codes_left: number; required: boolean }>('/api/auth/2fa'),
+  twoFactorSetup: () => request<TwoFactorSetup>('/api/auth/2fa/setup', json('POST')),
+  twoFactorEnable: (code: string) => request<{ recovery_codes: string[] }>('/api/auth/2fa/enable', json('POST', { code })),
+  twoFactorRecoveryCodes: (code: string) => request<{ recovery_codes: string[] }>('/api/auth/2fa/recovery-codes', json('POST', { code })),
+  twoFactorDisable: (password: string, code: string) => request('/api/auth/2fa/disable', json('POST', { password, code })),
+  resetTwoFactor: (id: number, own?: { password: string; code: string }) => request<ManagedUser>(`/api/users/${id}/reset-2fa`, json('POST', own)),
   viewAs: (role: ViewAsRole) => request<User>('/api/auth/view-as', json('POST', { role })),
   exitViewAs: () => request<User>('/api/auth/view-as/exit', json('POST')),
   logout: () => request('/api/auth/logout', json('POST')),

@@ -15,6 +15,7 @@ from tests.conftest import login
 # Routes that need no session on purpose (everything else must declare a permission).
 PUBLIC = {
     ("POST", "/api/auth/login"),
+    ("POST", "/api/auth/login/2fa"),
     ("GET", "/api/auth/setup"),
     ("POST", "/api/auth/logout"),
     ("POST", "/api/auth/guest"),

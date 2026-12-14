@@ -344,3 +344,13 @@ Mobile details that matter:
 - Recording / DVR: the HDHomeRun DVR or Channels/Plex already do it well.
 - Hardware transcoding (VAAPI/QSV/NVENC). See the roadmap in the README issues.
 - Horizontal scaling: sessions live in one process, so run 1 replica.
+
+## Two-factor sign-in (TOTP)
+
+`backend/twofactor.py` (helpers), `backend/api/twofactor.py` (account endpoints under `/api/auth/2fa`), login step in `backend/api/auth.py`. Schema 3 adds `users.totp_secret`, `totp_enabled`, `totp_last_step`, `recovery_codes`.
+
+- **At rest.** `totp_secret` is Fernet-encrypted with a key derived (HKDF) from the instance secret (`config.JWT_SECRET`); recovery codes are a JSON list of HMAC-SHA256 hashes (keyed the same way) and are removed when used (compare-and-swap update). A stored secret with `totp_enabled=false` is a pending setup.
+- **Login.** `POST /api/auth/login` with a correct password for a 2FA user sets no cookie and returns `{two_factor_required, ticket}`; the ticket is a JWT with `kind: "2fa"`, the user and password version (`pv`), 5 minute expiry and a `jti`. It is single use (kept in memory until it expires) and burnt after 5 wrong codes. `POST /api/auth/login/2fa {ticket, code}` accepts a TOTP (±1 step) whose step is newer than `totp_last_step` (replays fail; the update is conditional) or a recovery code. Both steps use the per-IP and per-user failure throttle; the password step does not clear failures for 2FA users. A ticket is never a session: `get_principal` rejects any cookie whose `kind` is not a user session (this is also where `display` would be added in phase 5).
+- **Confirmations.** Enabling, regenerating codes, disabling and an admin resetting their own 2FA check a current TOTP (plus the password for disabling/own reset) without consuming the step, so a code just used to sign in still works for these in-session actions.
+- **Gate.** With setting `require_2fa_admins` on, `require_permission` answers 403 to an admin (not while viewing as, never guests) whose `totp_enabled` is false, except on routes declared `setup_ok=True` (`/me` and the 2FA setup routes). `/me` and login return `two_factor_setup_required`; the UI shows a blocking setup dialog.
+- **Admin / CLI.** `POST /api/users/{id}/reset-2fa`, `python -m backend.cli reset-2fa <user>`. Password changes keep 2FA.

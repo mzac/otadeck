@@ -5,13 +5,21 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+import logging
+
+from fastapi import Request
+
+from backend import twofactor
 from backend.api.auth import MIN_PASSWORD_LENGTH, clear_default_login
+from backend.api.twofactor import confirm_code
 from backend.auth import create_access_token, hash_password, require_admin, set_auth_cookie
 from backend.database import get_db
 from backend.deps import get_streams
 from backend.hdhomerun.streams import StreamManager
 from backend.models import User
 from backend.permissions import Principal
+
+logger = logging.getLogger("tunerdeck.audit")
 
 router = APIRouter(prefix="/api/users", tags=["users"])
 
@@ -31,7 +39,7 @@ class UpdateUserRequest(BaseModel):
 
 
 def _out(u: User) -> dict:
-    return {"id": u.id, "username": u.username, "role": u.role, "is_active": u.is_active}
+    return {"id": u.id, "username": u.username, "role": u.role, "is_active": u.is_active, "two_factor": u.totp_enabled}
 
 
 async def _active_admin_count(db: AsyncSession) -> int:
@@ -117,3 +125,31 @@ async def delete_user(
     await db.delete(user)
     await db.commit()
     await manager.stop_user(username)
+
+
+class ResetTwoFactorRequest(BaseModel):
+    # Only needed when resetting your own: password + a current code, like turning it off yourself.
+    password: str | None = None
+    code: str | None = None
+
+
+@router.post("/{user_id}/reset-2fa")
+async def reset_two_factor(
+    user_id: int,
+    request: Request,
+    body: ResetTwoFactorRequest | None = None,
+    db: AsyncSession = Depends(get_db),
+    admin: Principal = Depends(require_admin),
+):
+    """Turn two-factor off for a user who lost their phone and recovery codes. They set it up again themselves."""
+    user = await db.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    if user.id == admin.user.id and user.totp_enabled:
+        if body is None or not body.password or not body.code:
+            raise HTTPException(status_code=422, detail="To reset your own two-factor, give your password and a code")
+        await confirm_code(db, request, user, body.code, password=body.password)
+    twofactor.clear_two_factor(user)
+    await db.commit()
+    logger.info("audit: %s reset two-factor for %s", admin.username, user.username)
+    return _out(user)

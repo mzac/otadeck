@@ -22,6 +22,7 @@ from backend.api import settings as settings_api
 from backend.api import streams as streams_api
 from backend.api import system as system_api
 from backend.api import tv as tv_api
+from backend.api import twofactor as twofactor_api
 from backend.api import users as users_api
 from backend.auth import hash_password
 from backend.database import AsyncSessionLocal, init_db
@@ -107,6 +108,7 @@ proxy_mod.install(app, config.TRUSTED_PROXIES)
 
 for r in (
     auth_api.router,
+    twofactor_api.router,
     users_api.router,
     settings_api.router,
     tv_api.router,

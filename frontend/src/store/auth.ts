@@ -7,7 +7,9 @@ interface AuthState {
   /** The server can't be reached right now (restart, upgrade, network). */
   offline: boolean
   fetchMe: () => Promise<void>
-  login: (username: string, password: string) => Promise<void>
+  /** Resolves to a ticket when a second step (authenticator code) is needed, else null (signed in). */
+  login: (username: string, password: string) => Promise<string | null>
+  loginCode: (ticket: string, code: string) => Promise<void>
   guestLogin: () => Promise<void>
   logout: () => Promise<void>
   /** Admins: start (role) or leave (null) "View as". Reloads so every page starts clean. */
@@ -39,6 +41,12 @@ export const useAuth = create<AuthState>((set) => ({
   },
   login: async (username, password) => {
     const res = await api.login(username, password)
+    if ('two_factor_required' in res) return res.ticket
+    set({ user: res.user })
+    return null
+  },
+  loginCode: async (ticket, code) => {
+    const res = await api.loginTwoFactor(ticket, code)
     set({ user: res.user })
   },
   guestLogin: async () => {
