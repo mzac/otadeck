@@ -31,35 +31,37 @@ const Card = memo(function Card({ c, g, now, info, fav, canFavorite, onTune, onT
   const prog = currentProgram(g, now)
   const next = prog ? nextProgram(g, now) : undefined
   return (
-    <li data-testid="channel-card" data-channel={c.GuideNumber} data-live-dimmed={info.dimmed || undefined} title={dim.title} aria-description={dim['aria-description']} className={`relative ch-tint ${dim.className}`} style={{ ...channelStyle(c.GuideNumber), contentVisibility: 'auto', containIntrinsicSize: 'auto 96px' }}>
+    <li data-testid="channel-card" data-channel={c.GuideNumber} data-live-dimmed={info.dimmed || undefined} title={dim.title} aria-description={dim['aria-description']} className={`relative ch-tint ${dim.className}`} style={{ ...channelStyle(c.GuideNumber), contentVisibility: 'auto', containIntrinsicSize: 'auto 124px' }}>
       <button
-        className="ch-card w-full min-h-24 flex items-center gap-3 p-3 pr-9 text-left rounded-lg border border-surface-4 bg-surface-2 hover:bg-surface-3 hover:border-accent/50 disabled:opacity-50 disabled:hover:bg-surface-2 disabled:hover:border-surface-4 transition-colors"
+        className="ch-card w-full min-h-24 flex flex-col items-stretch gap-2 p-3 text-left rounded-lg border border-surface-4 bg-surface-2 hover:bg-surface-3 hover:border-accent/50 disabled:opacity-50 disabled:hover:bg-surface-2 disabled:hover:border-surface-4 transition-colors"
         onClick={() => onTune(c.GuideNumber)}
         disabled={!!c.DRM}
         title={c.DRM ? 'Copy-protected channel' : `Watch ${c.GuideName}`}
       >
-        <LiveBadge info={info} className="absolute top-1.5 left-3" />
-        <ChannelLogo src={g?.ImageURL} size="lg" name={c.GuideName} />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-baseline gap-1.5">
-            <span className="ch-num font-mono text-xs font-semibold text-muted">{c.GuideNumber}</span>
-            <span className="text-sm font-semibold truncate">{c.GuideName}</span>
-            {c.DRM ? <span className="text-[10px] text-muted">DRM</span> : null}
-          </div>
-          {prog ? (
-            <>
-              <div className="text-sm truncate" data-testid="card-title">{prog.Title}</div>
-              <div className="text-xs text-muted">until {fmtTime(prog.EndTime)}</div>
-              <div className="h-1 mt-1 bg-surface-4 rounded-full overflow-hidden">
-                <div data-testid="card-progress" className="ch-fill h-full bg-accent" style={{ width: `${progress(prog, now)}%` }} />
-              </div>
-              {next && <div className="text-xs text-muted truncate mt-0.5">Next: {next.Title} · {fmtTime(next.StartTime)}</div>}
-            </>
-          ) : (
-            <div className="text-xs text-muted">{c.HD ? 'HD' : 'SD'}{c.VideoCodec ? ` · ${c.VideoCodec}` : ''}</div>
-          )}
+        <div className="flex items-baseline gap-1.5 w-full min-w-0 pr-7">
+          <span className="ch-num font-mono text-xs font-semibold text-muted">{c.GuideNumber}</span>
+          <span className="text-sm font-semibold truncate" data-testid="card-name">{c.GuideName}</span>
+          {c.DRM ? <span className="text-[10px] text-muted">DRM</span> : null}
+          <LiveBadge info={info} className="ml-auto self-center" />
         </div>
-        {prog?.ImageURL && <ProgramArt src={prog.ImageURL} />}
+        <div className="flex items-center gap-3 w-full min-w-0">
+          <ChannelLogo src={g?.ImageURL} size="lg" name={c.GuideName} />
+          <div className="min-w-0 flex-1">
+            {prog ? (
+              <>
+                <div className="text-sm truncate" data-testid="card-title">{prog.Title}</div>
+                <div className="text-xs text-muted whitespace-nowrap">until {fmtTime(prog.EndTime)}</div>
+                <div className="h-1 mt-1 bg-surface-4 rounded-full overflow-hidden">
+                  <div data-testid="card-progress" className="ch-fill h-full bg-accent" style={{ width: `${progress(prog, now)}%` }} />
+                </div>
+                {next && <div className="text-xs text-muted truncate mt-0.5">Next: {next.Title} · {fmtTime(next.StartTime)}</div>}
+              </>
+            ) : (
+              <div className="text-xs text-muted">{c.HD ? 'HD' : 'SD'}{c.VideoCodec ? ` · ${c.VideoCodec}` : ''}</div>
+            )}
+          </div>
+          {prog?.ImageURL && <ProgramArt src={prog.ImageURL} />}
+        </div>
       </button>
       {canFavorite && (
         <button
