@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
+import { useChannelSearch } from './channelSearch'
 import { useFavorites } from './favorites'
 import { currentProgram } from './time'
 import { useTv } from '../store/tv'
@@ -12,7 +13,8 @@ export function useChannelFilter(now: number) {
   const { favorites, toggle, canFavorite } = useFavorites()
   const favOnly = useWatch((s) => s.favoritesOnly) && canFavorite
   const setFavOnly = useWatch((s) => s.setFavoritesOnly)
-  const [q, setQ] = useState('')
+  const q = useChannelSearch((s) => s.q)
+  const setQ = useChannelSearch((s) => s.setQ)
 
   const list = useMemo(() => {
     const s = q.trim().toLowerCase()

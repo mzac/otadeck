@@ -3,6 +3,7 @@ import { useChannelFilter } from '../lib/useChannelFilter'
 import { useNow } from '../lib/useNow'
 import { MAX_TILES, useWatch } from '../store/watch'
 import { currentProgram, progress } from '../lib/time'
+import { channelStyle } from '../lib/channelColor'
 import { ChannelLogo } from './ChannelLogo'
 
 /** The lineup's codecs are the only hint: ATSC 3.0 (NextGen TV) carries HEVC video and AC-4 audio. */
@@ -50,7 +51,7 @@ export function ChannelList({ onPicked }: { onPicked?: () => void }) {
           const isSelected = selected === c.GuideNumber
           const fav = favorites.has(c.GuideNumber)
           return (
-            <li key={c.GuideNumber} className={`flex items-stretch border-b border-surface-4/60 ${isSelected ? 'bg-accent/10' : isPlaying ? 'bg-surface-3/50' : ''}`}>
+            <li key={c.GuideNumber} style={channelStyle(c.GuideNumber)} className={`ch-tint ch-stripe flex items-stretch border-b border-surface-4/60 ${isSelected ? 'bg-accent/10' : isPlaying ? 'bg-surface-3/50' : ''}`}>
               <button
                 className="flex-1 min-w-0 flex items-center gap-3 px-3 py-2.5 text-left hover:bg-surface-3/60 active:bg-surface-3"
                 onClick={() => { tune(c.GuideNumber); onPicked?.() }}
@@ -70,7 +71,7 @@ export function ChannelList({ onPicked }: { onPicked?: () => void }) {
                     <>
                       <div className="text-xs text-gray-300 truncate">{prog.Title}</div>
                       <div className="h-0.5 mt-1 bg-surface-4 rounded-full overflow-hidden">
-                        <div className="h-full bg-accent" style={{ width: `${progress(prog, now)}%` }} />
+                        <div className="ch-fill h-full bg-accent" style={{ width: `${progress(prog, now)}%` }} />
                       </div>
                     </>
                   ) : (

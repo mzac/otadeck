@@ -252,6 +252,7 @@ function PlaybackSection() {
         <select id="cc" className="input" value={captions} onChange={(e) => setCaptions(e.target.value as CaptionMode)}>
           <option value="off">Off</option>
           <option value="on">On</option>
+          <option value="both">On, with channel list</option>
           <option value="muted">Only on muted tiles</option>
         </select>
         <p className="text-xs text-muted mt-1">Shows the broadcast's captions when the channel has them. The CC button on each tile overrides this for that tile.</p>
@@ -282,7 +283,7 @@ function AppearanceSection() {
           <option value="large">Large screens only</option>
           <option value="off">Off</option>
         </select>
-        <p className="text-xs text-muted mt-1">When no channel is playing, fill the empty space with a box per channel showing its logo, what is on now and what is next. Tap a box to watch. Remembered on this device only.</p>
+        <p className="text-xs text-muted mt-1">When no channel is playing, fill the empty space with a box per channel showing its logo, what is on now and what is next. Tap a box to watch. "On, with channel list" keeps the channel list beside the grid on large screens (phones show the grid only). Remembered on this device only.</p>
       </div>
       <div>
         <label className="flex items-center gap-2 text-sm cursor-pointer">

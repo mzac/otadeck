@@ -1,4 +1,4 @@
-import { memo, useCallback, useRef } from 'react'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Search, Settings as SettingsIcon, Star, Tv } from 'lucide-react'
 import type { Channel, GuideChannel } from '../api'
@@ -8,6 +8,7 @@ import { useWatch } from '../store/watch'
 import { useChannelFilter } from '../lib/useChannelFilter'
 import { useNow } from '../lib/useNow'
 import { currentProgram, fmtTime, nextProgram, progress } from '../lib/time'
+import { channelStyle } from '../lib/channelColor'
 import { ChannelLogo } from './ChannelLogo'
 import { RecentChips } from './RecentChips'
 
@@ -25,18 +26,18 @@ const Card = memo(function Card({ c, g, now, fav, canFavorite, onTune, onToggleF
   const prog = currentProgram(g, now)
   const next = prog ? nextProgram(g, now) : undefined
   return (
-    <li data-testid="channel-card" data-channel={c.GuideNumber} className="relative" style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 96px' }}>
+    <li data-testid="channel-card" data-channel={c.GuideNumber} className="relative ch-tint" style={{ ...channelStyle(c.GuideNumber), contentVisibility: 'auto', containIntrinsicSize: 'auto 96px' }}>
       <button
-        className="w-full h-24 flex items-center gap-3 p-3 pr-10 text-left rounded-lg border border-surface-4 bg-surface-2 hover:bg-surface-3 hover:border-accent/50 disabled:opacity-50 disabled:hover:bg-surface-2 disabled:hover:border-surface-4 transition-colors"
+        className="ch-card w-full h-24 flex items-center gap-3 p-3 pr-10 text-left rounded-lg border border-surface-4 bg-surface-2 hover:bg-surface-3 hover:border-accent/50 disabled:opacity-50 disabled:hover:bg-surface-2 disabled:hover:border-surface-4 transition-colors"
         onClick={() => onTune(c.GuideNumber)}
         disabled={!!c.DRM}
         title={c.DRM ? 'Copy-protected channel' : `Watch ${c.GuideName}`}
       >
         {/* Top-left corner is reserved for the LIVE badge (lane 3). */}
-        <ChannelLogo src={g?.ImageURL} size="lg" />
+        <ChannelLogo src={g?.ImageURL} size="lg" name={c.GuideName} />
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-1.5">
-            <span className="font-mono text-xs text-muted">{c.GuideNumber}</span>
+            <span className="ch-num font-mono text-xs font-semibold text-muted">{c.GuideNumber}</span>
             <span className="text-sm font-semibold truncate">{c.GuideName}</span>
             {c.DRM ? <span className="text-[10px] text-muted">DRM</span> : null}
           </div>
@@ -45,7 +46,7 @@ const Card = memo(function Card({ c, g, now, fav, canFavorite, onTune, onToggleF
               <div className="text-sm truncate" data-testid="card-title">{prog.Title}</div>
               <div className="text-xs text-muted">until {fmtTime(prog.EndTime)}</div>
               <div className="h-1 mt-1 bg-surface-4 rounded-full overflow-hidden">
-                <div data-testid="card-progress" className="h-full bg-accent" style={{ width: `${progress(prog, now)}%` }} />
+                <div data-testid="card-progress" className="ch-fill h-full bg-accent" style={{ width: `${progress(prog, now)}%` }} />
               </div>
               {next && <div className="text-xs text-muted truncate mt-0.5">Next: {next.Title} · {fmtTime(next.StartTime)}</div>}
             </>
@@ -53,6 +54,7 @@ const Card = memo(function Card({ c, g, now, fav, canFavorite, onTune, onToggleF
             <div className="text-xs text-muted">{c.HD ? 'HD' : 'SD'}{c.VideoCodec ? ` · ${c.VideoCodec}` : ''}</div>
           )}
         </div>
+        {prog?.ImageURL && <ProgramArt src={prog.ImageURL} />}
       </button>
       {canFavorite && (
         <button
@@ -69,7 +71,7 @@ const Card = memo(function Card({ c, g, now, fav, canFavorite, onTune, onToggleF
 })
 
 /** "What's on now": one box per channel, shown by Watch when nothing is playing. */
-export function ChannelGrid() {
+export function ChannelGrid({ hideToolbar = false }: { hideToolbar?: boolean }) {
   const now = useNow(30_000)
   const { q, setQ, list, favOnly, setFavOnly, favorites, toggleFav, canFavorite, guideMap, total } = useChannelFilter(now)
   const tune = useWatch((s) => s.tune)
@@ -80,6 +82,9 @@ export function ChannelGrid() {
   const toggleRef = useRef(toggleFav)
   toggleRef.current = toggleFav
   const onToggle = useCallback((n: string) => { void toggleRef.current(n) }, [])
+
+  // The search text is shared with the sidebar list; start fresh the next time the grid shows.
+  useEffect(() => () => setQ(''), [setQ])
 
   const searching = q.trim() !== ''
   const firstPlayable = list.find((c) => !c.DRM)
@@ -122,7 +127,7 @@ export function ChannelGrid() {
 
   return (
     <div data-testid="channel-grid" className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
+      {!hideToolbar && <div className="flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[12rem] max-w-md">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted pointer-events-none" />
           <input
@@ -148,12 +153,19 @@ export function ChannelGrid() {
           </button>
         )}
         <span className="text-xs text-muted ml-auto">{list.length} channels</span>
-      </div>
+      </div>}
       {guideUnavailable && <div className="text-xs text-muted">Guide unavailable — channels still work</div>}
       {!searching && <RecentChips />}
       {body}
     </div>
   )
+}
+
+/** Small 16:9 picture of the current programme; hidden when it does not load. */
+function ProgramArt({ src }: { src: string }) {
+  const [broken, setBroken] = useState(false)
+  if (broken) return null
+  return <img src={src} alt="" loading="lazy" data-testid="card-art" className="hidden sm:block h-12 aspect-video flex-shrink-0 rounded object-cover" onError={() => setBroken(true)} />
 }
 
 function Empty({ title, children }: { title: string; children: React.ReactNode }) {

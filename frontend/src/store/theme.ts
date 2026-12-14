@@ -66,12 +66,12 @@ export const useRetro = create<{ retro: boolean; setRetro: (on: boolean) => void
 }))
 
 /** "What's on now" channel grid when nothing is playing. Per device, on by default. */
-export type GridMode = 'on' | 'large' | 'off'
+export type GridMode = 'on' | 'both' | 'large' | 'off'
 export const useGridMode = create<{ mode: GridMode; setMode: (m: GridMode) => void }>((set) => ({
   mode: (() => {
     try {
       const v = localStorage.getItem('td-grid')
-      return v === 'large' || v === 'off' ? v : 'on'
+      return v === 'both' || v === 'large' || v === 'off' ? v : 'on'
     } catch { return 'on' }
   })(),
   setMode: (mode) => {

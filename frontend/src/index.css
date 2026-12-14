@@ -380,3 +380,47 @@ html.light {
     display: none;
   }
 }
+
+/* Colourful channels: one stable hue per channel (--ch-h set on the card). Older browsers keep the plain look. */
+@supports (color: color-mix(in oklab, red, blue)) {
+  .ch-tint {
+    --td-ch: oklch(0.72 0.15 var(--ch-h, 250));
+    --td-ch-text: oklch(0.82 0.11 var(--ch-h, 250));
+  }
+  html.light .ch-tint {
+    --td-ch: oklch(0.58 0.17 var(--ch-h, 250));
+    --td-ch-text: oklch(0.42 0.14 var(--ch-h, 250));
+  }
+  .ch-card {
+    position: relative;
+    overflow: hidden;
+    background: color-mix(in oklab, var(--td-ch) 12%, var(--td-surface-2));
+    border-color: color-mix(in oklab, var(--td-ch) 40%, var(--td-surface-4));
+  }
+  .ch-card:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--td-ch) 18%, var(--td-surface-2));
+    border-color: color-mix(in oklab, var(--td-ch) 40%, var(--td-surface-4));
+  }
+  .ch-card::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 4px;
+    background: var(--td-ch);
+  }
+  .ch-num {
+    color: var(--td-ch-text);
+  }
+  .ch-fill {
+    background: var(--td-ch);
+  }
+  .ch-stripe {
+    border-left: 3px solid var(--td-ch);
+  }
+  .ch-initials {
+    background: color-mix(in oklab, var(--td-ch) 25%, transparent);
+    color: var(--td-ch-text);
+  }
+}

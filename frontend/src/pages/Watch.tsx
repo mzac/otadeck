@@ -132,7 +132,9 @@ export function WatchPage() {
   const n = tiles.length
   const compact = n > 1
   const hearAll = hearAllPref && n > 1
-  const showGrid = n === 0 && !notConfigured && !offline && (gridMode === 'on' || (gridMode === 'large' && isLarge))
+  const showGrid = n === 0 && !notConfigured && !offline && (gridMode === 'on' || gridMode === 'both' || (gridMode === 'large' && isLarge))
+  // "On, with channel list": on large screens the sidebar stays and its search drives the grid too.
+  const listBeside = showGrid && gridMode === 'both' && isLarge
 
   // 1 tile: big. 2: side by side. 3–4: 2×2. Phones in portrait stack them.
   const grid = n <= 1 ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'
@@ -148,7 +150,7 @@ export function WatchPage() {
             admin={!!user?.is_admin}
           />
         ) : showGrid ? (
-          <ChannelGrid />
+          <ChannelGrid hideToolbar={listBeside} />
         ) : n === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center gap-3 text-muted px-6">
             <Tv className="w-12 h-12" />
@@ -205,7 +207,7 @@ export function WatchPage() {
       </section>
 
       {/* Desktop: channel sidebar */}
-      <aside className={`${showGrid ? 'hidden' : 'hidden lg:flex'} w-80 xl:w-96 flex-shrink-0 flex-col border-l border-surface-4 bg-surface-1`}>
+      <aside className={`${showGrid && gridMode !== 'both' ? 'hidden' : 'hidden lg:flex'} w-80 xl:w-96 flex-shrink-0 flex-col border-l border-surface-4 bg-surface-1`}>
         <ChannelList />
       </aside>
 
