@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { withBase } from '../base'
 import { api, ApiError, setUnauthorizedHandler, User, ViewAsRole } from '../api'
 
 interface AuthState {
@@ -60,7 +61,7 @@ export const useAuth = create<AuthState>((set) => ({
   viewAs: async (role) => {
     if (role) await api.viewAs(role)
     else await api.exitViewAs()
-    window.location.assign(role ? '/' : '/settings/users')
+    window.location.assign(withBase(role ? '/' : '/settings/users'))
   },
   setUser: (user) => set({ user }),
 }))

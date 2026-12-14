@@ -8,12 +8,13 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend import config
+from backend import homeassistant as ha
 from backend import proxy as proxy_mod
 from backend.api import auth as auth_api
 from backend.api import oidc as oidc_api
@@ -90,6 +91,8 @@ async def lifespan(app: FastAPI):
         threads=config.FFMPEG_THREADS,
     )
     app.state.streams.start_reaper()
+    if config.HA_MODE:
+        logger.info("Home Assistant app mode (admins: %s)", ", ".join(config.HA_ADMINS) or "none listed")
     logger.info("TunerDeck %s started", config.VERSION)
     yield
     await app.state.streams.shutdown()
@@ -106,6 +109,7 @@ app = FastAPI(
 )
 
 proxy_mod.install(app, config.TRUSTED_PROXIES)
+app.add_middleware(ha.IngressMiddleware)
 
 for r in (
     auth_api.router,
@@ -141,5 +145,8 @@ async def spa_fallback(request: Request, exc: StarletteHTTPException):
             return FileResponse(candidate)
         index = STATIC_DIR / "index.html"
         if index.exists():
-            return FileResponse(index, headers={"Cache-Control": "no-cache"})
+            return HTMLResponse(
+                ha.render_index(index.read_text(encoding="utf-8"), ha.current_prefix.get()),
+                headers={"Cache-Control": "no-cache"},
+            )
     return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=getattr(exc, "headers", None))

@@ -8,6 +8,7 @@ import { WatchPage } from './pages/Watch'
 import { GuidePage } from './pages/Guide'
 import { SettingsPage } from './pages/Settings'
 import { HelpPage } from './pages/Help'
+import { BASE } from './base'
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const { user, initialized, offline } = useAuth()
@@ -31,7 +32,7 @@ export default function App() {
   useEffect(() => { fetchMe() }, [fetchMe])
 
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={BASE}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/" element={<RequireAuth><Layout /></RequireAuth>}>

@@ -12,6 +12,8 @@ import os
 import secrets
 from pathlib import Path
 
+from backend import ha_options
+
 
 def _int(name: str, default: int) -> int:
     try:
@@ -26,6 +28,19 @@ def _bool(name: str, default: bool = False) -> bool:
         return default
     return raw.strip().lower() in ("1", "true", "yes", "on")
 
+
+# ── Home Assistant app ────────────────────────────────────────────────────────
+# Options from /data/options.json become defaults for the matching environment variables (the environment wins),
+# so they are also locked in Settings like any env-pinned value. Read once: the app restarts on option changes.
+HA_MODE = ha_options.is_ha_mode()
+HA_OPTIONS = ha_options.load_options(ha_options.options_path()) if HA_MODE else ha_options.HaOptions()
+ha_options.apply_to_environ(HA_OPTIONS, os.environ)
+# Home Assistant usernames that become TunerDeck admins.
+HA_ADMINS: list[str] = HA_OPTIONS.ha_admins
+# The Supervisor's ingress proxy: the only peer whose X-Remote-User-* / X-Ingress-Path headers are believed.
+HA_INGRESS_PEERS: tuple[str, ...] = tuple(
+    p.strip() for p in os.getenv("HA_INGRESS_PEER", "172.30.32.2").split(",") if p.strip()
+)
 
 VERSION = os.getenv("TUNERDECK_VERSION", "dev")
 

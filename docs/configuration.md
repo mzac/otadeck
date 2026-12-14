@@ -79,6 +79,10 @@ signing each other out. Changing the key signs everyone out, as before.
 | `LOG_LEVEL` | `INFO` | `DEBUG` also logs ffmpeg's messages per stream |
 | `TZ` | UTC | Container time zone (log timestamps only; the guide uses the browser's time zone) |
 
+## Home Assistant app
+
+Run as a Home Assistant app, options from `/data/options.json` fill `HDHOMERUN_HOST`, `MAX_STREAMS`, `DEFAULT_QUALITY`, `PUBLIC_URL` and `LOG_LEVEL` unless those variables are set. `HA_ADDON=1` / `SUPERVISOR_TOKEN` force Home Assistant mode, `HA_OPTIONS_PATH` moves the options file and `HA_INGRESS_PEER` (default `172.30.32.2`, comma list) is the only peer whose `X-Remote-User-*` / `X-Ingress-Path` headers are believed. See [home-assistant.md](home-assistant.md).
+
 ## Single sign-on (OpenID Connect)
 
 Optional. Let people sign in with Authentik, Keycloak, Authelia, Pocket ID, Google, Microsoft Entra or any other OpenID Connect provider. Set the variables below, or fill in **Settings → Sign-in** (admins). A field set by a variable is locked in the UI. The client secret is write-only: it is never shown again.

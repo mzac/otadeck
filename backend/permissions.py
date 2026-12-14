@@ -42,6 +42,7 @@ class Principal:
     permissions: frozenset[str] = field(default_factory=frozenset)
     guest_id: str | None = None  # a real guest session (no account)
     ip: str = ""  # client address of a guest session (shown to admins)
+    ha_id: str | None = None  # Home Assistant user id when signed in by Home Assistant Ingress
     sso: bool = False  # the session was started with single sign-on (the provider did the second factor)
 
     @property

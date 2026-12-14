@@ -368,6 +368,30 @@ const TOPICS: Topic[] = [
     ),
   },
   {
+    id: 'homeassistant',
+    title: 'Using TunerDeck in Home Assistant',
+    icon: KeyRound,
+    keywords: 'home assistant ha app add-on addon ingress sidebar supervisor options ha_admins public_url',
+    body: (
+      <div className="space-y-4">
+        <Q q="Signing in">
+          Open TunerDeck from the Home Assistant sidebar and you are signed in as your Home Assistant user, with no password. Your first
+          visit creates your account as a viewer. TVs, VLC and other browsers use TunerDeck's own port (usually 8000) with a normal
+          TunerDeck account or playlist link.
+        </Q>
+        <AdminOnly>
+          <Q q="Admins: options">
+            Device address, tuner limit, quality, public address and log level are the app's options in Home Assistant (Settings → Apps →
+            TunerDeck → Configuration); they are greyed out here. People listed in <code className="font-mono text-gray-200">ha_admins</code>{' '}
+            (Home Assistant usernames) become admins the next time they open TunerDeck, and others who are not listed go back to viewer.
+            The last admin is never demoted. Set <code className="font-mono text-gray-200">public_url</code> to the address of TunerDeck's own port
+            so playlist links work on your TVs.
+          </Q>
+        </AdminOnly>
+      </div>
+    ),
+  },
+  {
     id: 'admin',
     title: 'For admins: tuner, users and limits',
     icon: Shield,
@@ -380,7 +404,7 @@ const TOPICS: Topic[] = [
           address (look in your router's device list) and press <Key>Add device</Key>. Fields greyed out are set by environment variables.
         </Q>
         <Q q="More than one HDHomeRun">
-          See <a className="text-accent hover:underline" href="#devices">Several HDHomeRuns</a>.
+          See <a className="text-accent hover:underline" href={`${window.location.pathname}#devices`}>Several HDHomeRuns</a>.
         </Q>
         <Q q="Channels missing?">Run <Key>Scan channels</Key> on the same page (once per HDHomeRun). It takes a few minutes.</Q>
         <Q q="Users">
@@ -543,7 +567,7 @@ export function HelpPage() {
           {!q && (
             <nav className="flex flex-wrap gap-2" aria-label="Help topics">
               {topics.map((t) => (
-                <a key={t.id} href={`#${t.id}`} className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border border-surface-4 text-muted hover:text-gray-100">
+                <a key={t.id} href={`${window.location.pathname}#${t.id}`} className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border border-surface-4 text-muted hover:text-gray-100">
                   <t.icon className="w-3.5 h-3.5" /> {t.title}
                 </a>
               ))}

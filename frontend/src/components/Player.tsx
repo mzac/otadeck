@@ -8,6 +8,7 @@ import { ChannelLogo } from './ChannelLogo'
 import { CaptionOverlay } from './CaptionOverlay'
 import { ignoreKey } from '../lib/keys'
 import { FragSample, StatsOverlay } from './StatsOverlay'
+import { withBase } from '../base'
 
 // Streams this tab owns — stopped with sendBeacon if the tab is closed so
 // tuners are freed immediately instead of after the idle timeout.
@@ -217,7 +218,7 @@ export function Player({ channel, channelName, guide, quality, captions, audible
         // iOS/iPadOS: native HLS (AirPlay, battery, fullscreen all just work).
         // Everything else: hls.js on Media Source Extensions.
         if (isAppleMobile() && video.canPlayType('application/vnd.apple.mpegurl')) {
-          video.src = s.playlist
+          video.src = withBase(s.playlist)
           video.addEventListener('error', () => fail('Playback error'), { once: true })
         } else if (Hls.isSupported()) {
           // Start near the live edge, but never auto-skip forward: after a
@@ -244,11 +245,11 @@ export function Player({ channel, channelName, guide, quality, captions, audible
             while (list.length && now - list[0].t > 30_000) list.shift()
           })
           setUsingHls(true)
-          hls.loadSource(s.playlist)
+          hls.loadSource(withBase(s.playlist))
           hls.attachMedia(video)
           hlsRef.current = hls
         } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-          video.src = s.playlist // desktop Safari without MSE
+          video.src = withBase(s.playlist) // desktop Safari without MSE
         } else {
           fail('This browser cannot play live video')
           return

@@ -59,7 +59,7 @@ def password_version(hashed_password: str) -> str:
     return hashlib.sha256(hashed_password.encode()).hexdigest()[:16]
 
 
-def create_access_token(user: User, view_as: str | None = None, sso: bool = False) -> str:
+def create_access_token(user: User, view_as: str | None = None, sso: bool = False, ha: str | None = None) -> str:
     payload: dict[str, Any] = {
         "sub": user.username,
         "pv": password_version(user.hashed_password),
@@ -69,6 +69,8 @@ def create_access_token(user: User, view_as: str | None = None, sso: bool = Fals
         payload["view_as"] = view_as
     if sso:
         payload["sso"] = True  # signed in through the single sign-on provider
+    if ha:
+        payload["ha"] = ha  # Home Assistant user id: only used to remember "view as" for that Ingress user
     return jwt.encode(payload, config.JWT_SECRET, algorithm=JWT_ALGORITHM)
 
 
@@ -92,6 +94,13 @@ def decode_token(token: str) -> dict[str, Any]:
     return jwt.decode(token, config.JWT_SECRET, algorithms=[JWT_ALGORITHM])
 
 
+def _cookie_path() -> str:
+    """ "/" normally; the Home Assistant Ingress prefix when the request came through Ingress."""
+    from backend.homeassistant import current_prefix
+
+    return current_prefix.get() or "/"
+
+
 def set_auth_cookie(response: Response, token: str, hours: int | None = None) -> None:
     response.set_cookie(
         key=cookie_name(),
@@ -100,13 +109,13 @@ def set_auth_cookie(response: Response, token: str, hours: int | None = None) ->
         samesite="lax",
         secure=config.COOKIE_SECURE,
         max_age=int(timedelta(hours=hours or config.JWT_EXPIRE_HOURS).total_seconds()),
-        path="/",
+        path=_cookie_path(),
     )
 
 
 def clear_auth_cookie(response: Response) -> None:
-    response.delete_cookie(cookie_name(), path="/")
-    response.delete_cookie(LEGACY_COOKIE_NAME, path="/")
+    response.delete_cookie(cookie_name(), path=_cookie_path())
+    response.delete_cookie(LEGACY_COOKIE_NAME, path=_cookie_path())
 
 
 # ── Login throttling ──────────────────────────────────────────────────────────
@@ -238,7 +247,34 @@ async def _resolve_guest(claims: dict[str, Any], request: Request, db: AsyncSess
     return guest_principal(guest_id, _client_ip(request))
 
 
+async def _ha_session(request: Request, db: AsyncSession) -> tuple[User, str | None, str] | None:
+    """Home Assistant Ingress sign-in: (user, view_as, HA user id), or None when the request isn't a trusted one.
+
+    The headers (not a cookie) say who it is on every request; a cookie only remembers an admin's "view as"."""
+    from backend import homeassistant as ha
+
+    who = ha.identity(request)
+    if who is None:
+        return None
+    user = await ha.sign_in(db, who)
+    if user is None:
+        raise _unauthorized()  # disabled in TunerDeck
+    view_as = None
+    try:
+        claims = _claims(request)
+    except HTTPException:
+        claims = {}
+    if claims.get("ha") == who.id and claims.get("kind") in (None, "user"):
+        view_as = claims.get("view_as")
+        if view_as is not None and (view_as not in VIEW_AS_ROLES or not user.is_admin):
+            view_as = None
+    return user, view_as, who.id
+
+
 async def _resolve(request: Request, db: AsyncSession) -> tuple[User, str | None]:
+    session = await _ha_session(request, db)
+    if session:
+        return session[0], session[1]
     claims = _claims(request)
     if claims.get("kind") not in (None, "user"):
         raise _unauthorized()  # a guest session has no account; a two-factor ticket is not a session
@@ -252,6 +288,11 @@ async def get_current_user(request: Request, db: AsyncSession = Depends(get_db))
 
 async def get_principal(request: Request, db: AsyncSession = Depends(get_db)) -> Principal:
     """Resolve the session by its `kind` claim: signed-in user (default) or guest. Phase 5 adds 'display' here."""
+    session = await _ha_session(request, db)
+    if session:
+        principal = principal_for(session[0], session[1], sso=True)  # Home Assistant did the sign-in: no 2FA prompt
+        principal.ha_id = session[2]
+        return principal
     claims = _claims(request)
     if claims.get("kind") == "guest":
         return await _resolve_guest(claims, request, db)

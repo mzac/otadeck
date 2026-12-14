@@ -257,7 +257,7 @@ async def start_view_as(body: ViewAsRequest, response: Response, principal: Prin
     until /view-as/exit. Streams started meanwhile are real streams of the admin's account."""
     if body.role not in VIEW_AS_ROLES:
         raise HTTPException(status_code=422, detail="role must be 'viewer' or 'guest'")
-    set_auth_cookie(response, create_access_token(principal.user, body.role, sso=principal.sso))
+    set_auth_cookie(response, create_access_token(principal.user, body.role, sso=principal.sso, ha=principal.ha_id))
     logger.info("audit: %s started viewing as %s", principal.username, body.role)
     return user_out(principal.user, body.role, sso=principal.sso)
 
@@ -266,7 +266,7 @@ async def start_view_as(body: ViewAsRequest, response: Response, principal: Prin
 async def exit_view_as(response: Response, principal: Principal = Depends(require_permission())):
     """Back to the admin's own session, no new sign-in needed."""
     if principal.view_as:
-        set_auth_cookie(response, create_access_token(principal.user, sso=principal.sso))
+        set_auth_cookie(response, create_access_token(principal.user, sso=principal.sso, ha=principal.ha_id))
         logger.info("audit: %s stopped viewing as %s", principal.username, principal.view_as)
         return user_out(principal.user, sso=principal.sso)
     return principal_out(principal)

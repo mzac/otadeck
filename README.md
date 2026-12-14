@@ -269,9 +269,16 @@ less at `low` or with `FFMPEG_PRESET=ultrafast`. Bandwidth to each viewer is abo
 | Locked out by two-factor (lost phone and recovery codes) | `docker exec tunerdeck python -m backend.cli reset-2fa admin` |
 | Forgot admin password | `docker exec tunerdeck python -m backend.cli reset-password admin NEWPASS` |
 
+## Home Assistant
+
+[![Add the app to Home Assistant](https://my.home-assistant.io/badges/supervisor_addon.svg)](https://my.home-assistant.io/redirect/supervisor_app/?app=3f6e2cf8_tunerdeck&repository_url=https%3A%2F%2Fgithub.com%2Fmzac%2Fha-apps)
+
+TunerDeck also runs as a Home Assistant app (available once 1.0 is released): options for your HDHomeRun, a sidebar panel through Ingress that signs you in as your Home Assistant user, and the direct port for TVs and VLC. See [docs/home-assistant.md](docs/home-assistant.md).
+
 ## Documentation
 
 - [Architecture](docs/architecture.md): components, streaming pipeline, design decisions
+- [Home Assistant app](docs/home-assistant.md): options, Ingress, sign-in
 - [Deployment](docs/deployment.md): Docker, Compose, Kubernetes, reverse proxies, HTTPS
 - [Configuration](docs/configuration.md): every setting
 - [API](docs/api.md): REST endpoints

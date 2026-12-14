@@ -1,3 +1,5 @@
+import { withBase } from './base'
+
 // Typed fetch client for the TunerDeck API. Auth is an httpOnly cookie, so
 // every request just needs `credentials: 'include'`.
 
@@ -17,7 +19,7 @@ export function setUnauthorizedHandler(fn: (() => void) | null) {
 const AUTH_EXEMPT = ['/api/auth/login', '/api/auth/me', '/api/auth/setup']
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const res = await fetch(path, {
+  const res = await fetch(withBase(path), {
     ...options,
     credentials: 'include',
     headers: { 'Content-Type': 'application/json', ...options.headers },
@@ -313,7 +315,7 @@ export const api = {
   stopChannel: (channel: string) => request(`/api/streams/channel/${encodeURIComponent(channel)}/stop`, json('POST')),
   /** Fire-and-forget stop that survives the page unloading. */
   stopStreamBeacon: (id: string) => {
-    const url = `/api/streams/${id}/stop`
+    const url = withBase(`/api/streams/${id}/stop`)
     if (!navigator.sendBeacon?.(url)) fetch(url, { method: 'POST', credentials: 'include', keepalive: true }).catch(() => {})
   },
 

@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
+  base: './', // relative assets: the server adds <base href> (Home Assistant Ingress serves us under a prefix)
   plugins: [react(), tailwindcss()],
   server: {
     host: true,

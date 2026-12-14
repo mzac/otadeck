@@ -37,6 +37,7 @@ import { copyText } from '../components/Updates'
 import { UpdatesSection } from '../components/Updates'
 import { ConfigTransfer } from '../components/ConfigTransfer'
 import { SignInSection } from '../components/SignIn'
+import { withBase } from '../base'
 
 const QUALITY_LABEL: Record<Quality, string> = { low: 'Low · 360p', medium: 'Medium · 540p', high: 'High · 720p' }
 
@@ -386,7 +387,7 @@ function DeviceSection() {
             </div>
           </div>
           <p className="text-xs text-muted flex items-center gap-1.5">
-            <Lock className="w-3.5 h-3.5" /> Set by the HDHOMERUN_HOST environment variable; change it there to add or remove devices.
+            <Lock className="w-3.5 h-3.5" /> Set by the HDHOMERUN_HOST environment variable or the Home Assistant app options; change it there to add or remove devices.
           </p>
         </div>
       ) : (
@@ -436,7 +437,7 @@ function DeviceSection() {
             </select>
           </div>
         </div>
-        {s.locked.length > 0 && <p className="text-xs text-muted">Greyed-out fields are set by environment variables.</p>}
+        {s.locked.length > 0 && <p className="text-xs text-muted">Greyed-out fields are set by environment variables or the Home Assistant app options.</p>}
         {error && <div className="text-sm text-danger" role="alert">{error}</div>}
         <div className="flex items-center gap-3">
           <button className="btn-primary" disabled={saving}>{saving ? <Loader2 className="w-4 h-4 animate-spin" /> : saved ? <Check className="w-4 h-4" /> : null} Save</button>
@@ -745,7 +746,7 @@ function BackupSection() {
         A backup is a zip with your users, favorites, settings and the sign-in secret (so people stay signed in after a restore).
         Keep it private. TunerDeck also saves a copy by itself before every upgrade that changes the database.
       </p>
-      <a className="btn-primary inline-flex items-center gap-2" href="/api/system/backup" download>
+      <a className="btn-primary inline-flex items-center gap-2" href={withBase('/api/system/backup')} download>
         <Download className="w-4 h-4" /> Download backup
       </a>
       <ConfigTransfer />

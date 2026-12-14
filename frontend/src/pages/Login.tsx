@@ -5,6 +5,7 @@ import { api } from '../api'
 import { useAuth } from '../store/auth'
 import { useTheme } from '../store/theme'
 import { Logo } from '../components/Logo'
+import { withBase } from '../base'
 
 export function LoginPage() {
   const { user, login, loginCode, guestLogin } = useAuth()
@@ -130,7 +131,7 @@ export function LoginPage() {
               <a
                 className="btn-primary w-full py-2.5 justify-center"
                 data-testid="sso-button"
-                href={`/api/auth/oidc/login${ch ? `?ch=${encodeURIComponent(ch)}` : ''}`}
+                href={withBase(`/api/auth/oidc/login${ch ? `?ch=${encodeURIComponent(ch)}` : ''}`)}
               >
                 <KeyRound className="w-4 h-4" /> Sign in with {sso.label}
               </a>

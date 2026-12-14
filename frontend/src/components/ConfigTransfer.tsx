@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { Download, Upload } from 'lucide-react'
+import { withBase } from '../base'
 import { api, ConfigImportResult, ConfigPreview } from '../api'
 
 const fmt = (v: unknown) => (Array.isArray(v) ? v.join(', ') || '(none)' : v === '' || v == null ? '(empty)' : String(v))
@@ -75,7 +76,7 @@ export function ConfigTransfer() {
             {!hashes && <span className="block text-muted text-xs">Without them, imported users get a one-time password.</span>}
           </span>
         </label>
-        <a className="btn-ghost inline-flex items-center gap-2" href={`/api/system/config/export?include_password_hashes=${hashes}`} download>
+        <a className="btn-ghost inline-flex items-center gap-2" href={withBase(`/api/system/config/export?include_password_hashes=${hashes}`)} download>
           <Download className="w-4 h-4" /> Export settings and users
         </a>
       </div>
