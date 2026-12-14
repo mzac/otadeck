@@ -1,12 +1,12 @@
-# TunerDeck — minimal setup.
+# OTADeck — minimal setup.
 #   1. cp .env.example .env   (set HDHOMERUN_HOST, or set it later in the UI)
 #   2. docker compose up -d
 #   3. open http://<this-host>:8080  (login admin/admin, you'll pick a new password)
 services:
-  tunerdeck:
-    image: ghcr.io/mzac/tunerdeck:latest
+  otadeck:
+    image: ghcr.io/mzac/otadeck:latest
     # build: .            # ← uncomment to build from source instead
-    container_name: tunerdeck
+    container_name: otadeck
     restart: unless-stopped
     ports:
       - "8080:8000"
@@ -14,9 +14,11 @@ services:
       - path: .env
         required: false
     volumes:
-      - tunerdeck-data:/data            # users, settings, session secret
+      - otadeck-data:/data            # users, settings, session secret
     tmpfs:
-      - /tmp/tunerdeck-hls:size=512m,uid=1000,gid=1000   # live video segments (RAM)
+      - /tmp/otadeck-hls:size=512m,uid=1000,gid=1000   # live video segments (RAM, counts toward the container's memory)
+    # RAM sizing: ~2 GB covers the default MAX_TRANSCODES=4 plus the segment folder above.
+    # mem_limit: 2g
 
 volumes:
-  tunerdeck-data:
+  otadeck-data:

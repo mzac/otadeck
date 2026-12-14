@@ -1,7 +1,8 @@
-import { FormEvent, useState } from 'react'
+import { FormEvent, useRef, useState } from 'react'
 import { KeyRound } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../store/auth'
+import { useDialog } from '../lib/dialog'
 
 export function ChangePasswordModal({ forced = false, onClose }: { forced?: boolean; onClose?: () => void }) {
   const { user, setUser } = useAuth()
@@ -10,6 +11,8 @@ export function ChangePasswordModal({ forced = false, onClose }: { forced?: bool
   const [confirm, setConfirm] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const box = useRef<HTMLFormElement>(null)
+  useDialog(box, { onClose: forced ? undefined : onClose, lockScroll: true, trap: true })
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -30,10 +33,10 @@ export function ChangePasswordModal({ forced = false, onClose }: { forced?: bool
 
   return (
     <div className="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-4" onClick={() => !forced && onClose?.()}>
-      <form className="card p-5 w-full max-w-sm space-y-4" onSubmit={submit} onClick={(e) => e.stopPropagation()}>
+      <form ref={box} role="dialog" aria-modal="true" aria-labelledby="pw-title" className="card p-5 w-full max-w-sm space-y-4" onSubmit={submit} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-2">
           <KeyRound className="w-5 h-5 text-accent" />
-          <h2 className="font-semibold">{forced ? 'Choose a new password' : 'Change password'}</h2>
+          <h2 id="pw-title" className="font-semibold">{forced ? 'Choose a new password' : 'Change password'}</h2>
         </div>
         {forced && <p className="text-sm text-muted">Your password was set by an administrator or is the default. Pick a new one to continue.</p>}
         <div>

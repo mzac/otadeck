@@ -1,13 +1,19 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: tunerdeck
+  name: otadeck
 data:
   # Your HDHomeRun's LAN IP. Pods must be able to reach it (most CNIs NAT
   # pod traffic to the node IP, which is fine).
   HDHOMERUN_HOST: "192.168.1.100"
-  MAX_STREAMS: "4"
+  # Several devices: "192.168.1.100,192.168.1.101". Optional cap on tuners used: MAX_STREAMS (default: all).
+  # Max concurrent ffmpeg transcodes: "auto" = one per tuner, 0 = unlimited. The Deployment's 2Gi memory
+  # limit fits 4; raise it with more tuners, or set a number here.
+  MAX_TRANSCODES: "4"
   DEFAULT_QUALITY: "medium"
   # Set to "true" when served over HTTPS (ingress with TLS).
   COOKIE_SECURE: "false"
+  # Comma-separated IPs/CIDRs of your ingress controller pods (the pod CIDR), so
+  # X-Forwarded-For is trusted only from them. Empty = never trust it.
+  TRUSTED_PROXIES: ""
   TZ: "America/Montreal"

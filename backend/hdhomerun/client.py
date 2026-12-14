@@ -29,6 +29,11 @@ class DeviceError(Exception):
     """The HDHomeRun could not be reached or returned garbage."""
 
 
+_CACHE_MAX_ENTRIES = 200
+_GUIDE_PAST = 86400
+_GUIDE_FUTURE = 14 * 86400
+
+
 @dataclass
 class _CacheEntry:
     value: object
@@ -42,6 +47,7 @@ class HDHomeRunClient:
     # Injected in tests (httpx.MockTransport).
     transport: httpx.AsyncBaseTransport | None = None
     _cache: dict[str, _CacheEntry] = field(default_factory=dict)
+    _was_scanning: bool = False
 
     @property
     def base_url(self) -> str:
@@ -57,7 +63,12 @@ class HDHomeRunClient:
         return None
 
     def _store(self, key: str, value: object, ttl: float) -> None:
-        self._cache[key] = _CacheEntry(value, time.monotonic() + ttl)
+        now = time.monotonic()
+        for k in [k for k, e in self._cache.items() if e.expires <= now]:
+            del self._cache[k]
+        self._cache[key] = _CacheEntry(value, now + ttl)
+        while len(self._cache) > _CACHE_MAX_ENTRIES:
+            del self._cache[next(iter(self._cache))]  # oldest inserted
 
     async def _get_json(self, path: str) -> object:
         if not self.host:
@@ -97,7 +108,14 @@ class HDHomeRunClient:
 
     async def lineup_status(self) -> dict:
         data = await self._get_json("/lineup_status.json")
-        return data if isinstance(data, dict) else {}
+        status = data if isinstance(data, dict) else {}
+        # The channel list changes during a scan: drop the cached lineup while it
+        # runs, and once more when it finishes so the final list is fetched.
+        scanning = bool(status.get("ScanInProgress"))
+        if scanning or self._was_scanning:
+            self._cache.pop("lineup", None)
+        self._was_scanning = scanning
+        return status
 
     async def tuners(self) -> list[dict]:
         data = await self._get_json("/status.json")
@@ -115,6 +133,20 @@ class HDHomeRunClient:
             out.append({"number": num, **item})
         return out
 
+    async def tuners_free(self) -> int | None:
+        """Tuners the device reports as idle (TVs and other apps count as busy), or None if unknown.
+
+        Cached for a few seconds: the header polls this."""
+        if (hit := self._cached("tuners_free")) is not None:
+            return hit[0]  # type: ignore[index]
+        try:
+            tuners = await self.tuners()
+        except DeviceError:
+            tuners = []
+        free = sum(1 for t in tuners if set(t) <= {"Resource", "number"}) if tuners else None
+        self._store("tuners_free", [free], 3)
+        return free
+
     async def start_scan(self) -> None:
         if not self.host:
             raise DeviceError("No HDHomeRun configured")
@@ -128,6 +160,19 @@ class HDHomeRunClient:
             raise DeviceError(f"Scan failed: {exc}") from exc
         self._cache.pop("lineup", None)
 
+    async def install_firmware(self) -> None:
+        """Same as the device page's "Install and Reboot" button. The tuner
+        reboots: every stream, including other apps', stops for about a minute."""
+        if not self.host:
+            raise DeviceError("No HDHomeRun configured")
+        try:
+            async with self._client() as client:
+                resp = await client.post(f"{self.base_url}/system.post", params={"upgrade": "install"})
+                resp.raise_for_status()
+        except httpx.HTTPError as exc:
+            raise DeviceError(f"Firmware install failed: {exc}") from exc
+        self._cache.clear()
+
     # ── Guide ─────────────────────────────────────────────────────────────────
 
     async def guide(self, start: int | None = None) -> dict:
@@ -136,6 +181,9 @@ class HDHomeRunClient:
         Never raises — a cloud outage must not break live TV.
         Responses are cached per 30-minute bucket of `start`.
         """
+        if start:
+            now = int(time.time())
+            start = max(now - _GUIDE_PAST, min(now + _GUIDE_FUTURE, start))
         bucket = (start // 1800) if start else 0
         key = f"guide:{bucket}"
         if (hit := self._cached(key)) is not None:
@@ -165,6 +213,38 @@ class HDHomeRunClient:
         result = {"guide": data if isinstance(data, list) else []}
         self._store(key, result, config.GUIDE_CACHE_SECONDS)
         return result
+
+    async def guide_range(self, hours: int = 24, max_requests: int = 8) -> list[dict]:
+        """Guide covering roughly the next `hours`, merged from several calls.
+
+        SiliconDust returns a few hours per request; follow it forward from the
+        latest end time. Used for the XMLTV export. Never raises.
+        """
+        first = await self.guide()
+        channels: dict[str, dict] = {}
+        for ch in first.get("guide", []):
+            channels[str(ch.get("GuideNumber"))] = {**ch, "Guide": list(ch.get("Guide") or [])}
+        target = int(time.time()) + hours * 3600
+        for _ in range(max_requests - 1):
+            ends = [p.get("EndTime", 0) for ch in channels.values() for p in ch["Guide"]]
+            latest = max(ends, default=0)
+            if not latest or latest >= target:
+                break
+            more = await self.guide(start=latest - 1800)
+            added = 0
+            for ch in more.get("guide", []):
+                existing = channels.get(str(ch.get("GuideNumber")))
+                if existing is None:
+                    continue
+                seen = {p.get("StartTime") for p in existing["Guide"]}
+                fresh = [p for p in ch.get("Guide") or [] if p.get("StartTime") not in seen]
+                existing["Guide"].extend(fresh)
+                added += len(fresh)
+            if not added:
+                break
+        for ch in channels.values():
+            ch["Guide"].sort(key=lambda p: p.get("StartTime", 0))
+        return list(channels.values())
 
 
 async def cloud_discover(transport: httpx.AsyncBaseTransport | None = None) -> list[dict]:

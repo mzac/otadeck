@@ -1,7 +1,7 @@
 # kubectl apply -k deploy/kubernetes
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-namespace: tunerdeck
+namespace: otadeck
 resources:
   - namespace.yaml
   - configmap.yaml
@@ -10,5 +10,5 @@ resources:
   - service.yaml
   # - ingress.yaml        # uncomment after editing the hostname
 images:
-  - name: ghcr.io/mzac/tunerdeck
+  - name: ghcr.io/mzac/otadeck
     newTag: latest

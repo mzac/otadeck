@@ -1,22 +1,24 @@
 # Add to a stack that already runs Traefik with a "websecure" entrypoint
 # and a "letsencrypt" certificate resolver.
 services:
-  tunerdeck:
-    image: ghcr.io/mzac/tunerdeck:latest
+  otadeck:
+    image: ghcr.io/mzac/otadeck:latest
     restart: unless-stopped
     environment:
       HDHOMERUN_HOST: 192.168.1.100
       COOKIE_SECURE: "true"
+      # Believe X-Forwarded-For only from the proxy (Docker networks live in 172.16.0.0/12).
+      TRUSTED_PROXIES: 172.16.0.0/12
     volumes:
-      - tunerdeck-data:/data
+      - otadeck-data:/data
     tmpfs:
-      - /tmp/tunerdeck-hls:size=512m,uid=1000,gid=1000
+      - /tmp/otadeck-hls:size=512m,uid=1000,gid=1000
     labels:
       traefik.enable: "true"
-      traefik.http.routers.tunerdeck.rule: Host(`tv.example.com`)
-      traefik.http.routers.tunerdeck.entrypoints: websecure
-      traefik.http.routers.tunerdeck.tls.certresolver: letsencrypt
-      traefik.http.services.tunerdeck.loadbalancer.server.port: "8000"
+      traefik.http.routers.otadeck.rule: Host(`tv.example.com`)
+      traefik.http.routers.otadeck.entrypoints: websecure
+      traefik.http.routers.otadeck.tls.certresolver: letsencrypt
+      traefik.http.services.otadeck.loadbalancer.server.port: "8000"
 
 volumes:
-  tunerdeck-data:
+  otadeck-data:

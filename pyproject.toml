@@ -1,5 +1,5 @@
 [project]
-name = "tunerdeck"
+name = "otadeck"
 description = "Watch live TV from your HDHomeRun in any browser"
 requires-python = ">=3.13"
 license = "MIT"

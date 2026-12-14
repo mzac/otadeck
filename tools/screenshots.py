@@ -1,4 +1,4 @@
-"""Drive TunerDeck in a real browser and capture the README screenshots.
+"""Drive OTADeck in a real browser and capture the README screenshots.
 
 Also acts as an end-to-end smoke test: it fails if a stream never reaches
 the "playing" state.
@@ -80,13 +80,14 @@ def main() -> None:
         login(page, args.url, args.user, args.password, args.new_password)
         password = args.new_password or args.password
 
-        page.evaluate("() => localStorage.removeItem('td-watch')")
+        page.evaluate("() => { localStorage.removeItem('td-watch'); sessionStorage.removeItem('td-watch') }")
         page.reload()
-        page.locator("aside >> text=NEWS 5").wait_for()
-        page.screenshot(path=out / "empty.png")
+        page.locator("[data-testid=channel-grid] >> text=NEWS 5").wait_for()
+        page.screenshot(path=out / "grid.png")  # the "What's on now" grid
 
-        # Single channel
-        page.locator("aside li", has_text="NEWS 5").locator("button").first.click()
+        # Single channel: tap its box
+        page.locator("[data-testid=channel-card][data-channel='5.1']").locator("button").first.click()
+        page.locator("aside li", has_text="NEWS 5").wait_for()
         wait_playing(page, 1)
         page.mouse.move(500, 400)
         time.sleep(1)
@@ -100,15 +101,59 @@ def main() -> None:
         time.sleep(2)
         page.screenshot(path=out / "watch-quad.png")
 
+        # Gear menu on the second tile
+        tile2 = page.locator("[role=group]").nth(1)
+        tile2.hover()
+        tile2.get_by_role("button", name="Settings").click()
+        page.get_by_role("menu").first.wait_for()
+        time.sleep(0.5)
+        page.screenshot(path=out / "watch-menu.png")
+        page.keyboard.press("Escape")
+
         page.click("nav:visible >> text=Guide")
         page.locator("text=Morning Report").first.wait_for()
         time.sleep(1)
         page.screenshot(path=out / "guide.png")
+        # Details dialog with the show picture
+        page.locator("button:has(span:text-is('Morning Report'))").first.click()
+        page.get_by_test_id("detail-art").wait_for()
+        time.sleep(0.5)
+        page.screenshot(path=out / "guide-details.png")
+        page.keyboard.press("Escape")
 
         page.click("nav:visible >> text=Settings")
-        page.locator("text=Active streams").wait_for()
+        page.locator("aside >> text=HDHomeRun").click()  # Settings → Admin → HDHomeRun
+        page.locator("text=IP address or hostname").wait_for()
         time.sleep(6)  # tuner status poll
-        page.screenshot(path=out / "settings.png", full_page=True)
+        page.screenshot(path=out / "settings.png")
+        page.goto(f"{args.url}/settings/appearance")
+        page.locator("text=Retro TV").first.wait_for()
+        time.sleep(1)
+        page.screenshot(path=out / "settings-appearance.png")
+        page.go_back()
+
+        # Backup (admin): the download is a zip
+        page.locator("aside >> text=Backup").click()
+        with page.expect_download() as dl:
+            page.click("text=Download backup")
+        assert dl.value.suggested_filename.endswith(".zip"), dl.value.suggested_filename
+
+        # Other apps: create links, show the M3U/XMLTV section
+        page.locator("aside >> text=Other apps").click()
+        create = page.locator("button:has-text('Create my links')")
+        links = page.locator("text=All channels (M3U playlist)")
+        create.or_(links).first.wait_for()  # the section loads its state first
+        if create.count():  # on a second run against the same instance the links already exist
+            create.click()
+        page.locator("text=All channels (M3U playlist)").wait_for()
+        page.click("text=Link for a single channel")
+        time.sleep(0.5)
+        page.screenshot(path=out / "settings-apps.png")
+
+        # Help
+        page.click("nav:visible >> text=Help")
+        page.locator("text=Getting started").first.wait_for()
+        page.screenshot(path=out / "help.png")
 
         # Light theme
         page.click("nav:visible >> text=Watch")
@@ -117,10 +162,45 @@ def main() -> None:
         page.mouse.move(400, 300)
         time.sleep(2)
         page.screenshot(path=out / "watch-quad-light.png")
+        page.click("nav:visible >> text=Guide")
+        page.locator("text=Morning Report").first.wait_for()
+        time.sleep(1)
+        page.screenshot(path=out / "guide-light.png")
+        page.click("nav:visible >> text=Watch")
         page.get_by_label("Toggle theme").click()
 
+        # Retro TV mode: one tile, caught while the green channel number is still on screen (3 s).
+        page.evaluate("() => { localStorage.setItem('td-retro', '1'); localStorage.setItem('td-retro-knobs', '1'); localStorage.removeItem('td-watch'); sessionStorage.removeItem('td-watch') }")
+        page.reload()
+        page.locator("[data-testid=channel-card]", has_text="KDEV-HD").locator("button").first.click()
+        deadline = time.time() + 40
+        while time.time() < deadline and not page.evaluate(
+            "() => [...document.querySelectorAll('video')].some(v => v.readyState >= 3 && v.currentTime > 0.2)"
+        ):
+            time.sleep(0.1)
+        page.mouse.move(500, 400)
+        page.screenshot(path=out / "retro.png")
+        # Retro TV with the front-panel knobs (fullscreen)
+        page.get_by_label("Fullscreen").click()
+        page.get_by_test_id("tv-knobs").wait_for(timeout=5000)
+        page.mouse.move(700, 450)
+        time.sleep(1)
+        page.screenshot(path=out / "retro-knobs.png")
+        page.keyboard.press("Escape")
+        page.evaluate("() => { localStorage.removeItem('td-retro'); localStorage.removeItem('td-retro-knobs') }")
+
         # Free the tuners before the phone session.
-        page.evaluate("() => localStorage.removeItem('td-watch')")
+        page.evaluate("() => { localStorage.removeItem('td-watch'); sessionStorage.removeItem('td-watch') }")
+        # The page can re-open tiles while it reloads and never says goodbye when it navigates away, which
+        # would hold tuners for ~30 s and starve the phone session: stop whatever is left, wait for idle.
+        deadline = time.time() + 30
+        while time.time() < deadline:
+            state = ctx.request.get(f"{args.url}/api/streams").json()
+            for st in state.get("streams", []):
+                ctx.request.delete(f"{args.url}/api/streams/{st['id']}")
+            if not state.get("streams") and not state.get("tuners_in_use"):
+                break
+            time.sleep(1)
         page.goto("about:blank")
         ctx.close()
         time.sleep(2)
@@ -132,14 +212,13 @@ def main() -> None:
         )
         page = phone.new_page()
         login(page, args.url, args.user, password, None)
-        page.evaluate("() => localStorage.removeItem('td-watch')")
+        page.evaluate("() => { localStorage.removeItem('td-watch'); sessionStorage.removeItem('td-watch') }")
         page.reload()
-        page.click("text=Browse channels")
-        sheet = page.locator("div.rounded-t-2xl")
-        sheet.locator("text=NEWS 5").wait_for()
+        page.locator("[data-testid=channel-card]", has_text="NEWS 5").wait_for()
         time.sleep(0.5)
-        page.screenshot(path=out / "mobile-channels.png")
-        sheet.locator("li", has_text="SPORTS 9").locator("button").first.click()
+        page.screenshot(path=out / "mobile-channels.png")  # the grid, one column
+        page.locator("[data-testid=channel-card]", has_text="SPORTS 9").locator("button").first.click()
+        sheet = page.locator("div.rounded-t-2xl")
         wait_playing(page, 1)
         page.click("button:has-text('Channels')")
         sheet.locator("li", has_text="WTST-HD").get_by_label("Open in a new tile").click()
@@ -151,7 +230,7 @@ def main() -> None:
         page.locator("text=Morning Report").first.wait_for()
         time.sleep(1)
         page.screenshot(path=out / "mobile-guide.png")
-        page.evaluate("() => localStorage.removeItem('td-watch')")
+        page.evaluate("() => { localStorage.removeItem('td-watch'); sessionStorage.removeItem('td-watch') }")
         page.goto("about:blank")
         phone.close()
         browser.close()

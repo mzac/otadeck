@@ -10,7 +10,7 @@ RUN npm run build            # → /app/static
 FROM python:3.15-slim AS runtime
 
 ARG VERSION=dev
-LABEL org.opencontainers.image.title="TunerDeck" \
+LABEL org.opencontainers.image.title="OTADeck" \
       org.opencontainers.image.description="Watch live TV from your HDHomeRun in any browser" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.version="${VERSION}"
@@ -26,23 +26,27 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ ./backend/
 COPY --from=frontend /app/static ./static/
 
-RUN useradd --uid 1000 --create-home tunerdeck \
+RUN useradd --uid 1000 --create-home otadeck \
     && mkdir -p /data \
-    && chown tunerdeck:tunerdeck /data
+    && chown otadeck:otadeck /data
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
-ENV TUNERDECK_VERSION=${VERSION} \
+ENV OTADECK_VERSION=${VERSION} \
+    PUID=1000 \
+    PGID=1000 \
     DATA_DIR=/data \
-    HLS_DIR=/tmp/tunerdeck-hls \
+    HLS_DIR=/tmp/otadeck-hls \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
 
-USER tunerdeck
+# No USER here: the entrypoint fixes /data ownership, then drops to PUID:PGID.
 VOLUME ["/data"]
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4).status == 200 else 1)"
 
+# Proxy headers are handled by the app itself (TRUSTED_PROXIES), so uvicorn's own is off.
 # tini reaps ffmpeg children and forwards signals so streams stop cleanly.
-ENTRYPOINT ["/usr/bin/tini", "--"]
-CMD ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/docker-entrypoint.sh"]
+CMD ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers"]

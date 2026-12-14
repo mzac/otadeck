@@ -38,8 +38,8 @@ async def test_last_admin_protected(client):
     await login(client)
     me = (await client.get("/api/auth/me")).json()
     r = await client.put(f"/api/users/{me['id']}", json={"role": "viewer"})
-    assert r.status_code == 400
-    assert (await client.delete(f"/api/users/{me['id']}")).status_code == 400
+    assert r.status_code == 409
+    assert (await client.delete(f"/api/users/{me['id']}")).status_code == 409
 
 
 async def test_disabled_user_cannot_login(client):
@@ -57,7 +57,7 @@ async def test_settings_save_and_clamp(client):
     body = r.json()
     assert body["hdhomerun_host"] == "10.0.0.5"
     assert body["default_quality"] == "high"
-    assert (await client.put("/api/settings", json={"max_streams": 9})).status_code == 422
+    assert (await client.put("/api/settings", json={"max_streams": 99})).status_code == 422
 
 
 async def test_env_override_locks_field(client, monkeypatch):

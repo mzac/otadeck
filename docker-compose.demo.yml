@@ -1,10 +1,10 @@
-# Try TunerDeck without an HDHomeRun: a fake tuner with 8 test-pattern
+# Try OTADeck without an HDHomeRun: a fake tuner with 8 test-pattern
 # channels, 4 tuners and a generated guide.
 #
 #   docker compose -f docker-compose.demo.yml up --build
 #   open http://localhost:8080   (admin / admin)
 services:
-  tunerdeck:
+  otadeck:
     build: .
     ports:
       - "8080:8000"
@@ -13,7 +13,7 @@ services:
       HDHOMERUN_PORT: "5004"
       GUIDE_URL: http://fake-hdhomerun:5004/api/guide
     tmpfs:
-      - /tmp/tunerdeck-hls:size=512m,uid=1000,gid=1000
+      - /tmp/otadeck-hls:size=512m,uid=1000,gid=1000
     depends_on:
       - fake-hdhomerun
 
