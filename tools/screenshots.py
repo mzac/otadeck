@@ -143,6 +143,19 @@ def main() -> None:
         page.screenshot(path=out / "watch-quad-light.png")
         page.get_by_label("Toggle theme").click()
 
+        # Retro TV mode: one tile, caught while the green channel number is still on screen (3 s).
+        page.evaluate("() => { localStorage.setItem('td-retro', '1'); localStorage.removeItem('td-watch'); sessionStorage.removeItem('td-watch') }")
+        page.reload()
+        page.locator("aside li", has_text="KDEV-HD").locator("button").first.click()
+        deadline = time.time() + 40
+        while time.time() < deadline and not page.evaluate(
+            "() => [...document.querySelectorAll('video')].some(v => v.readyState >= 3 && v.currentTime > 0.2)"
+        ):
+            time.sleep(0.1)
+        page.mouse.move(500, 400)
+        page.screenshot(path=out / "retro.png")
+        page.evaluate("() => localStorage.removeItem('td-retro')")
+
         # Free the tuners before the phone session.
         page.evaluate("() => { localStorage.removeItem('td-watch'); sessionStorage.removeItem('td-watch') }")
         page.goto("about:blank")

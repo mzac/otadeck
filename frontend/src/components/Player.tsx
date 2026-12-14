@@ -8,6 +8,8 @@ import { ChannelLogo } from './ChannelLogo'
 import { CaptionOverlay } from './CaptionOverlay'
 import { ignoreKey } from '../lib/keys'
 import { FragSample, StatsOverlay } from './StatsOverlay'
+import { useRetro } from '../store/theme'
+import { RetroEffect } from './RetroEffect'
 
 // Streams this tab owns — stopped with sendBeacon if the tab is closed so
 // tuners are freed immediately instead of after the idle timeout.
@@ -69,6 +71,7 @@ const sessionClaimants = new Set<() => void>()
 
 export function Player({ channel, channelName, guide, quality, captions, audible, selected, soundOn, compact, onSelect, onUnmute, onMuteToggle, onClose }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null)
+  const retro = useRetro((s) => s.retro)
   const boxRef = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<Status>('starting')
   const [error, setError] = useState<string | null>(null)
@@ -528,7 +531,11 @@ export function Player({ channel, channelName, guide, quality, captions, audible
       onClick={() => { onSelect(); poke() }}
       onDoubleClick={fullscreen}
     >
-      <video ref={videoRef} className="absolute inset-0 w-full h-full object-contain" playsInline autoPlay muted />
+      {/* Same element tree in both modes, so switching Retro TV on or off never remounts the <video>. */}
+      <div className={retro ? 'retro-screen' : 'absolute inset-0'} data-testid={retro ? 'retro-screen' : undefined}>
+        <video ref={videoRef} className={`absolute inset-0 w-full h-full ${retro ? 'object-cover' : 'object-contain'}`} playsInline autoPlay muted />
+        {retro && <RetroEffect channel={channel} />}
+      </div>
       <CaptionOverlay videoRef={videoRef} boxRef={boxRef} enabled={ccOn && status === 'playing'} lifted={show} />
 
       {status === 'starting' && (

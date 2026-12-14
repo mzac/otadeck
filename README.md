@@ -30,7 +30,11 @@
 - **Guest access.** Optional (admins switch it on in Settings → Users): the sign-in page gets a *Watch as guest* button for visitors who need no account. Guests can watch and set device preferences, but get no playlists, settings or device info, use a limited number of tuners and always leave one free for the family; if a family member needs a tuner, a guest's channel yields.
 - **Two-factor sign-in.** Optional authenticator-app codes (TOTP) for password accounts, with recovery codes; admins can require it for admins and reset it for users. Lost everything? `python -m backend.cli reset-2fa <user>`.
 - **Accounts.** Every viewer signs in. *Admins* manage the tuners and users; *viewers* just watch. Admins can use **View as viewer / guest** to see what others see, and can't lock themselves (or the last admin) out.
-- **Favorites, search, dark/light theme**, and "Add to Home Screen" on phones. Star channels in the list or the guide; favorites follow your account, while quality, captions and theme are remembered per device.
+- **Favorites, search, dark/light/match-device theme**, and "Add to Home Screen" on phones. Star channels in the list or the guide; favorites follow your account, while quality, captions and theme are remembered per device.
+- **Retro TV mode.** Optional, per device (Settings → Appearance): pictures on an old 4:3 tube screen with scanlines, grain and a green channel number in the corner, like old Sony TVs. Pure CSS, no extra CPU.
+
+  <img src="docs/images/retro.png" alt="Retro TV mode: 4:3 picture with scanlines and a green channel number" width="600">
+
 - **Watch away from home.** Connected to your home network over a VPN (Tailscale, WireGuard, your router's VPN), your phone or laptop gets your home TV anywhere, in the browser. See [Watch away from home](#watch-away-from-home).
 - **Use it in other apps.** Personal M3U playlists (all channels or favorites), an XMLTV guide and per-channel links for VLC, Kodi, TiviMate, Jellyfin and other IPTV players. Choose original quality (no CPU) or a smaller transcode.
 - **Update notices.** Admins see when a new TunerDeck release or HDHomeRun firmware is out, and can install the firmware from TunerDeck.
@@ -278,6 +282,7 @@ less at `low` or with `FFMPEG_PRESET=ultrafast`. Bandwidth to each viewer is abo
 ## Credits
 
 TunerDeck grew out of the HDHomeRun plugin in [UHLD](https://github.com/mzac/uhld) and shares its stack and look.
+The Retro TV channel number uses the [VT323](https://fonts.google.com/specimen/VT323) font by Peter Hull, under the SIL Open Font License (`frontend/src/fonts/VT323-OFL.txt`).
 HDHomeRun is a trademark of SiliconDust USA Inc. This project is not affiliated with or endorsed by SiliconDust.
 
 ## License

@@ -1,29 +1,66 @@
 import { create } from 'zustand'
 
+/** What the user picked. "system" follows the device (prefers-color-scheme) live. */
+export type ThemeMode = 'dark' | 'light' | 'system'
 type Theme = 'dark' | 'light'
 
-function read(): Theme {
+const query = () => window.matchMedia?.('(prefers-color-scheme: light)')
+const systemTheme = (): Theme => (query()?.matches ? 'light' : 'dark')
+
+function read(): ThemeMode {
   try {
     const t = localStorage.getItem('td-theme')
-    if (t === 'dark' || t === 'light') return t
+    if (t === 'dark' || t === 'light' || t === 'system') return t
   } catch { /* storage blocked */ }
-  return window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
+  return 'system'
 }
+
+const resolve = (mode: ThemeMode): Theme => (mode === 'system' ? systemTheme() : mode)
 
 function apply(theme: Theme) {
   document.documentElement.classList.toggle('light', theme === 'light')
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#ffffff' : '#0f1117')
 }
 
-const initial = read()
+const initialMode = read()
+const initial = resolve(initialMode)
 apply(initial)
 
-export const useTheme = create<{ theme: Theme; toggle: () => void }>((set, get) => ({
+interface ThemeState {
+  mode: ThemeMode
+  /** The theme actually shown. */
+  theme: Theme
+  setMode: (mode: ThemeMode) => void
+  /** Header button: flip the shown theme (becomes an explicit choice). */
+  toggle: () => void
+}
+
+export const useTheme = create<ThemeState>((set, get) => ({
+  mode: initialMode,
   theme: initial,
-  toggle: () => {
-    const next: Theme = get().theme === 'dark' ? 'light' : 'dark'
-    apply(next)
-    try { localStorage.setItem('td-theme', next) } catch { /* ignore */ }
-    set({ theme: next })
+  setMode: (mode) => {
+    const theme = resolve(mode)
+    apply(theme)
+    try { localStorage.setItem('td-theme', mode) } catch { /* ignore */ }
+    set({ mode, theme })
+  },
+  toggle: () => get().setMode(get().theme === 'dark' ? 'light' : 'dark'),
+}))
+
+// Match device: follow the OS live.
+query()?.addEventListener?.('change', () => {
+  const { mode } = useTheme.getState()
+  if (mode !== 'system') return
+  const theme = systemTheme()
+  apply(theme)
+  useTheme.setState({ theme })
+})
+
+/** Retro TV look on player tiles. Per device, off by default. */
+export const useRetro = create<{ retro: boolean; setRetro: (on: boolean) => void }>((set) => ({
+  retro: (() => { try { return localStorage.getItem('td-retro') === '1' } catch { return false } })(),
+  setRetro: (on) => {
+    try { localStorage.setItem('td-retro', on ? '1' : '0') } catch { /* ignore */ }
+    set({ retro: on })
   },
 }))

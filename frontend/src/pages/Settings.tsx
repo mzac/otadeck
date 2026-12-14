@@ -30,7 +30,7 @@ import { api, DeviceInfo, Permission, ViewAsRole, LineupStatus, ManagedUser, Pro
 import { useAuth } from '../store/auth'
 import { useTv } from '../store/tv'
 import { CaptionMode, useWatch } from '../store/watch'
-import { useTheme } from '../store/theme'
+import { ThemeMode, useRetro, useTheme } from '../store/theme'
 import { ChangePasswordModal } from '../components/ChangePasswordModal'
 import { TwoFactorPanel } from '../components/TwoFactor'
 import { ExternalAppsSection } from '../components/ExternalApps'
@@ -57,9 +57,9 @@ interface MenuItem {
 
 const MENU: MenuItem[] = [
   { id: 'account', group: 'general', label: 'Account', description: 'Password, two-factor, sign out', icon: UserRound, permission: 'account', render: () => <AccountSection /> },
-  { id: 'playback', group: 'general', label: 'Playback', description: 'Quality and captions on this device', icon: MonitorPlay, permission: 'preferences', render: () => <PlaybackSection /> },
-  { id: 'appearance', group: 'general', label: 'Appearance', description: 'Light or dark theme on this device', icon: Palette, permission: 'preferences', render: () => <AppearanceSection /> },
+  { id: 'appearance', group: 'general', label: 'Appearance', description: 'Theme and Retro TV look on this device', icon: Palette, permission: 'preferences', render: () => <AppearanceSection /> },
   { id: 'apps', group: 'general', label: 'Other apps', description: 'Links for VLC, Kodi, TiviMate…', icon: ListVideo, permission: 'playlists', render: () => <ExternalAppsSection /> },
+  { id: 'playback', group: 'general', label: 'Playback', description: 'Quality and captions on this device', icon: MonitorPlay, permission: 'preferences', render: () => <PlaybackSection /> },
   { id: 'updates', group: 'general', label: 'Updates', description: 'TunerDeck version and tuner firmware', icon: ArrowUpCircle, permission: 'device_info', render: () => <UpdatesSection /> },
   { id: 'backup', group: 'admin', label: 'Backup', description: 'Download your data, restore', icon: Archive, permission: 'admin', render: () => <BackupSection /> },
   { id: 'device', group: 'admin', label: 'HDHomeRun', description: 'Tuner, channels, signal', icon: Tv, permission: 'admin', render: () => <DeviceSection /> },
@@ -259,16 +259,27 @@ function PlaybackSection() {
 }
 
 function AppearanceSection() {
-  const { theme, toggle } = useTheme()
+  const { mode, setMode } = useTheme()
+  const { retro, setRetro } = useRetro()
   return (
     <Section title="Appearance on this device">
       <div>
         <label className="label" htmlFor="theme">Theme</label>
-        <select id="theme" className="input" value={theme} onChange={(e) => e.target.value !== theme && toggle()}>
+        <select id="theme" className="input" value={mode} onChange={(e) => setMode(e.target.value as ThemeMode)}>
           <option value="dark">Dark</option>
           <option value="light">Light</option>
+          <option value="system">Match device</option>
         </select>
-        <p className="text-xs text-muted mt-1">Remembered on this device only.</p>
+        <p className="text-xs text-muted mt-1">Match device follows your phone or computer's light/dark setting, also when it changes. Remembered on this device only.</p>
+      </div>
+      <div>
+        <label className="flex items-center gap-2 text-sm cursor-pointer">
+          <input id="retro" type="checkbox" className="w-4 h-4 accent-accent" checked={retro} onChange={(e) => setRetro(e.target.checked)} />
+          Retro TV mode
+        </label>
+        <p className="text-xs text-muted mt-1">
+          Shows the picture on an old-style 4:3 tube screen with scanlines and grain, plus a green channel number in the corner when a channel starts, like old Sony TVs. Only changes how it looks; remembered on this device only.
+        </p>
       </div>
     </Section>
   )

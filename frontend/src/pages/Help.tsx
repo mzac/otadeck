@@ -77,7 +77,7 @@ const TOPICS: Topic[] = [
     id: 'watch',
     title: 'Watching TV',
     icon: MonitorPlay,
-    keywords: 'play tile multi four 4 grid sound audio mute unmute pause resume live go live stop fullscreen quality data',
+    keywords: 'play tile multi four 4 grid sound audio mute unmute pause resume live go live stop fullscreen quality data theme dark light retro crt tv appearance',
     body: (
       <div className="space-y-4">
         <Q q="Change channel">Tap another channel in the list. It replaces the highlighted tile.</Q>
@@ -105,6 +105,18 @@ const TOPICS: Topic[] = [
           If you turn captions on and the channel has none, TunerDeck tells you. Not every show has captions.
         </Q>
         <Q q="Fullscreen">Double-click the picture, or tap ⛶.</Q>
+        <Q q="Dark, light or match my device">
+          <Link className="text-accent hover:underline" to="/settings/appearance">Settings → Appearance</Link> → <i>Theme</i>.
+          <Key>Match device</Key> switches between light and dark by itself when your phone or computer does (for example at
+          sunset). The sun/moon button at the top still flips it, and then keeps your choice. It is remembered on each device.
+        </Q>
+        <Q q="Retro TV mode">
+          For fun: <Link className="text-accent hover:underline" to="/settings/appearance">Settings → Appearance</Link> →{' '}
+          <i>Retro TV mode</i> shows each picture on an old 4:3 tube TV, cropped to fit, with scanlines and a little grain. When a
+          tile starts or changes channel you get a short burst of static and a green channel number in the corner for a few
+          seconds, like old Sony sets. Captions and buttons stay sharp on top. It is off by default, remembered per device, and
+          the grain stops moving if your device asks for reduced motion.
+        </Q>
         <Q q="Use less data on mobile">
           <Link className="text-accent hover:underline" to="/settings/playback">Settings → Playback</Link> →{' '}
           <i>Low · 360p</i>.
@@ -127,7 +139,7 @@ const TOPICS: Topic[] = [
           Tap ☆ next to a channel, in the Guide or the channel list, to make it a favorite. Turn on the{' '}
           <Key>★ Favorites</Key> filter to show only those channels; it applies to both the Guide and the channel list.
           Favorites belong to your account, so they follow you to every device. Other choices, such as video quality, captions, the
-          ★ Favorites filter and the theme, are remembered separately on each device.
+          ★ Favorites filter and the theme and Retro TV mode, are remembered separately on each device.
         </Q>
         <Q q="Search">The channel list's search box finds channel numbers, names and shows that are on now.</Q>
       </div>
