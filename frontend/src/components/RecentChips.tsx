@@ -63,7 +63,7 @@ export function RecentChips() {
         {list.map((c) => (
           <div key={c.GuideNumber} data-testid="recent-chip" data-channel={c.GuideNumber} className="group relative max-w-full">
             <button className="btn-ghost py-1.5 px-3 text-sm gap-2 max-w-full" onClick={() => tune(c.GuideNumber)} title={`Watch ${c.GuideName}`}>
-              <ChannelLogo src={guideMap.get(c.GuideNumber)?.ImageURL} size="sm" />
+              <ChannelLogo src={guideMap.get(c.GuideNumber)?.ImageURL} size="sm" name={c.GuideName} />
               <span className="text-muted">{c.GuideNumber}</span>
               <span className="truncate">{c.GuideName}</span>
             </button>

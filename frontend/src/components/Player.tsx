@@ -751,6 +751,7 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
   const tvSound = soundsOn && audible && soundOn
   const tv = useTvTrouble({ boxRef, retro, level: trouble, reduced, playing: status === 'playing', index, flash, wake: poke, sound: tvSound })
   const [chip, setChip] = useState(false)
+  const [knobsH, setKnobsH] = useState(0)
   useEffect(() => {
     if (Date.now() > reFullscreenUntil) return
     reFullscreenUntil = 0
@@ -1023,10 +1024,11 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
           onWhack={tv.whack}
           onClick={poke}
           onTick={knobTick}
+          onHeight={setKnobsH}
         />
       )}
       {retro && tv.fault && !showKnobs && (
-        <div className="absolute left-2 top-12 z-30 flex flex-col items-start gap-1" onClick={(e) => e.stopPropagation()}>
+        <div className="absolute left-2 bottom-14 z-30 flex flex-col-reverse items-start gap-1" onClick={(e) => e.stopPropagation()}>
           <button
             type="button"
             data-testid="fix-tv-chip"
@@ -1056,6 +1058,7 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
 
       {/* Bottom controls */}
       <div
+        style={showKnobs && knobsH ? { bottom: knobsH } : undefined}
         className={`absolute inset-x-0 bottom-0 p-2 flex items-center gap-1 bg-gradient-to-t from-black/70 to-transparent transition-opacity duration-300 ${
           show ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}

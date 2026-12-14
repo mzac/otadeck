@@ -212,7 +212,7 @@ export function GuidePage() {
                     aria-description={dim['aria-description']}
                     data-live-dimmed={info.dimmed || undefined}
                   >
-                    {!narrow && <ChannelLogo src={g.ImageURL} />}
+                    {!narrow && <ChannelLogo src={g.ImageURL} name={g.GuideName} />}
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span className="font-mono text-[10px] text-muted">{g.GuideNumber}</span>

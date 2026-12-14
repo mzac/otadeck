@@ -46,7 +46,7 @@ export function ChannelList({ onPicked }: { onPicked?: () => void }) {
               <Star className={`w-3.5 h-3.5 ${favOnly ? 'fill-current' : ''}`} /> Favorites
             </button>
           )}
-          <span className="text-muted ml-auto">{list.length} channels</span>
+          <span className="text-muted ml-auto">{list.length} {list.length === 1 ? 'channel' : 'channels'}</span>
         </div>
       </div>
 
@@ -67,7 +67,7 @@ export function ChannelList({ onPicked }: { onPicked?: () => void }) {
                 disabled={!!c.DRM}
                 title={c.DRM ? 'Copy-protected channel' : `Watch ${c.GuideName}`}
               >
-                <ChannelLogo src={g?.ImageURL} />
+                <ChannelLogo src={g?.ImageURL} name={c.GuideName} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
                     <span className="font-mono text-xs text-muted">{c.GuideNumber}</span>

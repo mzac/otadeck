@@ -83,7 +83,7 @@ export function ConfigTransfer() {
 
       <div className="space-y-2">
         <div className="text-sm font-medium">Import</div>
-        <input ref={input} type="file" accept="application/json,.json" aria-label="Config file" className="block text-sm max-w-full" onChange={(e) => pick(e.target.files?.[0])} />
+        <input ref={input} type="file" accept="application/json,.json" aria-label="Config file" className="block text-sm max-w-full text-muted file:mr-3 file:rounded-lg file:border file:border-surface-4 file:bg-surface-2 file:px-3 file:py-1.5 file:text-sm file:font-medium hover:file:bg-surface-3 file:cursor-pointer" onChange={(e) => pick(e.target.files?.[0])} />
         {data !== null && (
           <div className="space-y-2 text-sm">
             <div className="flex flex-wrap gap-4">

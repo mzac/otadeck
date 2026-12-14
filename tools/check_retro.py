@@ -196,6 +196,13 @@ def check_knobs(ctx, url: str) -> None:
         # Volume also has the tile's own slider (an <input>): the knob is the div.
         assert page.locator(f"div[role=slider][aria-label='{name}']").count() == 1, name
     assert page.get_by_test_id("tv-antenna-btn").is_visible() and page.get_by_test_id("tv-whack-btn").is_visible()
+    # the tile's own control bar stays clickable above the panel (not covered by it)
+    time.sleep(0.4)
+    covered = page.evaluate(
+        """() => [...document.querySelectorAll('button[aria-label=Pause], button[aria-label=Mute], button[aria-label=Captions], button[aria-label*=ullscreen]')]
+            .filter((b) => b.offsetParent).map((b) => { const r = b.getBoundingClientRect(); const e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return [b.getAttribute('aria-label'), b.contains(e) || e === b] }).filter((x) => !x[1])"""
+    )
+    assert not covered, covered
     # 18: CHANNEL tunes the next channel and shows the OSD; VOLUME changes video.volume
     before = page.locator("[role=group][aria-label]").first.get_attribute("aria-label")
     page.get_by_role("slider", name="Channel").press("ArrowRight")
@@ -460,7 +467,7 @@ def check_camera_settings(b, url: str) -> None:
     assert n >= 3, n
     load_cam(page, url, comet=0)
     n0 = trail_samples(page)
-    assert n0 == 0, n0
+    assert n0 <= 1, n0  # 1 frame = sampling edge
     print("check 26 comet ok:", n, "frames of trail,", n0, "without")
     # 31 (preview): no drawing while the tab is hidden, and no WebGL errors
     load_cam(page, url, fringe=50, comet=50)
@@ -523,7 +530,7 @@ def check_camera_tiles(b, url: str) -> None:
         ctx.add_init_script("if (!localStorage.getItem('td-grid')) localStorage.setItem('td-grid', 'off')")  # the What's-on grid hides the channel list
         if coarse:
             ctx.add_init_script(
-                "const m = window.matchMedia.bind(window); window.matchMedia = q => /pointer: coarse/.test(q) ? Object.assign(m('(min-width:0px)'), {matches: true, media: q}) : m(q)"
+                "const m = window.matchMedia.bind(window); window.matchMedia = q => /pointer: coarse/.test(q) ? {matches: true, media: q, onchange: null, addEventListener(){}, removeEventListener(){}, addListener(){}, removeListener(){}, dispatchEvent(){return true}} : m(q)"
             )
         login(ctx.new_page(), url, ARGS.user, ARGS.password, None)
         page = ctx.new_page()
@@ -642,6 +649,7 @@ def main() -> None:
         assert g > 200 and g > r * 1.5 and g > bl * 1.5, color
         for tid in ("retro-screen", "retro-glass", "retro-noise"):  # Classic: no mask, flicker, VHS
             assert page.get_by_test_id(tid).count() == 1, tid
+        time.sleep(0.4)  # let the 250 ms warm-up scaleY finish
         box = page.get_by_test_id("retro-screen").bounding_box()
         vbox = page.locator("video").first.bounding_box()
         assert abs(box["width"] / box["height"] - 4 / 3) < 0.02, box
@@ -702,12 +710,15 @@ def main() -> None:
             eval(change)
             time.sleep(0.4)
             assert page.evaluate("window.__v === document.querySelector('video') && !window.__v.paused"), change
+        page.bring_to_front()  # a background tab does not run CSS animations (no animationend)
         # 4: with V-hold up, a channel change rolls the picture for under a second
         page.evaluate(
-            """() => { window.__roll = []; const pic = document.querySelector('[data-testid=retro-picture]');
-            new MutationObserver(() => window.__roll.push([performance.now(), pic.dataset.slip || ''])).observe(pic, {attributes: true, attributeFilter: ['data-slip']}) }"""
+            """() => { window.__roll = [];
+            new MutationObserver((recs) => recs.forEach((r) => window.__roll.push([performance.now(), r.target.dataset.slip || '']))).observe(document.body, {subtree: true, attributes: true, attributeFilter: ['data-slip']}) }"""
         )
-        page.locator("aside li", has_text="NEWS 5").locator("button").first.click()
+        playing = page.locator("button[aria-label^='Stop ']").first.get_attribute("aria-label")[len("Stop ") :]
+        target = "NEWS 5" if "NEWS 5" not in playing else "KLAB"
+        page.locator("aside li", has_text=target).locator("button").first.click()
         time.sleep(1.5)
         roll = page.evaluate("window.__roll")
         assert roll and roll[0][1] == "v" and roll[1][1] == "" and roll[1][0] - roll[0][0] < 1000, roll

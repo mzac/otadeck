@@ -185,7 +185,7 @@ export function ChannelGrid({ hideToolbar = false }: { hideToolbar?: boolean }) 
             <Star className={`w-3.5 h-3.5 ${favOnly ? 'fill-current' : ''}`} /> Favorites
           </button>
         )}
-        <span className="text-xs text-muted ml-auto">{list.length} channels</span>
+        <span className="text-xs text-muted ml-auto">{list.length} {list.length === 1 ? 'channel' : 'channels'}</span>
         {sizeSlider}
       </div>}
       {hideToolbar && <div className="hidden lg:flex justify-end">{sizeSlider}</div>}

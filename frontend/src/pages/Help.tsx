@@ -70,7 +70,7 @@ const TOPICS: Topic[] = [
       <div className="space-y-3">
         <p>OTADeck plays live TV from your HDHomeRun in any web browser: computer, phone or tablet. Nothing to install.</p>
         <Steps>
-          <li>Open <Key>Watch</Key> and tap a channel in the list (on a phone, tap <Key>Channels</Key> first).</li>
+          <li>Open <Key>Watch</Key> and tap a channel in the <i>What's on now</i> grid (or in the channel list, if you switched the grid off or to <i>both</i>).</li>
           <li>Streams start muted because browsers require it. Tap <Key>Tap to unmute</Key> once.</li>
           <li>Use <Key>Guide</Key> to see what's on now and later.</li>
         </Steps>
@@ -85,7 +85,7 @@ const TOPICS: Topic[] = [
     id: 'watch',
     title: 'Watching TV',
     icon: MonitorPlay,
-    keywords: 'sync synced step delay knobs whack rabbit ears antenna trouble hold watching viewers live badge dimmed busy play tile multi four 4 grid sound audio mute unmute volume louder quieter slider keys arrow pause resume live go live stop fullscreen theater shift rearrange drag swap quality data gear settings menu stats nerds move reorder theme dark light retro crt tv appearance',
+    keywords: 'cc caption captions subtitles sap audio language sync synced step delay knobs whack rabbit ears antenna trouble hold watching viewers live badge dimmed busy play tile multi four 4 grid sound audio mute unmute volume louder quieter slider keys arrow pause resume live go live stop fullscreen theater shift rearrange drag swap quality data gear settings menu stats nerds move reorder theme dark light retro crt tv appearance',
     body: (
       <div className="space-y-4">
         <Q q="Change channel">Tap another channel in the list. It replaces the highlighted tile.</Q>
@@ -781,7 +781,7 @@ export function HelpPage() {
           <Link to="/help" className="inline-flex items-center gap-0.5 px-2 h-10 text-accent text-sm font-medium">
             <span aria-hidden className="text-2xl leading-none -mt-0.5">‹</span> Help
           </Link>
-          <span className="flex-1 text-center text-sm font-semibold pr-16 truncate">{current.title}</span>
+          <span className="flex-1 text-center text-sm font-semibold leading-tight line-clamp-2 pr-1">{current.title}</span>
         </div>
         <div className="flex-1 min-h-0 overflow-y-auto">
           <div className="p-3 pb-10">

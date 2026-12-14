@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { HandFist } from 'lucide-react'
 import { VOLUME_STEP } from '../lib/volume'
 import { KnobId, KnobValues } from './tvTrouble'
@@ -115,15 +115,29 @@ interface Props {
   onClick: () => void
   /** Optional sound hook for each click-stop. */
   onTick: () => void
+  /** Reports the panel height so the tile's control bar can sit above it. */
+  onHeight?: (h: number) => void
 }
 
 /** The 80s TV panel along the bottom of a fullscreen tile (Retro + "Show TV knobs"). */
-export function TvKnobs({ channel, volume, knobs, trouble, visible, onStep, onVolume, onTurn, onWhack, onClick, onTick }: Props) {
+export function TvKnobs({ channel, volume, knobs, trouble, visible, onStep, onVolume, onTurn, onWhack, onClick, onTick, onHeight }: Props) {
   const [antenna, setAntenna] = useState(false)
+  const panel = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = panel.current
+    if (!el || !onHeight) return
+    onHeight(el.offsetHeight)
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => onHeight(el.offsetHeight))
+    ro.observe(el)
+    return () => { ro.disconnect(); onHeight(0) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const vol = Math.round(volume ?? 0)
   const frac = (v: number) => v / 100
   return (
     <div
+      ref={panel}
       data-testid="tv-knobs"
       className={`tv-panel fixed inset-x-0 bottom-0 z-40 flex flex-wrap items-end justify-center gap-x-4 gap-y-2 px-3 py-2 transition-opacity duration-300 ${
         visible ? 'opacity-100' : 'opacity-0 pointer-events-none'
