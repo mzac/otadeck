@@ -9,6 +9,8 @@ import { ChannelLogo } from '../components/ChannelLogo'
 import { ignoreKey } from '../lib/keys'
 import { useFavorites } from '../lib/favorites'
 import { ChannelList } from '../components/ChannelList'
+import { Dialog } from '../components/Dialog'
+import { useDialog } from '../lib/dialog'
 
 const IDLE_MS = 4 * 60 * 60 * 1000
 const GRACE_S = 60
@@ -55,7 +57,7 @@ function useIdleGuard(active: boolean, onTimeout: () => void) {
 }
 
 export function WatchPage() {
-  const { tiles, audioKey, soundOn, quality, captions, focus, remove, tune, recent, removeAll, setSoundOn, hearAll: hearAllPref, setHearAll } = useWatch()
+  const { tiles, audioKey, soundOn, quality, captions, focus, remove, tune, recent, setTileQuality, moveTile, removeAll, setSoundOn, hearAll: hearAllPref, setHearAll } = useWatch()
   const { device, channels, guideMap, loading, error, refreshStreams } = useTv()
   const user = useAuth((s) => s.user)
   const [sheet, setSheet] = useState(false)
@@ -196,13 +198,19 @@ export function WatchPage() {
             </div>
           )}
           <div className={`grid ${grid} gap-2 sm:gap-3`}>
-            {tiles.map((t) => (
+            {tiles.map((t, i) => (
               <Player
                 key={t.key}
                 channel={t.channel}
                 channelName={channels.find((c) => c.GuideNumber === t.channel)?.GuideName ?? ''}
                 guide={guideMap.get(t.channel)}
-                quality={quality ?? undefined}
+                quality={t.quality ?? quality ?? undefined}
+                qualityOverride={t.quality}
+                defaultQuality={quality ?? undefined}
+                index={i}
+                count={n}
+                onQuality={(q) => setTileQuality(t.key, q)}
+                onMove={(to) => moveTile(t.key, to)}
                 captions={captions}
                 audible={hearAll || t.key === audioKey}
                 selected={t.key === audioKey}
@@ -234,28 +242,36 @@ export function WatchPage() {
         </button>
       )}
       {idleLeft !== null && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4" role="alertdialog" aria-label="Still watching?">
-          <div className="card p-5 max-w-sm w-full text-center space-y-3 shadow-2xl">
-            <div className="font-semibold">Still watching?</div>
-            <div className="text-sm text-muted">Streams stop in {idleLeft} s to free the tuners.</div>
-            <button className="btn-primary" autoFocus>Keep watching</button>
-          </div>
-        </div>
+        <StillWatching left={idleLeft} />
       )}
       {sheet && (
-        <div className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end bg-black/50" onClick={() => setSheet(false)}>
-          <div
-            className="bg-surface-1 rounded-t-2xl h-[80dvh] flex flex-col pb-safe shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between px-4 pt-3">
-              <div className="font-semibold">Channels</div>
-              <button className="icon-btn" onClick={() => setSheet(false)} aria-label="Close"><X className="w-5 h-5" /></button>
-            </div>
-            <ChannelList onPicked={() => setSheet(false)} />
+        <Dialog
+          label="Channels"
+          onClose={() => setSheet(false)}
+          overlayClass="lg:hidden fixed inset-0 z-50 flex flex-col justify-end bg-black/50"
+          className="bg-surface-1 rounded-t-2xl h-[80dvh] flex flex-col pb-safe shadow-2xl"
+        >
+          <div className="flex items-center justify-between px-4 pt-3">
+            <div className="font-semibold">Channels</div>
+            <button className="icon-btn" onClick={() => setSheet(false)} aria-label="Close"><X className="w-5 h-5" /></button>
           </div>
-        </div>
+          <ChannelList onPicked={() => setSheet(false)} />
+        </Dialog>
       )}
+    </div>
+  )
+}
+
+function StillWatching({ left }: { left: number }) {
+  const box = useRef<HTMLDivElement>(null)
+  useDialog(box, { lockScroll: true, trap: true })
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4">
+      <div ref={box} role="alertdialog" aria-modal="true" aria-labelledby="idle-title" aria-describedby="idle-body" className="card p-5 max-w-sm w-full text-center space-y-3 shadow-2xl">
+        <div id="idle-title" className="font-semibold">Still watching?</div>
+        <div id="idle-body" className="text-sm text-muted">Streams stop in {left} s to free the tuners.</div>
+        <button className="btn-primary">Keep watching</button>
+      </div>
     </div>
   )
 }

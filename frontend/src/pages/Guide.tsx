@@ -6,6 +6,7 @@ import { useTv } from '../store/tv'
 import { MAX_TILES, useWatch } from '../store/watch'
 import { fmtDuration, fmtTime, nowUnix } from '../lib/time'
 import { ChannelLogo } from '../components/ChannelLogo'
+import { Dialog } from '../components/Dialog'
 import { useFavorites } from '../lib/favorites'
 
 const ROW_H = 60
@@ -250,8 +251,12 @@ export function GuidePage() {
       </div>
 
       {detail && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center" onClick={() => setDetail(null)}>
-          <div className="card w-full sm:max-w-md p-5 space-y-3 rounded-b-none sm:rounded-b-lg pb-safe" onClick={(e) => e.stopPropagation()}>
+        <Dialog
+          label={`${detail.prog.Title}, details`}
+          onClose={() => setDetail(null)}
+          overlayClass="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center"
+          className="card w-full sm:max-w-md p-5 space-y-3 rounded-b-none sm:rounded-b-lg pb-safe"
+        >
             <div className="flex items-start gap-3">
               <ChannelLogo src={detail.prog.ImageURL ?? detail.logo} />
               <div className="flex-1 min-w-0">
@@ -294,8 +299,7 @@ export function GuidePage() {
                 </button>
               </div>
             )}
-          </div>
-        </div>
+        </Dialog>
       )}
     </div>
     </div>

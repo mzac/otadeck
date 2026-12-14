@@ -77,7 +77,7 @@ const TOPICS: Topic[] = [
     id: 'watch',
     title: 'Watching TV',
     icon: MonitorPlay,
-    keywords: 'play tile multi four 4 grid sound audio mute unmute pause resume live go live stop fullscreen quality data',
+    keywords: 'play tile multi four 4 grid sound audio mute unmute pause resume live go live stop fullscreen quality data gear settings menu stats nerds move reorder',
     body: (
       <div className="space-y-4">
         <Q q="Change channel">Tap another channel in the list. It replaces the highlighted tile.</Q>
@@ -93,10 +93,17 @@ const TOPICS: Topic[] = [
           it to jump to the live picture.
         </Q>
         <Q q="Stop">
-          Tap ✕ on a tile to stop it and free the tuner for someone else. With several tiles open, <Key>Stop all</Key> closes
+          Tap the ✕ in the top-right corner of a tile to stop it and free the tuner for someone else. With several tiles open, <Key>Stop all</Key> closes
           them all. Leaving the Watch page also stops your streams; they start again when you come back.
           Reloading the page brings your tiles back, while opening TunerDeck in a new tab or another day starts with an empty
           screen, so nothing grabs a tuner until you pick a channel.
+        </Q>
+        <Q q="Quality, captions, stats and moving tiles (the gear)">
+          Tap <Key>⚙</Key> at the bottom right of a tile to open its menu: <i>Quality</i> (for this tile only; its stream
+          restarts, the other tiles keep playing), <i>Captions</i> (off, on, or a specific caption track when the channel
+          has several), <i>Stats for nerds</i> (a small overlay with the stream details; press <Key>i</Key>) and, with two or
+          more tiles, <i>Move</i> to put the tile left, right or at a position. On a phone the menu opens from the bottom of
+          the screen. Press <Key>Esc</Key> or tap outside it to close it.
         </Q>
         <Q q="Captions (subtitles)">
           Tap the <Key>CC</Key> button on a tile (or press <Key>c</Key>) to show the channel's captions, big and at the bottom

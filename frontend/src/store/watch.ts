@@ -15,6 +15,8 @@ export interface Tile {
   /** Stable key so React keeps a tile's <video> when others are removed. */
   key: string
   channel: string
+  /** This tile's own quality; unset follows the device preference (Settings → Playback). */
+  quality?: Quality
 }
 
 interface WatchState {
@@ -41,6 +43,10 @@ interface WatchState {
   setSoundOn: (on: boolean) => void
   setHearAll: (on: boolean) => void
   setQuality: (q: Quality | null) => void
+  /** Change one tile's quality (its stream restarts; other tiles are untouched). null = follow the default. */
+  setTileQuality: (key: string, q: Quality | null) => void
+  /** Move a tile to a 0-based position. */
+  moveTile: (key: string, to: number) => void
   setFavoritesOnly: (on: boolean) => void
   setCaptions: (c: CaptionMode) => void
 }
@@ -152,6 +158,16 @@ export const useWatch = create<WatchState>()(
       setSoundOn: (soundOn) => set({ soundOn }),
       setHearAll: (hearAll) => set({ hearAll }),
       setQuality: (quality) => set({ quality }),
+      setTileQuality: (key, q) =>
+        set({ tiles: get().tiles.map((t) => (t.key === key ? { key: t.key, channel: t.channel, ...(q ? { quality: q } : {}) } : t)) }),
+      moveTile: (key, to) => {
+        const tiles = [...get().tiles]
+        const from = tiles.findIndex((t) => t.key === key)
+        if (from < 0) return
+        const [t] = tiles.splice(from, 1)
+        tiles.splice(Math.max(0, Math.min(tiles.length, to)), 0, t)
+        set({ tiles })
+      },
       setFavoritesOnly: (favoritesOnly) => set({ favoritesOnly }),
       setCaptions: (captions) => set({ captions }),
     }),

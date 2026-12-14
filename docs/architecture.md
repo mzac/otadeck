@@ -323,12 +323,16 @@ frontend/src
 │   └── theme.ts
 ├── components/
 │   ├── Player.tsx         one tile: start session → hls.js/native → stop
+│   ├── TileMenu.tsx       the tile's ⚙ menu (popover; bottom sheet on phones): quality, captions, stats, move
+│   ├── Dialog.tsx         modal/sheet shell; `lib/dialog.ts` `useDialog` = Esc, focus in/out, outside click, scroll lock, Tab trap
 │   ├── CaptionOverlay.tsx draws closed captions (bottom-centred, sized to the tile, held to be readable)
 │   ├── ChannelList.tsx    search, favorites, now-playing, tune / +
 │   ├── Layout.tsx         top nav (desktop), tab bar (phone)
 │   └── …
 └── pages/ Login · Watch · Guide · Settings
 ```
+
+Dialog rule: every modal, sheet and popover uses `useDialog` (or `Dialog`) so Esc closes it, focus moves in and returns to the opener, and it carries `role=dialog`/`menu` with a label. Tiles can carry their own `quality` (gear menu); unset follows the device preference.
 
 Mobile details that matter:
 - `playsinline` and muted autoplay, with a single "Tap to unmute". Mute changes run in a layout effect so they happen inside the user's tap (iOS pauses videos unmuted outside a gesture).

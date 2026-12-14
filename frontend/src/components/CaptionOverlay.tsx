@@ -50,12 +50,15 @@ export function CaptionOverlay({
   boxRef,
   enabled,
   lifted,
+  track,
 }: {
   videoRef: RefObject<HTMLVideoElement | null>
   boxRef: RefObject<HTMLDivElement | null>
   enabled: boolean
   /** Controls bar is showing — move captions above it. */
   lifted: boolean
+  /** Only this caption track (id or label); null = all of them. */
+  track?: string | null
 }) {
   const [lines, setLines] = useState<string[]>([])
   const [height, setHeight] = useState(0)
@@ -73,7 +76,9 @@ export function CaptionOverlay({
     let clearTimer: number | undefined
     const update = () => {
       const all: string[] = []
-      for (const t of Array.from(v.textTracks)) if (isCaptionTrack(t)) all.push(...cueLines(t))
+      for (const t of Array.from(v.textTracks)) {
+        if (isCaptionTrack(t) && (!track || t.id === track || t.label === track)) all.push(...cueLines(t))
+      }
       const next = all.slice(-MAX_LINES)
       if (next.length > 0) {
         // New (or continuing) caption: show it right away.
@@ -112,7 +117,7 @@ export function CaptionOverlay({
       v.textTracks.removeEventListener('addtrack', attach)
       attached.forEach((t) => t.removeEventListener('cuechange', update))
     }
-  }, [videoRef, enabled])
+  }, [videoRef, enabled, track])
 
   // Size text from the tile's height (also covers fullscreen).
   useEffect(() => {

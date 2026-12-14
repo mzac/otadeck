@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Hls from 'hls.js'
-import { AlertCircle, Loader2, Maximize, Pause, Play, RotateCw, Volume2, VolumeX, X, Captions, Info } from 'lucide-react'
+import { AlertCircle, Loader2, Maximize, Pause, Play, RotateCw, Volume2, VolumeX, X, Captions, Settings } from 'lucide-react'
 import { api, ApiError, GuideChannel, Quality, SourceInfo } from '../api'
 import { CaptionMode } from '../store/watch'
 import { currentProgram, fmtTime, nextProgram, isAppleMobile, progress } from '../lib/time'
@@ -8,6 +8,7 @@ import { ChannelLogo } from './ChannelLogo'
 import { CaptionOverlay } from './CaptionOverlay'
 import { ignoreKey } from '../lib/keys'
 import { FragSample, StatsOverlay } from './StatsOverlay'
+import { CaptionTrackInfo, TileMenu } from './TileMenu'
 
 // Streams this tab owns — stopped with sendBeacon if the tab is closed so
 // tuners are freed immediately instead of after the idle timeout.
@@ -49,7 +50,15 @@ interface Props {
   channel: string
   channelName: string
   guide?: GuideChannel
+  /** Quality this tile streams at (its own choice, else the device preference). */
   quality?: Quality
+  /** The tile's own choice, if any. */
+  qualityOverride?: Quality
+  defaultQuality?: Quality
+  index: number
+  count: number
+  onQuality: (q: Quality | null) => void
+  onMove: (to: number) => void
   captions: CaptionMode
   audible: boolean
   /** This is the selected tile: it answers keyboard shortcuts. */
@@ -67,7 +76,7 @@ interface Props {
 let sessionOwner: object | null = null
 const sessionClaimants = new Set<() => void>()
 
-export function Player({ channel, channelName, guide, quality, captions, audible, selected, soundOn, compact, onSelect, onUnmute, onMuteToggle, onClose }: Props) {
+export function Player({ channel, channelName, guide, quality, qualityOverride, index, count, onQuality, onMove, captions, audible, selected, soundOn, compact, onSelect, onUnmute, onMuteToggle, onClose }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<Status>('starting')
@@ -87,6 +96,9 @@ export function Player({ channel, channelName, guide, quality, captions, audible
   const [noAudio, setNoAudio] = useState<string | null>(null)
   // Quality actually served when the server's transcoders were full and it joined another one.
   const [servedQuality, setServedQuality] = useState<string | null>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const gearRef = useRef<HTMLButtonElement>(null)
+  const [streamQuality, setStreamQuality] = useState<string | null>(null)
   const [stats, setStats] = useState(false) // per tile, off by default, not persisted
   const frags = useRef<FragSample[]>([])
   const [usingHls, setUsingHls] = useState(false)
@@ -144,6 +156,7 @@ export function Player({ channel, channelName, guide, quality, captions, audible
     setDeviceId(undefined)
     setNoAudio(null)
     setServedQuality(null)
+    setStreamQuality(null)
     setUsingHls(false)
     frags.current = []
     setStatus('starting')
@@ -198,6 +211,7 @@ export function Player({ channel, channelName, guide, quality, captions, audible
         // Learn the source format (480i/1080i/…); poll only until it is known.
         if (s.audio_unsupported) setNoAudio(s.audio_unsupported)
         if (s.requested_quality) setServedQuality(s.quality)
+        setStreamQuality(s.quality)
         setDeviceId(s.device?.id)
         if (s.source) setSource(s.source)
         else {
@@ -280,6 +294,8 @@ export function Player({ channel, channelName, guide, quality, captions, audible
   // null = follow the Settings preference; true/false = this tile's CC button.
   const [ccOverride, setCcOverride] = useState<boolean | null>(null)
   const [ccHint, setCcHint] = useState(false)
+  const [ccTracks, setCcTracks] = useState<CaptionTrackInfo[]>([])
+  const [ccTrack, setCcTrack] = useState<string | null>(null)
   const isMuted = !(audible && soundOn)
   const ccOn = ccOverride ?? (captions === 'on' || (captions === 'muted' && isMuted))
 
@@ -300,6 +316,25 @@ export function Player({ channel, channelName, guide, quality, captions, audible
     v.textTracks.addEventListener('addtrack', apply)
     return () => v.textTracks.removeEventListener('addtrack', apply)
   }, [ccOn, nativeFullscreen, attempt, channel])
+
+  // The caption tracks the stream offers (CC1, CC3…), for the gear menu.
+  useEffect(() => {
+    const v = videoRef.current
+    if (!v) return
+    const scan = () => {
+      const list = Array.from(v.textTracks)
+        .filter((t) => t.kind === 'captions' || t.kind === 'subtitles')
+        .map((t, i) => ({ id: t.id || t.label || String(i), label: t.label || t.language || `Track ${i + 1}` }))
+      setCcTracks((old) => (JSON.stringify(old) === JSON.stringify(list) ? old : list))
+    }
+    scan()
+    v.textTracks.addEventListener('addtrack', scan)
+    v.textTracks.addEventListener('removetrack', scan)
+    return () => {
+      v.textTracks.removeEventListener('addtrack', scan)
+      v.textTracks.removeEventListener('removetrack', scan)
+    }
+  }, [attempt, channel])
 
   useEffect(() => {
     const v = videoRef.current
@@ -368,6 +403,27 @@ export function Player({ channel, channelName, guide, quality, captions, audible
       window.clearInterval(id)
     }
   }, [])
+
+  // Moving a tile re-inserts its <video> in the page, which pauses it: carry on unless the viewer paused.
+  const lastIndex = useRef(index)
+  useEffect(() => {
+    if (lastIndex.current === index) return
+    lastIndex.current = index
+    const v = videoRef.current
+    const id = window.setTimeout(() => { if (v && v.paused && !userPaused.current) v.play().catch(() => {}) }, 50)
+    return () => window.clearTimeout(id)
+  }, [index])
+
+  // After the gear menu closes, focus returns to the gear (also after a mouse click, where the browser gave it nowhere).
+  const wasOpen = useRef(false)
+  useEffect(() => {
+    if (menuOpen) wasOpen.current = true
+    else if (wasOpen.current) {
+      wasOpen.current = false
+      const a = document.activeElement
+      if (!a || a === document.body) gearRef.current?.focus()
+    }
+  }, [menuOpen])
 
   // While paused, ping the server so the idle reaper keeps the session. Skipped
   // when the page is hidden, so a locked phone is still reaped.
@@ -508,7 +564,7 @@ export function Player({ channel, channelName, guide, quality, captions, audible
   const prog = currentProgram(guide)
   const next = compact ? undefined : nextProgram(guide)
   const muted = isMuted
-  const show = controls || focusIn || status !== 'playing' || paused
+  const show = controls || focusIn || menuOpen || status !== 'playing' || paused
   const tileState = status === 'starting' ? 'tuning' : status === 'error' ? 'error' : paused ? 'paused' : 'playing'
   const isBehind = paused || behind > BEHIND_THRESHOLD
 
@@ -529,7 +585,7 @@ export function Player({ channel, channelName, guide, quality, captions, audible
       onDoubleClick={fullscreen}
     >
       <video ref={videoRef} className="absolute inset-0 w-full h-full object-contain" playsInline autoPlay muted />
-      <CaptionOverlay videoRef={videoRef} boxRef={boxRef} enabled={ccOn && status === 'playing'} lifted={show} />
+      <CaptionOverlay videoRef={videoRef} boxRef={boxRef} enabled={ccOn && status === 'playing'} lifted={show} track={ccTrack} />
 
       {status === 'starting' && (
         <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-white/80 text-sm">
@@ -561,7 +617,7 @@ export function Player({ channel, channelName, guide, quality, captions, audible
 
       {/* Top bar: channel + now playing */}
       <div
-        className={`absolute inset-x-0 top-0 p-2 sm:p-3 bg-gradient-to-b from-black/80 to-transparent text-white transition-opacity duration-300 pointer-events-none ${
+        className={`absolute inset-x-0 top-0 p-2 pr-14 sm:p-3 sm:pr-14 bg-gradient-to-b from-black/80 to-transparent text-white transition-opacity duration-300 pointer-events-none ${
           show ? 'opacity-100' : 'opacity-0'
         }`}
       >
@@ -620,6 +676,19 @@ export function Player({ channel, channelName, guide, quality, captions, audible
         )}
       </div>
 
+      {/* Stop: top-right, with the other controls (always shown on touch screens) */}
+      <button
+        title={`Stop ${channelName || channel}`}
+        aria-label={`Stop ${channelName || channel}`}
+        data-testid="stop-tile"
+        className={`absolute right-2 top-2 z-10 w-10 h-10 inline-flex items-center justify-center rounded-full bg-black/50 text-white hover:bg-black/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent transition-opacity duration-300 ${
+          show ? 'opacity-100' : 'opacity-0 pointer-events-none [@media(pointer:coarse)]:opacity-100 [@media(pointer:coarse)]:pointer-events-auto'
+        }`}
+        onClick={(e) => { e.stopPropagation(); onClose() }}
+      >
+        <X className="w-5 h-5" />
+      </button>
+
       {/* Big unmute prompt — autoplay rules start everything muted */}
       {/* Paused: big play button */}
       {status === 'playing' && paused && (
@@ -649,6 +718,28 @@ export function Player({ channel, channelName, guide, quality, captions, audible
         <div className="absolute left-1/2 bottom-14 -translate-x-1/2 px-3 py-1.5 rounded-full bg-black/80 text-white text-xs pointer-events-none" role="status">
           No captions on this channel
         </div>
+      )}
+
+      {menuOpen && (
+        <TileMenu
+          label={`${channel} ${channelName}`.trim()}
+          anchorRef={gearRef}
+          container={boxRef.current}
+          onClose={() => setMenuOpen(false)}
+          quality={qualityOverride}
+          actualQuality={streamQuality}
+          onQuality={(q) => onQuality(q ?? null)}
+          ccOn={ccOn}
+          onCc={(on) => setCcOverride(on)}
+          ccTracks={ccTracks}
+          ccTrack={ccTrack}
+          onCcTrack={setCcTrack}
+          stats={stats}
+          onStats={setStats}
+          index={index}
+          count={count}
+          onMove={onMove}
+        />
       )}
 
       {/* Bottom controls */}
@@ -682,9 +773,6 @@ export function Player({ channel, channelName, guide, quality, captions, audible
         {compact && audible && soundOn && !noAudio && (
           <span className="hidden sm:inline mr-1 text-[10px] uppercase tracking-wide font-semibold text-accent">Audio</span>
         )}
-        <CtrlButton label="Stats" pressed={stats} onClick={() => setStats(!stats)}>
-          <Info className="w-5 h-5" />
-        </CtrlButton>
         <CtrlButton label="Captions" pressed={ccOn} onClick={() => setCcOverride(!ccOn)}>
           <Captions className="w-5 h-5" />
         </CtrlButton>
@@ -705,7 +793,17 @@ export function Player({ channel, channelName, guide, quality, captions, audible
           </CtrlButton>
         )}
         <CtrlButton label="Fullscreen" onClick={fullscreen}><Maximize className="w-5 h-5" /></CtrlButton>
-        <CtrlButton label="Stop" onClick={onClose}><X className="w-5 h-5" /></CtrlButton>
+        <button
+          ref={gearRef}
+          title="Settings"
+          aria-label="Settings"
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          className={`w-10 h-10 inline-flex items-center justify-center rounded-full text-white hover:bg-white/15 active:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${menuOpen ? 'bg-white/25' : ''}`}
+          onClick={(e) => { e.stopPropagation(); setMenuOpen((o) => !o) }}
+        >
+          <Settings className="w-5 h-5" />
+        </button>
       </div>
     </div>
   )

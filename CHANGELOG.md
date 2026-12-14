@@ -4,6 +4,10 @@ All notable changes are documented here. This project follows [Semantic Versioni
 
 ## [Unreleased]
 
+### Changed
+- Player tiles: the stop ✕ moved to the tile's top-right corner (always reachable on touch screens), and the bottom bar gained a ⚙ gear. Its YouTube-style menu holds Quality (per tile; only that tile's stream restarts), Captions (off/on, or a track when the stream has several), Stats for nerds and, with two or more tiles, Move. It is a popover on desktop and a bottom sheet on phones. The separate Stats button is gone (the `i` shortcut still works).
+- Every dialog, sheet and popover now closes with Esc, moves focus in on open and back to the button that opened it, and has proper dialog/menu roles and labels; sheets lock the page scroll.
+
 ### Security
 - **Trusted proxies**: the image no longer trusts `X-Forwarded-For` from everyone (it ran uvicorn with `--forwarded-allow-ips "*"`, so any client could fake its IP and dodge the login throttle). New `TRUSTED_PROXIES` (IPs/CIDRs, default empty = ignore proxy headers). **If you run behind a reverse proxy, set it** (e.g. `172.16.0.0/12`), otherwise all users share the proxy's IP for login throttling. Examples and the Kubernetes ConfigMap are updated.
 

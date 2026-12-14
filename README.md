@@ -118,8 +118,9 @@ Open http://localhost:8080 (admin / admin).
 | Choose which one you hear | Tap that tile. The highlighted tile has the sound |
 | Pause / resume | ⏸ on the tile. You resume where you paused (up to ~60 s back) |
 | Catch up to live | **Go live** (shown when you're behind; otherwise you'll see a red **LIVE**) |
-| Stop a stream | ✕ on the tile (frees the tuner). **Stop all** when several are open |
+| Stop a stream | ✕ in the tile's top-right corner (frees the tuner). **Stop all** when several are open |
 | Captions | **CC** on the tile (or press **c**); automatic mode in **Settings → Playback** |
+| Quality, caption track, stats, move a tile | ⚙ at the tile's bottom right (a bottom sheet on phones). Quality applies to that tile only; **Stats for nerds** is also **i** |
 | Fullscreen | Double-click / the ⛶ button |
 | See what's on later | **Guide** tab. Tap a show for details or to watch |
 | Save data on mobile | **Settings → Playback → Low · 360p** |
