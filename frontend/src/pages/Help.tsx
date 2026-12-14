@@ -456,6 +456,10 @@ const TOPICS: Topic[] = [
           Every tuner is busy, maybe with a TV, the HDHomeRun app or another program. Stop a stream (✕) and try again. Admins
           can see what each tuner is doing in Settings → HDHomeRun.
         </Q>
+        <Q q="“…is only on … and all its tuners are in use”">
+          That channel is only on an HDHomeRun whose tuners TunerDeck is already using for other channels. Stop one of those
+          streams (✕) and try again.
+        </Q>
         <Q q="“…can't be reached right now”">
           That channel is only on an HDHomeRun that is switched off or off the network. Other channels still work. It comes back
           by itself a few seconds after the device does.

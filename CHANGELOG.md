@@ -18,6 +18,8 @@ All notable changes are documented here. This project follows [Semantic Versioni
 - **Trusted proxies**: the image no longer trusts `X-Forwarded-For` from everyone (it ran uvicorn with `--forwarded-allow-ips "*"`, so any client could fake its IP and dodge the login throttle). New `TRUSTED_PROXIES` (IPs/CIDRs, default empty = ignore proxy headers). **If you run behind a reverse proxy, set it** (e.g. `172.16.0.0/12`), otherwise all users share the proxy's IP for login throttling. Examples and the Kubernetes ConfigMap are updated.
 
 ### Fixed
+- Several HDHomeRuns: Stats for nerds now shows the signal of the tuner serving your own stream (new `GET /api/streams/{id}/signal`, no device ids or addresses), even when two devices carry the same channel. When devices tie on free tuners, the one with fewer channels is used first so channels only the other device has stay playable. A channel whose devices are all fully used by TunerDeck is refused at once with "<channel> is only on <device>, and all its tuners are in use" (viewers see "its HDHomeRun") instead of failing after the stream starts.
+- Settings → Backup: the restore command box now has a visible background and border in light mode.
 - Backup pruning keeps the newest five pre-upgrade backups by time, not by schema number (a restore followed by an upgrade could delete the newest); the copied database in those folders is private (0600).
 - Settings → Backup: the restore command uses the real downloaded file name pattern, wraps on narrow screens, has a Copy button and is readable in light mode; docs say to stop TunerDeck first.
 - ATSC 3.0 (AC-4) tiles no longer show a "Tap to unmute" prompt or mute button that did nothing; the "No audio (AC-4)" badge stays.

@@ -105,7 +105,7 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
   const [paused, setPaused] = useState(false)
   const [behind, setBehind] = useState(0)
   const [source, setSource] = useState<SourceInfo | null>(null)
-  const [deviceId, setDeviceId] = useState<string | undefined>()
+  const [streamId, setStreamId] = useState<string | undefined>()
   // Codec the server can't decode (ATSC 3.0 AC-4): the picture plays, without sound.
   const [noAudio, setNoAudio] = useState<string | null>(null)
   // Quality actually served when the server's transcoders were full and it joined another one.
@@ -170,7 +170,7 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
     let sourceTimer: number | undefined
     
     setSource(null)
-    setDeviceId(undefined)
+    setStreamId(undefined)
     setAudioTracks([])
     setAudioTrack(null)
     setNoAudio(null)
@@ -231,7 +231,7 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
         if (s.audio_unsupported) setNoAudio(s.audio_unsupported)
         if (s.requested_quality) setServedQuality(s.quality)
         setStreamQuality(s.quality)
-        setDeviceId(s.device?.id)
+        setStreamId(s.id)
         if (s.source) setSource(s.source)
         else {
           let tries = 0
@@ -804,7 +804,7 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
       )}
 
       {stats && status === 'playing' && (
-        <StatsOverlay channel={channel} device={deviceId} videoRef={videoRef} frags={frags} hasHls={usingHls} source={source} quality={quality} behind={behind} />
+        <StatsOverlay channel={channel} streamId={streamId} videoRef={videoRef} frags={frags} hasHls={usingHls} source={source} quality={quality} behind={behind} />
       )}
 
       {ccHint && (

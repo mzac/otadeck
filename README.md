@@ -72,7 +72,7 @@ your own password, and you're watching. The hint disappears once the password is
 
 ### More than one HDHomeRun?
 
-Add each one under **Settings → HDHomeRun** (**Find devices**, or type its address, then **Add device**), or list them in `HDHOMERUN_HOST`. TunerDeck then treats all their tuners as one pool: one channel list, and each channel you open plays from the device with the most free tuners. The header shows the total (for example `5/8 tuners`), admins see which device each stream uses under **Active streams**, and if one device is unplugged only its channels go away until it is back. Viewers never see device addresses.
+Add each one under **Settings → HDHomeRun** (**Find devices**, or type its address, then **Add device**), or list them in `HDHOMERUN_HOST`. TunerDeck then treats all their tuners as one pool: one channel list, and each channel you open plays from the device with the most free tuners (on a tie, the one with fewer channels, so channels only the other device has stay playable). If every device that carries a channel is fully used by TunerDeck, you get a clear "only on … all its tuners are in use" message right away. The header shows the total (for example `5/8 tuners`), admins see which device each stream uses under **Active streams**, and if one device is unplugged only its channels go away until it is back. Viewers never see device addresses.
 
 <details>
 <summary><b>Docker Compose</b></summary>

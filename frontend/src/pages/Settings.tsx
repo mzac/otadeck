@@ -808,7 +808,7 @@ function BackupSection() {
           <code className="font-mono">&lt;time&gt;</code> with the time in its name
           (for example <code className="font-mono">tunerdeck-backup-20260101T120000Z.zip</code>).
         </p>
-        <pre className="text-xs bg-surface-2 text-gray-200 rounded-lg p-3 font-mono whitespace-pre-wrap break-all">{RESTORE_COMMAND}</pre>
+        <pre className="text-xs bg-surface-3 border border-surface-4 text-gray-200 rounded-lg p-3 font-mono whitespace-pre-wrap break-all">{RESTORE_COMMAND}</pre>
         <button type="button" className="btn-ghost px-2 py-1 text-xs" onClick={copy}>
           {copied ? <Check className="w-3.5 h-3.5 text-success" /> : <ClipboardCopy className="w-3.5 h-3.5" />}
           {copied ? 'Copied' : 'Copy commands'}

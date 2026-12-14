@@ -590,3 +590,104 @@ async def test_viewer_sees_no_device_addresses_or_ids(client, routed_manager):
     assert (await client.get("/api/tv/device")).json()["online"] is True
     assert "device" not in (await client.get("/api/tv/tuners")).json()["tuners"][0]
     assert "devices" not in (await client.get("/api/tv/channels")).json()["channels"][0]
+
+
+# ── follow-ups: tie-break, "device fully used" refusal, viewer's own signal ──────────────────────
+
+
+def _asym_boxes() -> tuple[FakeBox, FakeBox]:
+    a = FakeBox("alpha", 4, ["2.1", "4.1", "5.1", "9.1", "11.1"], "a")
+    b = FakeBox("beta", 2, ["5.1", "7.1", "9.1"], "b")
+    return a, b
+
+
+@pytest.fixture
+def asym(client):
+    a, b = _asym_boxes()
+    pool = pool_of(a, b)
+    app.dependency_overrides[get_device] = lambda: pool
+    by_host = {"a": a, "b": b}
+    app.state.streams.transport = httpx.MockTransport(lambda req: by_host[req.url.host].handle(req))
+    app.state.streams.max_transcodes = 0
+    yield a, b, pool
+    app.dependency_overrides.pop(get_device, None)
+
+
+@pytest.mark.asyncio
+async def test_tie_prefers_device_with_fewer_channels():
+    a, b = _asym_boxes()
+    pool = pool_of(a, b)
+    five = await pool.find_channel("5.1")
+    b.used = 0
+    a.used = 2  # a 2 free, b 2 free: tie
+    assert [d for d, _u in await pool.candidates(five)] == ["b", "a"]  # b carries 3 channels, a carries 5
+
+
+@pytest.mark.asyncio
+async def test_six_channels_all_play_across_two_devices(client, asym):
+    await login(client)
+    a, b, _ = asym
+    for ch in ("2.1", "4.1", "5.1", "7.1", "9.1", "11.1"):
+        r = await client.post("/api/streams", json={"channel": ch})
+        assert r.status_code == 201, (ch, r.text)
+    assert (a.used, b.used) == (4, 2)
+
+
+@pytest.mark.asyncio
+async def test_beta_only_channel_refused_early_with_clear_message(client):
+    a = FakeBox("alpha", 4, ["2.1"], "a")
+    b = FakeBox("beta", 1, ["7.1", "8.1"], "b")
+    pool = pool_of(a, b)
+    app.dependency_overrides[get_device] = lambda: pool
+    by_host = {"a": a, "b": b}
+    app.state.streams.transport = httpx.MockTransport(lambda req: by_host[req.url.host].handle(req))
+    try:
+        await login(client)
+        await client.post("/api/users", json={"username": "kid", "password": "cartoons"})
+        assert (await client.post("/api/streams", json={"channel": "7.1"})).status_code == 201
+        r = await client.post("/api/streams", json={"channel": "8.1"})
+        assert r.status_code == 429
+        assert r.json()["detail"] == "8.1 beta-8.1 is only on beta, and all its tuners are in use"
+        assert b.opened == ["/auto/v7.1"]  # the device was never asked
+        client.cookies.clear()
+        await login(client, "kid", "cartoons")
+        r = await client.post("/api/streams", json={"channel": "8.1"})
+        assert r.status_code == 429
+        assert r.json()["detail"] == "8.1 beta-8.1 is only on its HDHomeRun, and all its tuners are in use"
+        assert "beta" not in r.text.replace("beta-8.1", "")
+    finally:
+        app.dependency_overrides.pop(get_device, None)
+
+
+@pytest.mark.asyncio
+async def test_viewer_signal_is_from_the_serving_device_without_ids(client, asym):
+    await login(client)
+    await client.post("/api/users", json={"username": "kid", "password": "cartoons"})
+    a, b, pool = asym
+    # Each device reports its own tuner on 9.1 with a different signal
+    for box, strength in ((a, 11), (b, 77)):
+        orig = box.handle
+
+        def handle(req, orig=orig, strength=strength):
+            if req.url.path == "/status.json":
+                return httpx.Response(
+                    200, json=[{"Resource": "tuner0", "VctNumber": "9.1", "SignalStrengthPercent": strength}]
+                )
+            return orig(req)
+
+        box.handle = handle
+    by_host = {"a": a, "b": b}
+    app.state.streams.transport = httpx.MockTransport(lambda req: by_host[req.url.host].handle(req))
+    for box in (a, b):
+        box.client.transport = httpx.MockTransport(box.handle)
+    client.cookies.clear()
+    await login(client, "kid", "cartoons")
+    sid = (await client.post("/api/streams", json={"channel": "9.1"})).json()["id"]
+    served = app.state.streams.device_of(app.state.streams.get(sid))
+    want = {"a": 11, "b": 77}[served]
+    r = await client.get(f"/api/streams/{sid}/signal")
+    assert r.status_code == 200
+    assert r.json()["tuner"]["SignalStrengthPercent"] == want
+    assert "device" not in r.json()["tuner"]
+    for leak in ('"a"', '"b"', "alpha", "beta", "SECRET"):
+        assert leak not in r.text

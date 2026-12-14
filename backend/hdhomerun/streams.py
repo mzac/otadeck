@@ -1192,17 +1192,30 @@ class StreamManager:
             del self.encoders[key]
         self.notify()
 
+    def _source_idle(self, source: ChannelSource) -> bool:
+        """True when nobody uses the source any more (only lingering encoders/subscribers keep it open)."""
+        encoders = [e for e in self.encoders.values() if e.source is source]
+        if any(e.viewers for e in encoders):
+            return False
+        consumers = {e._sub for e in encoders if e._sub}
+        return not (set(source.subscribers) - consumers)  # else a direct viewer still uses it
+
+    def busy_by_device(self) -> dict[str, int]:
+        """Tuners per device held by sources somebody is using (idle lingering ones can be given up on demand)."""
+        out: dict[str, int] = {}
+        for s in self.sources.values():
+            if s.live and not self._source_idle(s):
+                out[s.device_id] = out.get(s.device_id, 0) + 1
+        return out
+
     def _evict_idle(self) -> bool:
         """Free a tuner held only by lingering (unused) encoders/sources. True if one was freed."""
         for source in self.sources.values():
             if not source.live:
                 continue
-            encoders = [e for e in self.encoders.values() if e.source is source]
-            if any(e.viewers for e in encoders):
+            if not self._source_idle(source):
                 continue
-            consumers = {e._sub for e in encoders if e._sub}
-            if set(source.subscribers) - consumers:
-                continue  # a direct viewer still uses it
+            encoders = [e for e in self.encoders.values() if e.source is source]
             for enc in encoders:
                 asyncio.create_task(enc.close())
             source.close()
