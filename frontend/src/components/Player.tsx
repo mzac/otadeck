@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Hls from 'hls.js'
 import { AlertCircle, Loader2, Maximize, Pause, Play, RotateCw, Volume1, Volume2, VolumeX, X, Captions, Settings, GripVertical } from 'lucide-react'
 import { api, ApiError, GuideChannel, Quality, SourceInfo } from '../api'
@@ -11,8 +11,12 @@ import { ignoreKey } from '../lib/keys'
 import { canHover, toGain, VOLUME_STEP, volumeSupported } from '../lib/volume'
 import { FragSample, StatsOverlay } from './StatsOverlay'
 import { withBase } from '../base'
-import { useRetro, useRetroFx } from '../store/theme'
-import { RetroEffect, retroFilter, retroVars } from './RetroEffect'
+import { useRetro, useRetroFx, useRetroGl, useTvToys } from '../store/theme'
+import { RetroEffect, retroFilter, retroVars, useReducedMotion } from './RetroEffect'
+import { RetroGL, cometTileAllowed, glTileAllowed } from './RetroGL'
+import { RabbitEars, TvKnobs } from './TvKnobs'
+import { useTvTrouble } from './tvTrouble'
+import { knobClick } from './tvSound'
 import { CaptionTrackInfo, TileMenu } from './TileMenu'
 
 // Safari's AudioTrackList (not in the DOM typings).
@@ -90,17 +94,24 @@ interface Props {
   onUnmute: () => void
   onMuteToggle: () => void
   onClose: () => void
+  /** Previous (-1) or next (1) channel for this tile: the CHANNEL knob. */
+  onStep?: (dir: number) => void
 }
 
 // Media Session is page-global: track which tile holds it so a released tile
 // never wipes another's, and a remaining audible tile can take over.
+// Tuning a tile mounts a new Player, which would drop a fullscreen tile out of fullscreen. The CHANNEL knob sets this
+// (it is a user gesture, so the browser still allows it) and the new Player goes fullscreen again.
+let reFullscreenUntil = 0
 let sessionOwner: object | null = null
 const sessionClaimants = new Set<() => void>()
 
-export function Player({ channel, channelName, guide, quality, qualityOverride, index, count, onQuality, onMove, tileKey, order, className, dragging, dropTarget, onDragStart, captions, audible, selected, soundOn, volume, onVolume, compact, onSelect, onUnmute, onMuteToggle, onClose }: Props) {
+export function Player({ channel, channelName, guide, quality, qualityOverride, index, count, onQuality, onMove, tileKey, order, className, dragging, dropTarget, onDragStart, captions, audible, selected, soundOn, volume, onVolume, compact, onSelect, onUnmute, onMuteToggle, onClose, onStep }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const retro = useRetro((s) => s.retro)
   const fx = useRetroFx((s) => s.values)
+  const glPref = useRetroGl((s) => s.on)
+  const [glFailed, setGlFailed] = useState(false)
   const boxRef = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<Status>('starting')
   const [error, setError] = useState<string | null>(null)
@@ -695,6 +706,49 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
     return () => window.removeEventListener('keydown', h)
   }, [selected])
 
+  // ── Retro TV knobs (fullscreen) and TV trouble ────────────────────────────
+  const knobsOn = useTvToys((s) => s.knobs)
+  const trouble = useTvToys((s) => s.trouble)
+  const soundsOn = useTvToys((s) => s.sounds)
+  const reduced = useReducedMotion()
+  const [notice, setNotice] = useState<{ id: number; text: string; force?: boolean } | null>(null)
+  const noticeId = useRef(0)
+  const flash = useCallback((text: string, force?: boolean) => setNotice({ id: ++noticeId.current, text, force }), [])
+  const [fsTick, setFsTick] = useState(0)
+  useEffect(() => {
+    const h = () => setFsTick((n) => n + 1)
+    document.addEventListener('fullscreenchange', h)
+    document.addEventListener('webkitfullscreenchange', h)
+    return () => {
+      document.removeEventListener('fullscreenchange', h)
+      document.removeEventListener('webkitfullscreenchange', h)
+    }
+  }, [])
+  const tvSound = soundsOn && audible && soundOn
+  const tv = useTvTrouble({ boxRef, retro, level: trouble, reduced, playing: status === 'playing', index, flash, wake: poke, sound: tvSound })
+  const [chip, setChip] = useState(false)
+  useEffect(() => {
+    if (Date.now() > reFullscreenUntil) return
+    reFullscreenUntil = 0
+    const box = boxRef.current as (HTMLDivElement & { webkitRequestFullscreen?: () => void }) | null
+    // Let the old tile's fullscreen finish ending first, or the browser drops this request.
+    const t = window.setTimeout(() => {
+      if (box?.requestFullscreen) box.requestFullscreen().catch(() => {})
+      else box?.webkitRequestFullscreen?.()
+    }, 120)
+    return () => window.clearTimeout(t)
+  }, [])
+  const fixKnob = ({ roll: 'v', tear: 'h', snow: 'a' } as const)[tv.fault?.kind as 'roll' | 'tear' | 'snow']
+  const fixName = ({ v: 'V-Hold', h: 'H-Hold', a: 'Antenna' } as const)[fixKnob as 'v' | 'h' | 'a']
+  // Fullscreen is this tile, or the multi-view grid / theater overlay around it (the knobs then sit on the selected tile).
+  const fsEl = (document as Document & { webkitFullscreenElement?: Element | null }).fullscreenElement ?? (document as Document & { webkitFullscreenElement?: Element | null }).webkitFullscreenElement
+  void fsTick
+  const ownFs = !!fsEl && fsEl === boxRef.current
+  const inFs = ownFs || (!!fsEl && !!boxRef.current && fsEl.contains(boxRef.current)) || !!boxRef.current?.closest('[data-multiview=theater]')
+  const useGl = retro && glPref && !glFailed && glTileAllowed(index)
+  const showKnobs = retro && knobsOn && inFs && (ownFs || !!selected || count === 1)
+  const knobTick = () => { if (tvSound) knobClick() }
+
   const prog = currentProgram(guide)
   const next = compact ? undefined : nextProgram(guide)
   const muted = isMuted
@@ -733,13 +787,22 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
           <video
             ref={videoRef}
             className={`absolute inset-0 w-full h-full ${retro && fx.screen43 ? 'object-cover' : 'object-contain'}`}
-            style={retro ? { filter: retroFilter(fx, compact) } : undefined}
+            style={retro ? { filter: useGl ? 'none' : retroFilter(fx, compact) } : undefined}
             playsInline
             autoPlay
             muted
           />
+          {useGl && (
+            <RetroGL
+              source={videoRef}
+              fx={fx}
+              cover={fx.screen43}
+              comet={!reduced && cometTileAllowed(index, count)}
+              onFail={() => { setGlFailed(true); useRetroGl.getState().setFailed() }}
+            />
+          )}
         </div>
-        {retro && <RetroEffect channel={channel} fx={fx} compact={compact} muted={muted} volume={volume} />}
+        {retro && <RetroEffect channel={channel} fx={fx} compact={compact} muted={muted} volume={volume} notice={notice} snowFault={tv.fault?.kind === 'snow'} />}
       </div>
       <CaptionOverlay videoRef={videoRef} boxRef={boxRef} enabled={ccOn && status === 'playing'} lifted={show} track={ccTrack} />
 
@@ -923,6 +986,50 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
         />
       )}
 
+      {showKnobs && (
+        <TvKnobs
+          channel={channel}
+          volume={volumeOk ? (muted ? 0 : volume) : undefined}
+          knobs={tv.knobs}
+          trouble={!!tv.fault}
+          visible={show}
+          onStep={(d) => { if (ownFs) reFullscreenUntil = Date.now() + 4000; onSelect(); onStep?.(d) }}
+          onVolume={(v) => setVol(v)}
+          onTurn={tv.turn}
+          onWhack={tv.whack}
+          onClick={poke}
+          onTick={knobTick}
+        />
+      )}
+      {retro && tv.fault && !showKnobs && (
+        <div className="absolute left-2 top-12 z-30 flex flex-col items-start gap-1" onClick={(e) => e.stopPropagation()}>
+          <button
+            type="button"
+            data-testid="fix-tv-chip"
+            aria-expanded={chip}
+            className="inline-flex items-center gap-1 rounded-full bg-warning/90 px-2.5 py-1 min-h-[28px] text-xs font-semibold text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            onClick={() => setChip((c) => !c)}
+          >
+            <RabbitEars className="w-4 h-4" /> Fix TV
+          </button>
+          {chip && (
+            <div data-testid="fix-tv-actions" className="flex flex-wrap gap-1 rounded-lg bg-black/80 p-1.5 text-xs text-white">
+              {fixKnob && (
+                <>
+                  <FixBtn label="Turn knob down" onClick={() => tv.turn(fixKnob, tv.knobs[fixKnob] - 10)}>
+                    {`◀ ${fixName}`}
+                  </FixBtn>
+                  <FixBtn label="Turn knob up" onClick={() => tv.turn(fixKnob, tv.knobs[fixKnob] + 10)}>
+                    {`${fixName} ▶`}
+                  </FixBtn>
+                </>
+              )}
+              <FixBtn label="Give it a whack" onClick={tv.whack}>Whack</FixBtn>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Bottom controls */}
       <div
         className={`absolute inset-x-0 bottom-0 p-2 flex items-center gap-1 bg-gradient-to-t from-black/70 to-transparent transition-opacity duration-300 ${
@@ -1020,6 +1127,19 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
         </button>
       </div>
     </div>
+  )
+}
+
+function FixBtn({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      className="min-h-[32px] rounded-md bg-white/15 px-2 hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      onClick={onClick}
+    >
+      {children}
+    </button>
   )
 }
 

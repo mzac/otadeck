@@ -188,6 +188,20 @@ export function WatchPage() {
   // Keyboard shortcuts owned by the page: 1-4, channel up/down, "/".
   const { favorites, canFavorite } = useFavorites()
   const favoritesOnly = useWatch((s) => s.favoritesOnly)
+  // Channel up/down for the selected tile (keys, and the CHANNEL knob in fullscreen).
+  const stepChannel = (step: number) => {
+    const sel = tiles.find((t) => t.key === audioKey)
+    if (!sel || channels.length === 0) return
+    const onScreen = new Set(tiles.filter((t) => t !== sel).map((t) => t.channel))
+    const from = channels.findIndex((c) => c.GuideNumber === sel.channel)
+    for (let i = 1; i <= channels.length; i++) {
+      const c = channels[(((from < 0 ? (step > 0 ? -1 : 0) : from) + step * i) % channels.length + channels.length) % channels.length]
+      if (c.DRM || onScreen.has(c.GuideNumber) || c.GuideNumber === sel.channel) continue
+      if (favoritesOnly && canFavorite && !favorites.has(c.GuideNumber)) continue
+      tune(c.GuideNumber)
+      break
+    }
+  }
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {})
   keyRef.current = (e) => {
     if (ignoreKey(e)) return
@@ -197,18 +211,7 @@ export function WatchPage() {
       if (!t) return
       focus(t.key)
     } else if (k === 'PageDown' || k === 'ChannelDown' || k === 'PageUp' || k === 'ChannelUp') {
-      const sel = tiles.find((t) => t.key === audioKey)
-      if (!sel || channels.length === 0) return
-      const step = k === 'PageDown' || k === 'ChannelDown' ? 1 : -1
-      const onScreen = new Set(tiles.filter((t) => t !== sel).map((t) => t.channel))
-      const from = channels.findIndex((c) => c.GuideNumber === sel.channel)
-      for (let i = 1; i <= channels.length; i++) {
-        const c = channels[(((from < 0 ? (step > 0 ? -1 : 0) : from) + step * i) % channels.length + channels.length) % channels.length]
-        if (c.DRM || onScreen.has(c.GuideNumber) || c.GuideNumber === sel.channel) continue
-        if (favoritesOnly && canFavorite && !favorites.has(c.GuideNumber)) continue
-        tune(c.GuideNumber)
-        break
-      }
+      stepChannel(k === 'PageDown' || k === 'ChannelDown' ? 1 : -1)
     } else if (k === 'F' && e.shiftKey) {
       if (tiles.length < 2) return
       mvRef.current.toggle()
@@ -349,6 +352,7 @@ export function WatchPage() {
                 onUnmute={() => setSoundOn(true)}
                 onMuteToggle={() => setSoundOn(!soundOn)}
                 onClose={() => remove(t.key)}
+                onStep={(d) => { focus(t.key); stepChannel(d) }}
               />
               )
             })}

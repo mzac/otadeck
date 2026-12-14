@@ -24,7 +24,8 @@ export function retroVars(fx: RetroValues): CSSProperties {
   return {
     '--fx-scan': v(fx.scan), '--fx-mask': v(fx.mask), '--fx-glow': v(fx.glow), '--fx-curve': v(fx.curve),
     '--fx-snow': v(fx.snow), '--fx-flicker': v(fx.flicker), '--fx-vhold': v(fx.vhold), '--fx-hhold': v(fx.hhold),
-    '--fx-vhs': v(fx.vhs),
+    '--fx-vhs': v(fx.vhs), '--fx-fringe': v(fx.fringe), '--fx-comet': v(fx.comet), '--fx-bloom': v(fx.bloom),
+    '--fx-ghost': v(fx.ghost), '--fx-chroma': v(fx.chroma),
   } as CSSProperties
 }
 
@@ -38,6 +39,7 @@ export function retroFilter(fx: RetroValues, compact: boolean): string {
   }
   if (fx.color === 'warm') parts.push('sepia(.18)', 'saturate(1.2)')
   if (fx.color === 'washed') parts.push('saturate(.75)', 'contrast(.92)', 'brightness(1.05)')
+  if (fx.color === 'bw') parts.push('grayscale(1)', 'contrast(1.1)')
   return parts.join(' ') || 'none'
 }
 
@@ -68,6 +70,10 @@ interface Props {
   volume?: number
   /** Changing this number plays one slip now (Settings preview feedback). */
   poke?: number
+  /** A short green note from outside (VOL bars from the knob, "PICTURE OK"). `force` shows it even with the OSD off. */
+  notice?: { id: number; text: string; force?: boolean } | null
+  /** A bad-reception fault is on: the snow layer is needed even when the Snow slider is 0. */
+  snowFault?: boolean
 }
 
 /**
@@ -76,7 +82,7 @@ interface Props {
  * and one container for the transients (static burst, VHS tracking, warm-up). All CSS; the only JS is one
  * timer chain per tile that sets data-slip on .retro-picture. A layer exists only while its slider is above 0.
  */
-export function RetroEffect({ channel, fx, compact, muted, volume = 100, poke = 0 }: Props) {
+export function RetroEffect({ channel, fx, compact, muted, volume = 100, poke = 0, notice, snowFault }: Props) {
   const reduced = useReducedMotion()
   const root = useRef<HTMLSpanElement>(null)
   const [osd, setOsd] = useState(true)
@@ -89,7 +95,7 @@ export function RetroEffect({ channel, fx, compact, muted, volume = 100, poke = 
 
   const slip = (kind: 'v' | 'h') => {
     const pic = picture()
-    if (!pic || pic.dataset.slip) return // never two at once
+    if (!pic || pic.dataset.slip || pic.closest<HTMLElement>('.retro-screen')?.dataset.fault) return // never two at once, none during TV trouble
     pic.dataset.slip = kind
     const clear = () => { delete pic.dataset.slip; pic.removeEventListener('animationend', clear) }
     pic.addEventListener('animationend', clear)
@@ -133,6 +139,15 @@ export function RetroEffect({ channel, fx, compact, muted, volume = 100, poke = 
     return () => window.clearTimeout(t)
   }, [muted, volume])
 
+  // Notes from the knobs: VOL bars, PICTURE OK.
+  useEffect(() => {
+    if (!notice) return
+    setNote(notice.text)
+    const t = window.setTimeout(() => setNote(null), NOTE_MS)
+    return () => window.clearTimeout(t)
+  }, [notice])
+  const noteForced = !!notice?.force && note === notice.text
+
   // Random slips while the hold knob is up. One timeout chain; paused while the page is hidden.
   const hold = Math.max(fx.vhold, fx.hhold)
   useEffect(() => {
@@ -167,7 +182,7 @@ export function RetroEffect({ channel, fx, compact, muted, volume = 100, poke = 
     <>
       <span ref={root} hidden />
       {glass && <div className="retro-layer retro-glass" data-testid="retro-glass" data-layers={glass} aria-hidden />}
-      {fx.snow > 0 && <div className="retro-layer retro-noise" data-testid="retro-noise" aria-hidden />}
+      {(fx.snow > 0 || snowFault) && <div className="retro-layer retro-noise" data-testid="retro-noise" aria-hidden />}
       {fx.flicker > 0 && (
         <div className="retro-layer retro-flicker" data-testid="retro-flicker" aria-hidden>
           <div className="retro-flick" />
@@ -187,7 +202,7 @@ export function RetroEffect({ channel, fx, compact, muted, volume = 100, poke = 
         </div>
       )}
       {fx.osd && osd && <div className="retro-osd" data-testid="retro-osd" aria-hidden>{osdNumber(channel)}</div>}
-      {fx.osd && note && <div className="retro-osd retro-osd-note" data-testid="retro-osd-note" aria-hidden>{note}</div>}
+      {(fx.osd || noteForced) && note && <div className="retro-osd retro-osd-note" data-testid="retro-osd-note" aria-hidden>{note}</div>}
     </>
   )
 }
