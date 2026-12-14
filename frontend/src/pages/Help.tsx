@@ -111,6 +111,15 @@ const TOPICS: Topic[] = [
           <Link className="text-accent hover:underline" to="/settings/playback">Settings → Playback</Link> → <i>Closed captions</i>.
           If you turn captions on and the channel has none, TunerDeck tells you. Not every show has captions.
         </Q>
+        <Q q="Second audio (SAP)">
+          Some channels broadcast a second audio program, such as Spanish or French, or a narrated "audio description". When a
+          channel has one, the tile's <Key>⚙</Key> menu shows an <i>Audio</i> row; pick a track and it switches at once without
+          restarting the picture. To start on your language automatically, set{' '}
+          <Link className="text-accent hover:underline" to="/settings/playback">Settings → Playback</Link> →{' '}
+          <i>Preferred audio language</i> (it only applies to channels that have that language). Channels with a single audio
+          track show no Audio row. In an external player, add <code>&amp;audio=spa</code> to a transcoded playlist link; the
+          original-quality link keeps every track for your player to choose from.
+        </Q>
         <Q q="Fullscreen">Double-click the picture, or tap ⛶.</Q>
         <Q q="Use less data on mobile">
           <Link className="text-accent hover:underline" to="/settings/playback">Settings → Playback</Link> →{' '}

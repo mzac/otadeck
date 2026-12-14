@@ -1,8 +1,9 @@
 import { KeyboardEvent, ReactNode, RefObject, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Activity, Captions, Check, ChevronLeft, ChevronRight, Gauge, MoveHorizontal } from 'lucide-react'
+import { Activity, AudioLines, Captions, Check, ChevronLeft, ChevronRight, Gauge, MoveHorizontal } from 'lucide-react'
 import { Quality } from '../api'
 import { useDialog } from '../lib/dialog'
+import { AudioTrackInfo } from '../lib/lang'
 
 export interface CaptionTrackInfo { id: string; label: string }
 
@@ -21,6 +22,10 @@ interface Props {
   ccTracks: CaptionTrackInfo[]
   ccTrack: string | null
   onCcTrack: (id: string | null) => void
+  /** Second audio (SAP): shown only when the stream has 2+ tracks. */
+  audioTracks: AudioTrackInfo[]
+  audioTrack: string | null
+  onAudioTrack: (id: string) => void
   stats: boolean
   onStats: (on: boolean) => void
   index: number
@@ -28,7 +33,7 @@ interface Props {
   onMove: (to: number) => void
 }
 
-type View = 'main' | 'quality' | 'captions' | 'move'
+type View = 'main' | 'quality' | 'audio' | 'captions' | 'move'
 
 export const QUALITY_LABEL: Record<Quality, string> = { low: 'Low · 360p', medium: 'Medium · 540p', high: 'High · 720p' }
 const QUALITIES: Quality[] = ['low', 'medium', 'high']
@@ -80,7 +85,7 @@ export function TileMenu(p: Props) {
       : 'Auto'
   const ccValue = !p.ccOn ? 'Off' : p.ccTrack ? p.ccTracks.find((t) => t.id === p.ccTrack)?.label ?? 'On' : 'On'
 
-  const title = { main: 'Settings', quality: 'Quality', captions: 'Captions', move: 'Move' }[view]
+  const title = { main: 'Settings', quality: 'Quality', audio: 'Audio', captions: 'Captions', move: 'Move' }[view]
   const body = (
     <div
       role="menu"
@@ -91,6 +96,9 @@ export function TileMenu(p: Props) {
       {view === 'main' ? (
         <div>
           <Row id="quality" icon={<Gauge className="w-4 h-4" />} label="Quality" value={effective} onClick={() => go('quality')} />
+          {p.audioTracks.length > 1 && (
+            <Row id="audio" icon={<AudioLines className="w-4 h-4" />} label="Audio" value={p.audioTracks.find((t) => t.id === p.audioTrack)?.label ?? ''} onClick={() => go('audio')} />
+          )}
           <Row id="captions" icon={<Captions className="w-4 h-4" />} label="Captions" value={ccValue} onClick={() => go('captions')} />
           <Row
             id="stats"
@@ -115,6 +123,9 @@ export function TileMenu(p: Props) {
               <div className="px-4 py-1.5 text-xs text-muted">Changing quality restarts this tile's stream only.</div>
             </>
           )}
+          {view === 'audio' && p.audioTracks.map((t) => (
+            <Choice key={t.id} label={t.label} checked={p.audioTrack === t.id} onClick={() => p.onAudioTrack(t.id)} />
+          ))}
           {view === 'captions' && (
             <>
               <Choice label="Off" checked={!p.ccOn} onClick={() => p.onCc(false)} />

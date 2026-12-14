@@ -36,6 +36,7 @@ import { TwoFactorPanel } from '../components/TwoFactor'
 import { ExternalAppsSection } from '../components/ExternalApps'
 import { copyText } from '../components/Updates'
 import { UpdatesSection } from '../components/Updates'
+import { LANGUAGES } from '../lib/lang'
 
 const QUALITY_LABEL: Record<Quality, string> = { low: 'Low · 360p', medium: 'Medium · 540p', high: 'High · 720p' }
 
@@ -234,7 +235,7 @@ function AccountSection() {
 }
 
 function PlaybackSection() {
-  const { quality, setQuality, captions, setCaptions } = useWatch()
+  const { quality, setQuality, captions, setCaptions, audioLang, setAudioLang } = useWatch()
   return (
     <Section title="Playback on this device">
       <div>
@@ -253,6 +254,14 @@ function PlaybackSection() {
           <option value="muted">Only on muted tiles</option>
         </select>
         <p className="text-xs text-muted mt-1">Shows the broadcast's captions when the channel has them. The CC button on each tile overrides this for that tile.</p>
+      </div>
+      <div>
+        <label className="label" htmlFor="audio-lang">Preferred audio language</label>
+        <select id="audio-lang" className="input" value={audioLang} onChange={(e) => setAudioLang(e.target.value)}>
+          <option value="">Automatic (the broadcast's default)</option>
+          {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
+        </select>
+        <p className="text-xs text-muted mt-1">For channels with a second audio program (SAP), start on this language when the channel has it. You can switch per tile in the tile's gear menu → Audio.</p>
       </div>
     </Section>
   )

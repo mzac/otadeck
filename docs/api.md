@@ -71,10 +71,10 @@ Any playlist or segment request keeps the stream alive. After
 | GET | `/api/playlists` | user | `{enabled, key?, links?: {channels, favorites, guide, stream_base}}` |
 | POST | `/api/playlists/key` | user | Create or regenerate your key (old links stop working) |
 | DELETE | `/api/playlists/key` | user | Turn links off |
-| GET | `/m3u/{key}/channels.m3u?quality=` | key | M3U of all watchable channels (`tvg-id` = channel number, logos, `url-tvg`) |
+| GET | `/m3u/{key}/channels.m3u?quality=&audio=` | key | M3U of all watchable channels (`tvg-id` = channel number, logos, `url-tvg`) |
 | GET | `/m3u/{key}/favorites.m3u?quality=` | key | M3U of your favorites, in your order |
 | GET | `/m3u/{key}/guide.xml` | key | XMLTV for about the next 24 h |
-| GET | `/m3u/{key}/stream/{channel}.ts?quality=` | key | Live MPEG-TS. `source` (default) passes the broadcast through. `low`/`medium`/`high` transcode to H.264/AAC. Counts toward the stream limit. 503 with the tuner's reason if it refuses, 429 at the limit |
+| GET | `/m3u/{key}/stream/{channel}.ts?quality=&audio=` | key | Live MPEG-TS. `audio=<lang>` (e.g. `fre`, `es`; transcoded only) picks that audio track, falling back to the first. `source` (default) passes the broadcast through. `low`/`medium`/`high` transcode to H.264/AAC. Counts toward the stream limit. 503 with the tuner's reason if it refuses, 429 at the limit |
 
 ## System
 

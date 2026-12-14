@@ -2,13 +2,18 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Hls from 'hls.js'
 import { AlertCircle, Loader2, Maximize, Pause, Play, RotateCw, Volume2, VolumeX, X, Captions, Settings } from 'lucide-react'
 import { api, ApiError, GuideChannel, Quality, SourceInfo } from '../api'
-import { CaptionMode } from '../store/watch'
+import { CaptionMode, useWatch } from '../store/watch'
+import { AudioTrackInfo, captionLabels, langName, preferredTrack } from '../lib/lang'
 import { currentProgram, fmtTime, nextProgram, isAppleMobile, progress } from '../lib/time'
 import { ChannelLogo } from './ChannelLogo'
 import { CaptionOverlay } from './CaptionOverlay'
 import { ignoreKey } from '../lib/keys'
 import { FragSample, StatsOverlay } from './StatsOverlay'
 import { CaptionTrackInfo, TileMenu } from './TileMenu'
+
+// Safari's AudioTrackList (not in the DOM typings).
+type NativeAudioList = EventTarget & { length: number; [i: number]: { label: string; language: string; enabled: boolean } }
+type NativeAudioVideo = HTMLVideoElement & { audioTracks?: NativeAudioList }
 
 // Streams this tab owns — stopped with sendBeacon if the tab is closed so
 // tuners are freed immediately instead of after the idle timeout.
@@ -97,6 +102,9 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
   // Quality actually served when the server's transcoders were full and it joined another one.
   const [servedQuality, setServedQuality] = useState<string | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
+  // Second audio (SAP): the tracks the stream offers and the one playing; only shown with 2 or more.
+  const [audioTracks, setAudioTracks] = useState<AudioTrackInfo[]>([])
+  const [audioTrack, setAudioTrack] = useState<string | null>(null)
   const gearRef = useRef<HTMLButtonElement>(null)
   const [streamQuality, setStreamQuality] = useState<string | null>(null)
   const [stats, setStats] = useState(false) // per tile, off by default, not persisted
@@ -151,9 +159,11 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
     let sid: string | null = null
     let hls: Hls | null = null
     let sourceTimer: number | undefined
-
+    
     setSource(null)
     setDeviceId(undefined)
+    setAudioTracks([])
+    setAudioTrack(null)
     setNoAudio(null)
     setServedQuality(null)
     setStreamQuality(null)
@@ -251,6 +261,22 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
             if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls?.recoverMediaError()
             else fail('Stream stopped')
           })
+          // Audio renditions (SAP): list them, start on the preferred language, follow switches.
+          const syncAudio = () => {
+            if (!hls) return
+            setAudioTracks(hls.audioTracks.map((t) => ({ id: String(t.id), label: t.name, lang: t.lang ?? '' })))
+            setAudioTrack(hls.audioTrack >= 0 ? String(hls.audioTrack) : null)
+          }
+          let pickedAudio = false
+          hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => {
+            if (hls && !pickedAudio && hls.audioTracks.length > 1) {
+              pickedAudio = true
+              const want = preferredTrack(hls.audioTracks.map((t) => ({ lang: t.lang ?? '' })), useWatch.getState().audioLang)
+              if (want >= 0) hls.audioTrack = hls.audioTracks[want].id
+            }
+            syncAudio()
+          })
+          hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, syncAudio)
           hls.on(Hls.Events.FRAG_LOADED, (_e, data) => {
             const now = performance.now()
             const list = frags.current
@@ -290,6 +316,45 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
     }
   }, [channel, quality, attempt])
 
+  // Safari/iOS (native HLS): the same list and switch, through video.audioTracks.
+  useEffect(() => {
+    const v = videoRef.current as NativeAudioVideo | null
+    const list = v?.audioTracks
+    if (!v || !list || usingHls) return
+    let picked = false
+    const scan = () => {
+      if (list.length < 2) { setAudioTracks([]); return }
+      const tracks = Array.from({ length: list.length }, (_, i) => ({ id: String(i), label: list[i].label || langName(list[i].language) || `Audio ${i + 1}`, lang: list[i].language }))
+      if (!picked) {
+        picked = true
+        const want = preferredTrack(tracks, useWatch.getState().audioLang)
+        if (want >= 0) for (let i = 0; i < list.length; i++) list[i].enabled = i === want
+      }
+      setAudioTracks((old) => (JSON.stringify(old) === JSON.stringify(tracks) ? old : tracks))
+      const on = Array.from({ length: list.length }, (_, i) => i).find((i) => list[i].enabled)
+      setAudioTrack(on === undefined ? null : String(on))
+    }
+    scan()
+    list.addEventListener('addtrack', scan)
+    list.addEventListener('removetrack', scan)
+    list.addEventListener('change', scan)
+    return () => {
+      list.removeEventListener('addtrack', scan)
+      list.removeEventListener('removetrack', scan)
+      list.removeEventListener('change', scan)
+    }
+  }, [attempt, channel, usingHls])
+
+  const pickAudio = (id: string) => {
+    const hls = hlsRef.current
+    if (hls) {
+      hls.audioTrack = Number(id) // instant: only the audio rendition changes, the video keeps playing
+      return
+    }
+    const list = (videoRef.current as NativeAudioVideo | null)?.audioTracks
+    if (list) for (let i = 0; i < list.length; i++) list[i].enabled = String(i) === id
+  }
+
   // ── Closed captions ───────────────────────────────────────────────────────
   // null = follow the Settings preference; true/false = this tile's CC button.
   const [ccOverride, setCcOverride] = useState<boolean | null>(null)
@@ -322,9 +387,9 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
     const v = videoRef.current
     if (!v) return
     const scan = () => {
-      const list = Array.from(v.textTracks)
-        .filter((t) => t.kind === 'captions' || t.kind === 'subtitles')
-        .map((t, i) => ({ id: t.id || t.label || String(i), label: t.label || t.language || `Track ${i + 1}` }))
+      const caps = Array.from(v.textTracks).filter((t) => t.kind === 'captions' || t.kind === 'subtitles')
+      const names = captionLabels(caps)
+      const list = caps.map((t, i) => ({ id: t.id || t.label || String(i), label: names[i] }))
       setCcTracks((old) => (JSON.stringify(old) === JSON.stringify(list) ? old : list))
     }
     scan()
@@ -734,6 +799,9 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
           ccTracks={ccTracks}
           ccTrack={ccTrack}
           onCcTrack={setCcTrack}
+          audioTracks={audioTracks}
+          audioTrack={audioTrack}
+          onAudioTrack={pickAudio}
           stats={stats}
           onStats={setStats}
           index={index}

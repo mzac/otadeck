@@ -145,11 +145,23 @@ def _m3u_attr(value: str) -> str:
     return value.replace('"', "'").replace("\n", " ")
 
 
+def _check_audio(audio: str | None) -> None:
+    if audio is not None and not re.fullmatch(r"[A-Za-z]{2,3}", audio):
+        raise HTTPException(status_code=422, detail="audio must be a language code such as en, fre or spa")
+
+
 async def _m3u(
-    request: Request, key: str, user: User, pool: DevicePool, quality: str, favorites_only: bool
+    request: Request,
+    key: str,
+    user: User,
+    pool: DevicePool,
+    quality: str,
+    favorites_only: bool,
+    audio: str | None = None,
 ) -> Response:
     if quality not in STREAM_QUALITIES:
         raise HTTPException(status_code=422, detail=f"quality must be one of {', '.join(STREAM_QUALITIES)}")
+    _check_audio(audio)
     try:
         lineup = await pool.lineup()
     except DeviceError as exc:
@@ -164,7 +176,7 @@ async def _m3u(
         )
 
     links = _links(request, key)
-    suffix = "" if quality == "source" else f"?quality={quality}"
+    suffix = "" if quality == "source" else f"?quality={quality}" + (f"&audio={audio}" if audio else "")
     lines = [f'#EXTM3U url-tvg="{links["guide"]}" x-tvg-url="{links["guide"]}"']
     for ch in channels:
         num = str(ch["GuideNumber"])
@@ -188,10 +200,11 @@ async def m3u_all(
     request: Request,
     key: str,
     quality: str = "source",
+    audio: str | None = None,
     user: User = Depends(user_for_key),
     pool: DevicePool = Depends(get_pool),
 ):
-    return await _m3u(request, key, user, pool, quality, favorites_only=False)
+    return await _m3u(request, key, user, pool, quality, favorites_only=False, audio=audio)
 
 
 @public_router.get("/{key}/favorites.m3u", include_in_schema=False)
@@ -199,10 +212,11 @@ async def m3u_favorites(
     request: Request,
     key: str,
     quality: str = "source",
+    audio: str | None = None,
     user: User = Depends(user_for_key),
     pool: DevicePool = Depends(get_pool),
 ):
-    return await _m3u(request, key, user, pool, quality, favorites_only=True)
+    return await _m3u(request, key, user, pool, quality, favorites_only=True, audio=audio)
 
 
 # ── XMLTV ────────────────────────────────────────────────────────────────────
@@ -278,7 +292,9 @@ def _audio_failure(tail: list[str]) -> str | None:
     return None
 
 
-async def _transcoded(viewer: Viewer, ffmpeg: str, preset: str, threads: int = 2) -> AsyncIterator[bytes]:
+async def _transcoded(
+    viewer: Viewer, ffmpeg: str, preset: str, threads: int = 2, audio_lang: str | None = None
+) -> AsyncIterator[bytes]:
     """H.264/AAC MPEG-TS from this viewer's own ffmpeg (fed from the shared source) — plays on anything.
 
     If ffmpeg dies before sending anything because of the audio (and the lineup gave no AudioCodec hint),
@@ -286,7 +302,14 @@ async def _transcoded(viewer: Viewer, ffmpeg: str, preset: str, threads: int = 2
     assert viewer.sub is not None
     for attempt in range(2):
         cmd = build_ffmpeg_cmd(
-            ffmpeg, None, viewer.quality, preset, output="mpegts", threads=threads, audio=not viewer.audio_unsupported
+            ffmpeg,
+            None,
+            viewer.quality,
+            preset,
+            output="mpegts",
+            threads=threads,
+            audio=not viewer.audio_unsupported,
+            audio_lang=audio_lang,
         )
         proc = await asyncio.create_subprocess_exec(
             *cmd, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
@@ -342,11 +365,13 @@ async def stream_channel(
     key: str,
     channel: str,
     quality: str = "source",
+    audio: str | None = None,
     user: User = Depends(user_for_key),
     manager: StreamManager = Depends(get_streams),
     settings: AppSettings = Depends(get_settings),
     pool: DevicePool = Depends(get_pool),
 ):
+    _check_audio(audio)
     if quality not in STREAM_QUALITIES:
         raise HTTPException(status_code=422, detail=f"quality must be one of {', '.join(STREAM_QUALITIES)}")
     ch = await find_playable(pool, channel)
@@ -369,7 +394,7 @@ async def stream_channel(
         source = _passthrough(viewer)
     else:
         ffmpeg = shutil.which(manager.ffmpeg) or manager.ffmpeg
-        source = _transcoded(viewer, ffmpeg, manager.preset, manager.threads)
+        source = _transcoded(viewer, ffmpeg, manager.preset, manager.threads, audio)
 
     # Wait for the first bytes before answering, so a refused tuner becomes a
     # proper HTTP error instead of an empty 200 the player can't explain.

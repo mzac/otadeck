@@ -142,6 +142,7 @@ the URLs and is redacted from the access log. A stream request reserves a
 appears under Active streams, and can be stopped by an admin or the reaper:
 
 - `quality=source` proxies the tuner's MPEG-TS byte for byte (no CPU).
+- Second audio (SAP): `HlsEncoder` learns the source's audio tracks (language, descriptive flag) from ffmpeg's input description; with 2+ decodable tracks it restarts once, mapping each as an HLS audio rendition (`a0.m3u8`, `a1.m3u8`, segments `seg_<name>_N.ts`; `label_master` names them when the master is served). One track stays muxed into the video as before. AC-4 tracks are skipped. Direct transcodes take `audio=<lang>` (`-map 0:a:m:language:`).
 - `low|medium|high` runs ffmpeg with the same encoder settings as the browser player, but writes one continuous MPEG-TS to stdout instead of HLS.
 
 TunerDeck waits for the first bytes before sending headers, so a refused tuner

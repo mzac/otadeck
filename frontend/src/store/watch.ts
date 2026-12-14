@@ -31,6 +31,8 @@ interface WatchState {
   /** Show only favourite channels (Watch list and Guide). */
   favoritesOnly: boolean
   captions: CaptionMode
+  /** Preferred audio language (ISO 639-1, e.g. 'fr'); '' = the broadcast's default track. */
+  audioLang: string
   /** Recently tuned channel numbers, most recent first (max 6; remembered on this device). */
   recent: string[]
   /** Tune the selected tile (or open the first one). */
@@ -49,6 +51,7 @@ interface WatchState {
   moveTile: (key: string, to: number) => void
   setFavoritesOnly: (on: boolean) => void
   setCaptions: (c: CaptionMode) => void
+  setAudioLang: (lang: string) => void
 }
 
 const newKey = () => Math.random().toString(36).slice(2, 10)
@@ -104,6 +107,7 @@ export const useWatch = create<WatchState>()(
       quality: null,
       favoritesOnly: false,
       captions: 'off',
+      audioLang: '',
       recent: [],
 
       tune: (channel) => {
@@ -170,6 +174,7 @@ export const useWatch = create<WatchState>()(
       },
       setFavoritesOnly: (favoritesOnly) => set({ favoritesOnly }),
       setCaptions: (captions) => set({ captions }),
+      setAudioLang: (audioLang) => set({ audioLang }),
     }),
     {
       name: 'td-watch',
@@ -186,7 +191,7 @@ export const useWatch = create<WatchState>()(
           : []
         return { ...current, ...p, tiles, audioKey, recent }
       },
-      partialize: (s) => ({ tiles: s.tiles, audioKey: s.audioKey, hearAll: s.hearAll, quality: s.quality, favoritesOnly: s.favoritesOnly, captions: s.captions, recent: s.recent }),
+      partialize: (s) => ({ tiles: s.tiles, audioKey: s.audioKey, hearAll: s.hearAll, quality: s.quality, favoritesOnly: s.favoritesOnly, captions: s.captions, audioLang: s.audioLang, recent: s.recent }),
     },
   ),
 )

@@ -12,7 +12,7 @@ from backend.hdhomerun.client import DeviceError
 from backend.hdhomerun.pool import DevicePool
 from backend.hdhomerun.streams import (
     MASTER_NAME,
-    label_captions,
+    label_master,
     PLAYLIST_NAME,
     StreamLimitError,
     StreamManager,
@@ -215,7 +215,7 @@ async def stream_file(
         # Gone for good (tuner lost, ffmpeg died) — tell the player why.
         raise HTTPException(status_code=status.HTTP_410_GONE, detail=enc.error)
 
-    if name in (MASTER_NAME, PLAYLIST_NAME):
+    if name.endswith(".m3u8"):
         if not await manager.wait_for_playlist(viewer):
             raise HTTPException(status_code=502, detail=enc.error or "Stream did not start in time")
         try:
@@ -223,7 +223,7 @@ async def stream_file(
         except FileNotFoundError:
             raise HTTPException(status_code=410, detail=enc.error or "Stream ended")
         if name == MASTER_NAME:
-            content = label_captions(content.decode()).encode()
+            content = label_master(content.decode(), enc.audio_plan).encode()
         return Response(content=content, media_type="application/vnd.apple.mpegurl", headers=_NO_CACHE)
 
     path = enc.out_dir / name

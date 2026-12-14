@@ -120,6 +120,7 @@ Open http://localhost:8080 (admin / admin).
 | Catch up to live | **Go live** (shown when you're behind; otherwise you'll see a red **LIVE**) |
 | Stop a stream | ✕ in the tile's top-right corner (frees the tuner). **Stop all** when several are open |
 | Captions | **CC** on the tile (or press **c**); automatic mode in **Settings → Playback** |
+| Second audio (SAP) | tile **⚙ → Audio** (shown when the channel has 2+ tracks); default language in **Settings → Playback** |
 | Quality, caption track, stats, move a tile | ⚙ at the tile's bottom right (a bottom sheet on phones). Quality applies to that tile only; **Stats for nerds** is also **i** |
 | Fullscreen | Double-click / the ⛶ button |
 | See what's on later | **Guide** tab. Tap a show for details or to watch |
