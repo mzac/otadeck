@@ -12,7 +12,7 @@ from backend.hdhomerun.client import DeviceError
 from backend.hdhomerun.pool import DevicePool
 from backend.hdhomerun.streams import (
     MASTER_NAME,
-    label_captions,
+    label_master,
     PLAYLIST_NAME,
     StreamLimitError,
     StreamManager,
@@ -65,9 +65,28 @@ def _device_ref(pool: DevicePool, viewer_public: dict, admin: bool) -> dict:
     return {**viewer_public, "device": {"id": did, "name": pool.name_of(did)} if did and admin else None}
 
 
-async def allocate(manager: StreamManager, pool: DevicePool, channel: dict) -> list[tuple[str, str]]:
-    """Devices to try for a new source of `channel` (best first)."""
-    return await pool.candidates(channel, manager.pending_by_device())
+async def allocate(
+    manager: StreamManager, pool: DevicePool, channel: dict, admin: bool = False
+) -> list[tuple[str, str]]:
+    """Devices to try for a new source of `channel` (best first).
+
+    A device whose tuners TunerDeck already fully uses is left out; when that leaves none, the start is refused
+    right away (429) instead of letting the device answer "all tuners in use" after the stream began."""
+    candidates = await pool.candidates(channel, manager.pending_by_device())
+    source = manager.sources.get(str(channel.get("GuideNumber")))
+    if not candidates or (source is not None and source.live):
+        return candidates  # joining a playing channel needs no new tuner
+    busy = manager.busy_by_device()
+    states = [d for d in await pool.snapshot(with_free=False) if d.online]
+    tuners = {d.id: d.tuners for d in states}
+    if all(d.tuners and busy.get(d.id, 0) >= d.tuners for d in states):
+        return candidates  # every tuner is used: the general "all N tuners are in use" message applies
+    open_ = [(did, url) for did, url in candidates if not (tuners.get(did) and busy.get(did, 0) >= tuners[did])]
+    if open_:
+        return open_
+    name = f"{channel.get('GuideNumber')} {channel.get('GuideName') or ''}".strip()
+    where = ", ".join(pool.name_of(did) for did, _u in candidates) if admin else "its HDHomeRun"
+    raise HTTPException(status_code=429, detail=f"{name} is only on {where}, and all its tuners are in use")
 
 
 async def find_playable(pool: DevicePool, number: str, admin: bool = True) -> dict:
@@ -159,7 +178,7 @@ async def start_stream(
             quality=body.quality or settings.default_quality,
             limit=await _effective_limit(settings, pool),
             audio_codec=str(channel.get("AudioCodec") or ""),
-            candidates=await allocate(manager, pool, channel),
+            candidates=await allocate(manager, pool, channel, user.is_admin),
             guest=user.is_guest_session,
             guest_ip=user.ip,
             guest_tuners=settings.guest_tuners,
@@ -169,6 +188,25 @@ async def start_stream(
     except RuntimeError as exc:
         raise HTTPException(status_code=500, detail=str(exc))
     return _device_ref(pool, manager.public(viewer), user.is_admin)
+
+
+@router.get("/{sid}/signal")
+async def stream_signal(
+    sid: str,
+    manager: StreamManager = Depends(get_streams),
+    pool: DevicePool = Depends(get_pool),
+    user: Principal = Depends(require_permission(DEVICE_INFO)),
+):
+    """Tuner status (signal strength/quality) of the tuner serving this viewer's own stream. No device ids or
+    addresses: with two devices on the same channel the viewer still gets the device that is serving them."""
+    viewer = _owned(manager, sid, user)
+    did = manager.device_of(viewer)
+    try:
+        found = await pool.tuners(did or None)
+    except DeviceError as exc:
+        raise HTTPException(status_code=502, detail=str(exc) if user.is_admin else DEVICE_UNREACHABLE)
+    tuner = next((t for t in found if t.get("VctNumber") == viewer.channel), None)
+    return {"tuner": None if tuner is None else {k: v for k, v in tuner.items() if k != "device"}}
 
 
 @router.post("/channel/{channel}/stop")
@@ -223,7 +261,7 @@ async def stream_file(
         # Gone for good (tuner lost, ffmpeg died) — tell the player why.
         raise HTTPException(status_code=status.HTTP_410_GONE, detail=enc.error)
 
-    if name in (MASTER_NAME, PLAYLIST_NAME):
+    if name.endswith(".m3u8"):
         if not await manager.wait_for_playlist(viewer):
             raise HTTPException(status_code=502, detail=enc.error or "Stream did not start in time")
         try:
@@ -231,7 +269,7 @@ async def stream_file(
         except FileNotFoundError:
             raise HTTPException(status_code=410, detail=enc.error or "Stream ended")
         if name == MASTER_NAME:
-            content = label_captions(content.decode()).encode()
+            content = label_master(content.decode(), enc.audio_plan).encode()
         return Response(content=content, media_type="application/vnd.apple.mpegurl", headers=_NO_CACHE)
 
     path = enc.out_dir / name

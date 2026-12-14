@@ -1,9 +1,10 @@
 import { ReactNode, useEffect, useMemo, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link, Navigate, NavLink, useLocation, useParams } from 'react-router-dom'
 import {
   AlertTriangle,
   ArrowUpCircle,
   CalendarDays,
+  ChevronRight,
   ExternalLink,
   Eye,
   Globe,
@@ -78,13 +79,19 @@ const TOPICS: Topic[] = [
     id: 'watch',
     title: 'Watching TV',
     icon: MonitorPlay,
-    keywords: 'play tile multi four 4 grid sound audio mute unmute pause resume live go live stop fullscreen quality data',
+    keywords: 'watching viewers live badge dimmed busy play tile multi four 4 grid sound audio mute unmute pause resume live go live stop fullscreen theater shift rearrange drag swap quality data gear settings menu stats nerds move reorder theme dark light retro crt tv appearance',
     body: (
       <div className="space-y-4">
         <Q q="Change channel">Tap another channel in the list. It replaces the highlighted tile.</Q>
         <Q q="Watch several channels at once">
           Tap <Key>+</Key> next to a channel to open it in a new tile: as many channels at once as you have tuners,
           up to 4 on one screen. The highlighted tile is the one you hear: tap any tile to switch the sound to it.
+        </Q>
+        <Q q="What's on now grid and Recently watched">
+          When nothing is playing, Watch shows a box for every channel with its logo, what is on now, how far through it is
+          and what comes next. Tap a box to watch; tap the star to favorite. Press <Key>/</Key> to search, then <Key>Enter</Key> to
+          watch the first match. Under <Key>Recently watched</Key>, tap the small ✕ on a channel to remove it from the list.
+          Change or turn off the grid in <Key>Settings → Appearance</Key> (On, On with channel list, Large screens only, Off; per device). With the list beside the grid, the list's search box filters both, and its + button opens a channel in an extra tile. On phones and small windows the list is not shown beside the grid. Each channel has its own colour, the same in the grid and the list, so you can spot a favorite at a glance.
         </Q>
         <Q q="Pause and resume">
           Tap ⏸ on a tile. When you press ▶ again you continue where you left off, up to about a minute back.
@@ -93,19 +100,76 @@ const TOPICS: Topic[] = [
           A red <Key>● LIVE</Key> means you're watching live. When you're behind, it turns into <Key>Go live · -20s</Key>; tap
           it to jump to the live picture.
         </Q>
+        <Q q="See what others are watching">
+          Channels someone is watching show a red <Key>● 2 watching</Key> in the channel list and the guide, and the tuner counter in the
+          header updates by itself, no reload needed. Anyone can join a channel that is already playing without using another tuner.
+          When every tuner is busy, the other channels fade out: only channels already playing can be watched until someone stops.
+          You only ever see how many are watching, never who.
+        </Q>
         <Q q="Stop">
-          Tap ✕ on a tile to stop it and free the tuner for someone else. With several tiles open, <Key>Stop all</Key> closes
+          Tap the ✕ in the top-right corner of a tile to stop it and free the tuner for someone else. With several tiles open, <Key>Stop all</Key> closes
           them all. Leaving the Watch page also stops your streams; they start again when you come back.
           Reloading the page brings your tiles back, while opening TunerDeck in a new tab or another day starts with an empty
           screen, so nothing grabs a tuner until you pick a channel.
+        </Q>
+        <Q q="Quality, captions, stats and moving tiles (the gear)">
+          Tap <Key>⚙</Key> at the bottom right of a tile to open its menu: <i>Quality</i> (for this tile only; its stream
+          restarts, the other tiles keep playing), <i>Captions</i> (off, on, or a specific caption track when the channel
+          has several), <i>Stats for nerds</i> (a small overlay with the stream details; press <Key>i</Key>) and, with two or
+          more tiles, <i>Move</i> to put the tile left, right or at a position. On a phone the menu opens from the bottom of
+          the screen. Press <Key>Esc</Key> or tap outside it to close it.
         </Q>
         <Q q="Captions (subtitles)">
           Tap the <Key>CC</Key> button on a tile (or press <Key>c</Key>) to show the channel's captions, big and at the bottom
           of the picture. To choose when they appear automatically, use{' '}
           <Link className="text-accent hover:underline" to="/settings/playback">Settings → Playback</Link> → <i>Closed captions</i>.
+          To change how they look (size, colour, edge, background and font, with a live preview), use{' '}
+          <Link className="text-accent hover:underline" to="/settings/playback">Settings → Playback</Link> → <i>Caption style</i>.
+          It is remembered on this device only. When an iPhone plays a tile in its own full-screen player, iOS draws the
+          captions itself with your system style: change it in iOS <i>Settings → Accessibility → Subtitles &amp; Captioning</i>.
           If you turn captions on and the channel has none, TunerDeck tells you. Not every show has captions.
         </Q>
-        <Q q="Fullscreen">Double-click the picture, or tap ⛶.</Q>
+        <Q q="Second audio (SAP)">
+          Some channels broadcast a second audio program, such as Spanish or French, or a narrated "audio description". When a
+          channel has one, the tile's <Key>⚙</Key> menu shows an <i>Audio</i> row; pick a track and it switches at once without
+          restarting the picture. To start on your language automatically, set{' '}
+          <Link className="text-accent hover:underline" to="/settings/playback">Settings → Playback</Link> →{' '}
+          <i>Preferred audio language</i> (it only applies to channels that have that language). Channels with a single audio
+          track show no Audio row. In an external player, add <code>&amp;audio=spa</code> to a transcoded playlist link; the
+          original-quality link keeps every track for your player to choose from.
+        </Q>
+        <Q q="Rearrange tiles">
+          On a computer, drag the grip at the top left of a tile onto another tile to swap them (the target lights up).
+          On a phone, open the tile's ⚙ menu and choose <i>Move</i>. Pictures keep playing while you move them.
+        </Q>
+        <Q q="Fullscreen">
+          Double-click the picture, or tap ⛶, for one tile. To fill the screen with all your tiles press <i>Full screen</i>{' '}
+          above them, or <Key>Shift</Key>+<Key>F</Key>: two tiles sit side by side (stacked on a tall screen), three show one
+          large and two small, four make a 2×2 grid. Esc or <i>Exit</i> goes back. iPhone can't take a whole grid
+          fullscreen, so it opens a full-window view with the same layouts.
+        </Q>
+        <Q q="Dark, light or match my device">
+          <Link className="text-accent hover:underline" to="/settings/appearance">Settings → Appearance</Link> → <i>Theme</i>.
+          <Key>Match device</Key> switches between light and dark by itself when your phone or computer does (for example at
+          sunset). The sun/moon button at the top still flips it, and then keeps your choice. It is remembered on each device.
+        </Q>
+        <Q q="Retro TV mode">
+          For fun: <Link className="text-accent hover:underline" to="/settings/appearance">Settings → Appearance</Link> →{' '}
+          <i>Retro TV mode</i> shows each picture on an old 4:3 tube TV, cropped to fit, with scanlines and a little grain. When a
+          tile starts or changes channel you get a short burst of static and a green channel number in the corner for a few
+          seconds, like old Sony sets. Captions and buttons stay sharp on top. It is off by default and remembered per device.
+          <br />
+          Pick a look with the preset chips (<i>Classic</i>, <i>Clean 80s Trinitron</i>, <i>Worn 70s set</i>, <i>VHS night</i>), or open{' '}
+          <i>Customize effects</i> to set each effect yourself: scanlines, phosphor mask, glow, tube curve, snow, flicker and hum bar,
+          VHS tracking, colour (normal, warm, washed-out), plus <i>vertical hold</i> and <i>horizontal hold</i>. Every slider goes from
+          0 (off) to 100. With a hold slider up, the picture is steady most of the time, rolls once on every channel change, and now
+          and then slips sideways or rolls up, then locks again (the higher, the more often). You can also turn the 4:3 screen, the
+          channel-change static, the on-screen display (channel number, MUTE, volume) and the power-on warm-up on or off. The preview
+          in Settings uses colour bars, not a real channel. Changing any control switches the preset to <i>Custom</i>.
+          <br />
+          If your device asks for reduced motion, the moving effects (hold, flicker, grain, tracking, static, warm-up) stay off.
+          On iPhone, fullscreen uses the system player, so the effects only show in the page, not in fullscreen.
+        </Q>
         <Q q="Use less data on mobile">
           <Link className="text-accent hover:underline" to="/settings/playback">Settings → Playback</Link> →{' '}
           <i>Low · 360p</i>.
@@ -128,7 +192,7 @@ const TOPICS: Topic[] = [
           Tap ☆ next to a channel, in the Guide or the channel list, to make it a favorite. Turn on the{' '}
           <Key>★ Favorites</Key> filter to show only those channels; it applies to both the Guide and the channel list.
           Favorites belong to your account, so they follow you to every device. Other choices, such as video quality, captions, the
-          ★ Favorites filter and the theme, are remembered separately on each device.
+          ★ Favorites filter and the theme and Retro TV mode, are remembered separately on each device.
         </Q>
         <Q q="Sign out, password and theme">
           The round button at the top right (your initials) opens a menu with your name, <Key>Account settings</Key> (password and
@@ -404,7 +468,7 @@ const TOPICS: Topic[] = [
           address (look in your router's device list) and press <Key>Add device</Key>. Fields greyed out are set by environment variables.
         </Q>
         <Q q="More than one HDHomeRun">
-          See <a className="text-accent hover:underline" href={`${window.location.pathname}#devices`}>Several HDHomeRuns</a>.
+          See <Link className="text-accent hover:underline" to="/help/devices">Several HDHomeRuns</Link>.
         </Q>
         <Q q="Channels missing?">Run <Key>Scan channels</Key> on the same page (once per HDHomeRun). It takes a few minutes.</Q>
         <Q q="Users">
@@ -506,6 +570,10 @@ const TOPICS: Topic[] = [
           Every tuner is busy, maybe with a TV, the HDHomeRun app or another program. Stop a stream (✕) and try again. Admins
           can see what each tuner is doing in Settings → HDHomeRun.
         </Q>
+        <Q q="“…is only on … and all its tuners are in use”">
+          That channel is only on an HDHomeRun whose tuners TunerDeck is already using for other channels. Stop one of those
+          streams (✕) and try again.
+        </Q>
         <Q q="“…can't be reached right now”">
           That channel is only on an HDHomeRun that is switched off or off the network. Other channels still work. It comes back
           by itself a few seconds after the device does.
@@ -546,77 +614,171 @@ const TOPICS: Topic[] = [
   },
 ]
 
+/** Order rule: "Getting started" first, then the rest A-Z by title; admin topics in their own group below. */
+function sortTopics(list: Topic[]) {
+  return [...list].sort((a, b) => (a.id === 'start' ? -1 : b.id === 'start' ? 1 : a.title.localeCompare(b.title)))
+}
+
+function AboutBody() {
+  const version = useTv((s) => s.version)
+  return (
+    <div className="space-y-2">
+      <div>
+        <Key>TunerDeck</Key> <span className="font-mono">{version?.version ?? ''}</span>
+        {version?.update_available && version.latest && <span className="ml-2 text-warning">· {version.latest.version} available</span>}
+      </div>
+      <div className="flex flex-wrap gap-x-4 gap-y-1">
+        {[
+          ['Project on GitHub', REPO],
+          ['Release notes', `${REPO}/releases`],
+          ['Report a problem', `${REPO}/issues`],
+          ['Documentation', `${REPO}#readme`],
+        ].map(([label, href]) => (
+          <a key={href} className="inline-flex items-center gap-1 text-accent hover:underline" href={href} target="_blank" rel="noreferrer">
+            {label} <ExternalLink className="w-3 h-3" />
+          </a>
+        ))}
+      </div>
+      <div className="text-xs text-muted">
+        MIT licensed. HDHomeRun is a trademark of SiliconDust USA Inc. TunerDeck is not affiliated with SiliconDust.
+      </div>
+    </div>
+  )
+}
+
+const ABOUT: Topic = { id: 'about', title: 'About', icon: Info, keywords: 'version license github release notes report problem', body: <AboutBody /> }
+
+function useIsDesktop() {
+  const query = '(min-width: 768px)'
+  const [desktop, setDesktop] = useState(() => window.matchMedia(query).matches)
+  useEffect(() => {
+    const mq = window.matchMedia(query)
+    const on = () => setDesktop(mq.matches)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  return desktop
+}
+
+/** Help, one topic at a time: a menu on the left with search (on phones a list of topics that opens each as its own
+ *  page), each topic at its own address, /help/away. Old /help#away links redirect there. */
 export function HelpPage() {
   const user = useAuth((s) => s.user)
-  const version = useTv((s) => s.version)
+  const { topic } = useParams()
   const { hash } = useLocation()
   const [q, setQ] = useState('')
+  const desktop = useIsDesktop()
 
-  const topics = useMemo(() => {
+  const all = useMemo(() => sortTopics([...TOPICS, ABOUT].filter((t) => !t.adminOnly || user?.is_admin)), [user])
+  const visible = useMemo(() => {
     const s = q.trim().toLowerCase()
-    return TOPICS.filter((t) => (!t.adminOnly || user?.is_admin) && (!s || `${t.title} ${t.keywords}`.toLowerCase().includes(s)))
-  }, [q, user])
+    return all.filter((t) => !s || `${t.title} ${t.keywords}`.toLowerCase().includes(s))
+  }, [q, all])
+  const admin = visible.filter((t) => t.adminOnly)
+  const general = visible.filter((t) => !t.adminOnly)
+  const current = all.find((t) => t.id === topic)
 
-  useEffect(() => {
-    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' })
-  }, [hash])
+  if (!topic && hash && all.some((t) => t.id === hash.slice(1))) return <Navigate to={`/help/${hash.slice(1)}`} replace />
+  if (!current && (topic || desktop)) return <Navigate to={`/help/${all[0].id}`} replace />
+
+  const search = (
+    <div className="relative">
+      <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted pointer-events-none" />
+      <input
+        className="input pl-8"
+        type="search"
+        aria-label="Search help"
+        placeholder={desktop ? 'Search help' : 'Search help, e.g. “pause”, “VLC”'}
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+      />
+    </div>
+  )
+  const empty = visible.length === 0 && <div className="text-sm text-muted text-center py-6">Nothing matches “{q}”.</div>
+
+  if (!desktop) {
+    if (!current) {
+      const group = (title: string, list: Topic[]) =>
+        list.length > 0 && (
+          <div>
+            <div className="px-1 pb-2 text-xs font-semibold uppercase tracking-wider text-muted">{title}</div>
+            <div className="card divide-y divide-surface-4 overflow-hidden">
+              {list.map((t) => (
+                <Link key={t.id} to={`/help/${t.id}`} className="flex items-center gap-3 px-4 py-3 min-h-[56px] active:bg-surface-3">
+                  <span className="w-8 h-8 rounded-lg bg-accent/15 text-accent flex items-center justify-center flex-shrink-0">
+                    <t.icon className="w-4 h-4" />
+                  </span>
+                  <span className="flex-1 min-w-0 text-sm font-medium">{t.title}</span>
+                  <ChevronRight className="w-4 h-4 text-muted flex-shrink-0" />
+                </Link>
+              ))}
+            </div>
+          </div>
+        )
+      return (
+        <div className="h-full overflow-y-auto">
+          <div className="p-3 space-y-5 pb-10">
+            {search}
+            {group('Help', general)}
+            {group('Admin', admin)}
+            {empty}
+          </div>
+        </div>
+      )
+    }
+    return (
+      <div className="h-full flex flex-col min-h-0">
+        <div className="flex-shrink-0 flex items-center gap-1 px-1 h-12 border-b border-surface-4 bg-surface-1">
+          <Link to="/help" className="inline-flex items-center gap-0.5 px-2 h-10 text-accent text-sm font-medium">
+            <span aria-hidden className="text-2xl leading-none -mt-0.5">‹</span> Help
+          </Link>
+          <span className="flex-1 text-center text-sm font-semibold pr-16 truncate">{current.title}</span>
+        </div>
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          <div className="p-3 pb-10">
+            <div className="card p-4 text-sm leading-relaxed text-gray-300">{current.body}</div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  const link = (t: Topic) => (
+    <NavLink
+      key={t.id}
+      to={`/help/${t.id}`}
+      className={({ isActive }) =>
+        `flex items-center gap-2.5 px-3 py-2 rounded-md text-sm transition-colors ${
+          isActive ? 'bg-surface-3 text-gray-100 font-medium' : 'text-muted hover:text-gray-100 hover:bg-surface-3/50'
+        }`
+      }
+    >
+      <t.icon className="w-4 h-4 flex-shrink-0" />
+      {t.title}
+    </NavLink>
+  )
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="max-w-3xl mx-auto p-3 sm:p-6 space-y-6 pb-12">
-        <div className="space-y-3">
-          <h1 className="text-xl font-semibold">Help</h1>
-          <div className="relative">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted pointer-events-none" />
-            <input className="input pl-8" placeholder="Search help, e.g. “pause”, “VLC”, “busy”" value={q} onChange={(e) => setQ(e.target.value)} />
-          </div>
-          {!q && (
-            <nav className="flex flex-wrap gap-2" aria-label="Help topics">
-              {topics.map((t) => (
-                <a key={t.id} href={`${window.location.pathname}#${t.id}`} className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border border-surface-4 text-muted hover:text-gray-100">
-                  <t.icon className="w-3.5 h-3.5" /> {t.title}
-                </a>
-              ))}
-            </nav>
-          )}
+    <div className="h-full flex min-h-0">
+      <aside className="flex flex-col w-64 flex-shrink-0 border-r border-surface-4 bg-surface-1 p-3 gap-1 overflow-y-auto" aria-label="Help topics">
+        <div className="px-3 pt-1 pb-2 text-xs font-semibold uppercase tracking-wider text-muted">Help</div>
+        <div className="pb-2">{search}</div>
+        {general.map(link)}
+        {admin.length > 0 && (
+          <>
+            <div className="px-3 pt-4 pb-2 text-xs font-semibold uppercase tracking-wider text-muted">Admin</div>
+            {admin.map(link)}
+          </>
+        )}
+        {empty}
+      </aside>
+      <div className="flex-1 min-h-0 overflow-y-auto">
+        <div className="max-w-3xl p-3 sm:p-6 pb-10">
+          <h1 className="flex items-center gap-2 text-lg font-semibold mb-3">
+            {current && <current.icon className="w-5 h-5 text-accent" />} {current?.title}
+          </h1>
+          <div className="card p-4 text-sm leading-relaxed text-gray-300">{current?.body}</div>
         </div>
-
-        {topics.map((t) => (
-          <section key={t.id} id={t.id} className="scroll-mt-4">
-            <h2 className="flex items-center gap-2 font-semibold mb-2">
-              <t.icon className="w-4 h-4 text-accent" /> {t.title}
-            </h2>
-            <div className="card p-4 text-sm leading-relaxed text-gray-300">{t.body}</div>
-          </section>
-        ))}
-        {topics.length === 0 && <div className="text-sm text-muted text-center py-8">Nothing matches “{q}”.</div>}
-
-        <section id="about" className="scroll-mt-4">
-          <h2 className="flex items-center gap-2 font-semibold mb-2"><Info className="w-4 h-4 text-accent" /> About</h2>
-          <div className="card p-4 text-sm space-y-2 text-gray-300">
-            <div>
-              <Key>TunerDeck</Key> <span className="font-mono">{version?.version ?? ''}</span>
-              {version?.update_available && version.latest && (
-                <span className="ml-2 text-warning">· {version.latest.version} available</span>
-              )}
-            </div>
-            <div className="flex flex-wrap gap-x-4 gap-y-1">
-              {[
-                ['Project on GitHub', REPO],
-                ['Release notes', `${REPO}/releases`],
-                ['Report a problem', `${REPO}/issues`],
-                ['Documentation', `${REPO}#readme`],
-              ].map(([label, href]) => (
-                <a key={href} className="inline-flex items-center gap-1 text-accent hover:underline" href={href} target="_blank" rel="noreferrer">
-                  {label} <ExternalLink className="w-3 h-3" />
-                </a>
-              ))}
-            </div>
-            <div className="text-xs text-muted">
-              MIT licensed. HDHomeRun is a trademark of SiliconDust USA Inc. TunerDeck is not affiliated with SiliconDust.
-            </div>
-          </div>
-        </section>
       </div>
     </div>
   )

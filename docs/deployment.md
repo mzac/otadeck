@@ -79,7 +79,7 @@ Calico, Cilium in default mode) pod egress is NAT'd to the node IP, which works.
 If your cluster can't route to the LAN, add `hostNetwork: true` to the pod spec.
 
 **Ingress:** HLS is ordinary HTTP. No WebSocket annotations are needed. Turn
-off proxy buffering so segments aren't delayed, and set `COOKIE_SECURE: "true"`
+off proxy buffering so segments (and the `/api/events` live-update stream) aren't delayed, and set `COOKIE_SECURE: "true"`
 in the ConfigMap when using TLS. Set `TRUSTED_PROXIES` in the ConfigMap to the
 ingress controller pods' CIDR (or the cluster pod CIDR).
 
@@ -104,7 +104,7 @@ Ready-to-use configs:
 Checklist:
 
 1. Proxy everything to the container's port 8000.
-2. Disable response buffering for `/api/streams/`.
+2. Disable response buffering for `/api/streams/` and `/api/events` (live updates, a long-lived server-sent-events response; allow it to stay open for an hour or more). TunerDeck sends `X-Accel-Buffering: no` and a heartbeat every 15 s, so nginx, Caddy (`flush_interval -1`) and Traefik work as in the examples.
 3. Allow up to ~35 s for the first playlist request (tuner lock, ffmpeg start, retries).
 4. Set `COOKIE_SECURE=true`.
 5. Set `TRUSTED_PROXIES` to the proxy's address.

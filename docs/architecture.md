@@ -142,6 +142,7 @@ the URLs and is redacted from the access log. A stream request reserves a
 appears under Active streams, and can be stopped by an admin or the reaper:
 
 - `quality=source` proxies the tuner's MPEG-TS byte for byte (no CPU).
+- Second audio (SAP): `HlsEncoder` learns the source's audio tracks (language, descriptive flag) from ffmpeg's input description; with 2+ decodable tracks it restarts once, mapping each as an HLS audio rendition (`a0.m3u8`, `a1.m3u8`, segments `seg_<name>_N.ts`; `label_master` names them when the master is served). One track stays muxed into the video as before. AC-4 tracks are skipped. Direct transcodes take `audio=<lang>` (`-map 0:a:m:language:`).
 - `low|medium|high` runs ffmpeg with the same encoder settings as the browser player, but writes one continuous MPEG-TS to stdout instead of HLS.
 
 TunerDeck waits for the first bytes before sending headers, so a refused tuner
@@ -170,6 +171,10 @@ busy". x264 runs with `-threads FFMPEG_THREADS` (default 2).
 `GET /api/streams` also returns `tuners_free`, from the device's `/status.json`
 (cached 3 s), so the header can say how many tuners are free on the device
 including TVs and other apps; `tuners_in_use` stays TunerDeck's own count.
+
+## Live updates (SSE)
+
+`GET /api/events` (any signed-in principal) is a server-sent-events stream: `retry: 3000`, then an `event: streams` with `{channels: {number: viewers}, tuners_in_use, limit, tuners_free}` on connect and after every start/stop/join/leave (debounced 300 ms), and a `: heartbeat` comment every 15 s. Counts only, no usernames, IPs or devices (`tuners_free` only with the device-info permission). `StreamManager.notify()` wakes every open connection (`manager.watchers`); a principal may hold at most 6 connections (429 beyond). The frontend opens one `EventSource` per tab (`lib/events.ts`, backoff 1-30 s) and falls back to polling `/api/streams` while it is down. The badge and dimming rule is `lib/live.ts` + `components/LiveBadge.tsx`, shared by the channel list and guide.
 
 ## ATSC 3.0
 
@@ -323,6 +328,8 @@ frontend/src
 │   └── theme.ts
 ├── components/
 │   ├── Player.tsx         one tile: start session → hls.js/native → stop
+│   ├── TileMenu.tsx       the tile's ⚙ menu (popover; bottom sheet on phones): quality, captions, stats, move
+│   ├── Dialog.tsx         modal/sheet shell; `lib/dialog.ts` `useDialog` = Esc, focus in/out, outside click, scroll lock, Tab trap
 │   ├── CaptionOverlay.tsx draws closed captions (bottom-centred, sized to the tile, held to be readable)
 │   ├── ChannelList.tsx    search, favorites, now-playing, tune / +
 │   ├── Layout.tsx         top nav (desktop), tab bar (phone)
@@ -330,11 +337,13 @@ frontend/src
 └── pages/ Login · Watch · Guide · Settings
 ```
 
+Dialog rule: every modal, sheet and popover uses `useDialog` (or `Dialog`) so Esc closes it, focus moves in and returns to the opener, and it carries `role=dialog`/`menu` with a label. Tiles can carry their own `quality` (gear menu); unset follows the device preference.
+
 Mobile details that matter:
 - `playsinline` and muted autoplay, with a single "Tap to unmute". Mute changes run in a layout effect so they happen inside the user's tap (iOS pauses videos unmuted outside a gesture).
 - On iOS/iPadOS the player uses **native** HLS (AirPlay, battery, iOS fullscreen); everywhere else it uses hls.js.
 - Leaving the Watch page stops its players (freeing tuners). The tiles are remembered and resume when you come back.
-- **Preferences are either account-level or device-level.** Account-level ones are stored on the server (`users.preferences` JSON) and follow the user to every device: currently only `favorites`. Device-level ones live in the browser's `localStorage` (`store/watch.ts`): quality, captions mode, favorites filter, recently watched, theme. `PUT /api/auth/preferences` is a partial update: only the keys present change, other stored keys are kept, `{}` changes nothing, and unknown keys or invalid values are rejected with 422 (`favorites`: list of strings, at most 500). To add an account-level preference, add a field to `PreferencesRequest` in `backend/api/auth.py`.
+- **Preferences are either account-level or device-level.** Account-level ones are stored on the server (`users.preferences` JSON) and follow the user to every device: currently only `favorites`. Device-level ones live in the browser's `localStorage` (`store/watch.ts`): quality, captions mode, favorites filter, recently watched, theme (`td-theme`: dark, light or system, in `store/theme.ts`, which also follows `prefers-color-scheme`) and Retro TV mode (`td-retro`) and its effect settings (`td-retro-fx` = `{preset, values}`, sliders 0-100; written as `--fx-*` CSS variables on `.retro-screen`; CSS in `index.css`, `components/RetroEffect.tsx`, at most 4 `.retro-layer` per tile, only transform/opacity animated, hold slips set `data-slip` on `.retro-picture`). `PUT /api/auth/preferences` is a partial update: only the keys present change, other stored keys are kept, `{}` changes nothing, and unknown keys or invalid values are rejected with 422 (`favorites`: list of strings, at most 500). To add an account-level preference, add a field to `PreferencesRequest` in `backend/api/auth.py`.
 - Open tiles live in `sessionStorage`: a reload restores them, but a new tab or a later visit starts empty, so TunerDeck never takes tuners on its own. (The device-level preferences in the bullet above live in `localStorage`.)
 - `100dvh`, safe-area insets, 16 px inputs (no iOS zoom), a bottom tab bar, and a bottom-sheet channel picker.
 - A web app manifest, so it can be added to the home screen as an app.

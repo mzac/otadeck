@@ -29,7 +29,10 @@ import { api, DeviceInfo, Permission, ViewAsRole, LineupStatus, ManagedUser, Pro
 import { useAuth } from '../store/auth'
 import { useTv } from '../store/tv'
 import { CaptionMode, useWatch } from '../store/watch'
-import { useTheme } from '../store/theme'
+import { CAPTION_OPTIONS, CaptionStyle, captionFontSize, captionTextStyle } from '../lib/captionStyle'
+import { GridMode, RetroSlider, RetroValues, FX_PRESETS, ThemeMode, useGridMode, useRetro, useRetroFx, useTheme } from '../store/theme'
+import { RetroPreview } from '../components/RetroPreview'
+import { useReducedMotion } from '../components/RetroEffect'
 import { ChangePasswordModal } from '../components/ChangePasswordModal'
 import { TwoFactorPanel } from '../components/TwoFactor'
 import { ExternalAppsSection } from '../components/ExternalApps'
@@ -38,6 +41,7 @@ import { UpdatesSection } from '../components/Updates'
 import { ConfigTransfer } from '../components/ConfigTransfer'
 import { SignInSection } from '../components/SignIn'
 import { withBase } from '../base'
+import { LANGUAGES } from '../lib/lang'
 
 const QUALITY_LABEL: Record<Quality, string> = { low: 'Low · 360p', medium: 'Medium · 540p', high: 'High · 720p' }
 
@@ -59,9 +63,9 @@ interface MenuItem {
 
 const MENU: MenuItem[] = [
   { id: 'account', group: 'general', label: 'Account', description: 'Password, two-factor', icon: UserRound, permission: 'account', render: () => <AccountSection /> },
-  { id: 'playback', group: 'general', label: 'Playback', description: 'Quality and captions on this device', icon: MonitorPlay, permission: 'preferences', render: () => <PlaybackSection /> },
-  { id: 'appearance', group: 'general', label: 'Appearance', description: 'Light or dark theme on this device', icon: Palette, permission: 'preferences', render: () => <AppearanceSection /> },
+  { id: 'appearance', group: 'general', label: 'Appearance', description: 'Theme and Retro TV look on this device', icon: Palette, permission: 'preferences', render: () => <AppearanceSection /> },
   { id: 'apps', group: 'general', label: 'Other apps', description: 'Links for VLC, Kodi, TiviMate…', icon: ListVideo, permission: 'playlists', render: () => <ExternalAppsSection /> },
+  { id: 'playback', group: 'general', label: 'Playback', description: 'Quality and captions on this device', icon: MonitorPlay, permission: 'preferences', render: () => <PlaybackSection /> },
   { id: 'updates', group: 'general', label: 'Updates', description: 'TunerDeck version and tuner firmware', icon: ArrowUpCircle, permission: 'device_info', render: () => <UpdatesSection /> },
   { id: 'backup', group: 'admin', label: 'Backup', description: 'Download your data, restore', icon: Archive, permission: 'admin', render: () => <BackupSection /> },
   { id: 'device', group: 'admin', label: 'HDHomeRun', description: 'Tuner, channels, signal', icon: Tv, permission: 'admin', render: () => <DeviceSection /> },
@@ -236,7 +240,7 @@ function AccountSection() {
 }
 
 function PlaybackSection() {
-  const { quality, setQuality, captions, setCaptions } = useWatch()
+  const { quality, setQuality, captions, setCaptions, audioLang, setAudioLang } = useWatch()
   return (
     <Section title="Playback on this device">
       <div>
@@ -252,27 +256,203 @@ function PlaybackSection() {
         <select id="cc" className="input" value={captions} onChange={(e) => setCaptions(e.target.value as CaptionMode)}>
           <option value="off">Off</option>
           <option value="on">On</option>
+          <option value="both">On, with channel list</option>
           <option value="muted">Only on muted tiles</option>
         </select>
         <p className="text-xs text-muted mt-1">Shows the broadcast's captions when the channel has them. The CC button on each tile overrides this for that tile.</p>
+      </div>
+      <CaptionStyleEditor />
+      <div>
+        <label className="label" htmlFor="audio-lang">Preferred audio language</label>
+        <select id="audio-lang" className="input" value={audioLang} onChange={(e) => setAudioLang(e.target.value)}>
+          <option value="">Automatic (the broadcast's default)</option>
+          {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
+        </select>
+        <p className="text-xs text-muted mt-1">For channels with a second audio program (SAP), start on this language when the channel has it. You can switch per tile in the tile's gear menu → Audio.</p>
       </div>
     </Section>
   )
 }
 
+const CAPTION_FIELDS: [keyof CaptionStyle, string][] = [
+  ['size', 'Size'], ['color', 'Text colour'], ['edge', 'Edge'], ['background', 'Background'], ['font', 'Font'],
+]
+
+function CaptionStyleEditor() {
+  const { captionStyle, setCaptionStyle, resetCaptionStyle } = useWatch()
+  return (
+    <div data-testid="caption-style">
+      <h3 className="label">Caption style</h3>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {CAPTION_FIELDS.map(([key, label]) => (
+          <div key={key}>
+            <label className="label" htmlFor={`cs-${key}`}>{label}</label>
+            <select
+              id={`cs-${key}`}
+              className="input"
+              value={captionStyle[key]}
+              onChange={(e) => setCaptionStyle({ [key]: e.target.value } as Partial<CaptionStyle>)}
+            >
+              {CAPTION_OPTIONS[key].map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+            </select>
+          </div>
+        ))}
+      </div>
+      <div
+        className="mt-3 h-36 rounded-lg overflow-hidden relative flex items-end justify-center pb-4 px-2 border border-surface-4"
+        style={{ background: 'linear-gradient(135deg, #f5f1e0 0%, #9ec5e8 35%, #3b5c3a 65%, #151515 100%)' }}
+        data-testid="caption-preview"
+        aria-label="Caption preview"
+      >
+        <div className="text-center max-w-full" style={{ fontSize: captionFontSize(360, captionStyle.size), lineHeight: 1.35 }}>
+          <span data-testid="caption-preview-text" style={captionTextStyle(captionStyle)}>This is how captions will look.</span>
+        </div>
+      </div>
+      <div className="flex items-center gap-3 mt-2">
+        <button type="button" className="btn-ghost" onClick={resetCaptionStyle}>Reset to default</button>
+        <p className="text-xs text-muted">Applies on this device only. iPhone full screen uses the system style (see Help).</p>
+      </div>
+    </div>
+  )
+}
+
 function AppearanceSection() {
-  const { theme, toggle } = useTheme()
+  const { mode, setMode } = useTheme()
+  const { retro, setRetro } = useRetro()
+  const { mode: gridMode, setMode: setGridMode } = useGridMode()
   return (
     <Section title="Appearance on this device">
       <div>
         <label className="label" htmlFor="theme">Theme</label>
-        <select id="theme" className="input" value={theme} onChange={(e) => e.target.value !== theme && toggle()}>
+        <select id="theme" className="input" value={mode} onChange={(e) => setMode(e.target.value as ThemeMode)}>
           <option value="dark">Dark</option>
           <option value="light">Light</option>
+          <option value="system">Match device</option>
         </select>
-        <p className="text-xs text-muted mt-1">Remembered on this device only.</p>
+        <p className="text-xs text-muted mt-1">Match device follows your phone or computer's light/dark setting, also when it changes. Remembered on this device only.</p>
       </div>
+      <div>
+        <label className="label" htmlFor="grid-mode">Channel grid on Watch</label>
+        <select id="grid-mode" className="input" value={gridMode} onChange={(e) => setGridMode(e.target.value as GridMode)}>
+          <option value="on">On</option>
+          <option value="large">Large screens only</option>
+          <option value="off">Off</option>
+        </select>
+        <p className="text-xs text-muted mt-1">When no channel is playing, fill the empty space with a box per channel showing its logo, what is on now and what is next. Tap a box to watch. "On, with channel list" keeps the channel list beside the grid on large screens (phones show the grid only). Remembered on this device only.</p>
+      </div>
+      <div>
+        <label className="flex items-center gap-2 text-sm cursor-pointer">
+          <input id="retro" type="checkbox" className="w-4 h-4 accent-accent" checked={retro} onChange={(e) => setRetro(e.target.checked)} />
+          Retro TV mode
+        </label>
+        <p className="text-xs text-muted mt-1">
+          Shows the picture on an old-style 4:3 tube screen with scanlines and grain, plus a green channel number in the corner when a channel starts, like old Sony TVs. Only changes how it looks; remembered on this device only.
+        </p>
+      </div>
+      {retro && <RetroFxControls />}
     </Section>
+  )
+}
+
+const FX_SLIDERS: { key: RetroSlider; label: string; hint: string }[] = [
+  { key: 'scan', label: 'Scanlines', hint: 'Dark lines between the picture lines' },
+  { key: 'mask', label: 'Phosphor mask', hint: 'Fine red, green and blue stripes' },
+  { key: 'glow', label: 'Glow', hint: 'Bright, punchy colour with a soft bloom' },
+  { key: 'curve', label: 'Tube curve', hint: 'Round corners, dark edges, a glare spot' },
+  { key: 'snow', label: 'Snow', hint: 'Grain, like a weak signal' },
+  { key: 'flicker', label: 'Flicker and hum bar', hint: 'Slight shimmer and a dark band drifting up' },
+  { key: 'vhold', label: 'Vertical hold', hint: 'The picture rolls up now and then, and on every channel change' },
+  { key: 'hhold', label: 'Horizontal hold', hint: 'The picture leans sideways now and then, then snaps back' },
+  { key: 'vhs', label: 'VHS tracking', hint: 'A noisy band at the bottom, and a bar that travels up' },
+]
+const FX_TOGGLES: { key: 'screen43' | 'burst' | 'osd' | 'warmup'; label: string }[] = [
+  { key: 'screen43', label: '4:3 tube screen (off: full widescreen picture)' },
+  { key: 'burst', label: 'Static when the channel changes' },
+  { key: 'osd', label: 'On-screen display (channel number, MUTE, volume)' },
+  { key: 'warmup', label: 'Power-on warm-up' },
+]
+
+function RetroFxControls() {
+  const { preset, values, setPreset, set } = useRetroFx()
+  const reduced = useReducedMotion()
+  const [poke, setPoke] = useState(0)
+  const [channel, setChannel] = useState(7)
+  const [changes, setChanges] = useState(0)
+  const slipOnRelease = (key: RetroSlider) => { if (key === 'vhold' || key === 'hhold') setPoke((n) => n + 1) }
+  return (
+    <div className="space-y-3" data-testid="retro-fx">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Retro TV presets">
+        {FX_PRESETS.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            aria-pressed={preset === p.id}
+            onClick={() => setPreset(p.id)}
+            className={`rounded-full border px-3 py-1.5 text-sm min-h-[36px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+              preset === p.id ? 'border-accent bg-accent/15' : 'border-surface-4 text-muted hover:text-gray-100'
+            }`}
+          >
+            {p.label}
+          </button>
+        ))}
+        {preset === 'custom' && (
+          <span className="rounded-full border border-accent bg-accent/15 px-3 py-1.5 text-sm min-h-[36px]">Custom</span>
+        )}
+      </div>
+      {reduced && (
+        <p className="text-xs text-warning" data-testid="retro-reduced-note">
+          Your device asks for reduced motion, so moving effects (hold, flicker, grain, tracking, static, warm-up) are off. Scanlines, mask, curve and the on-screen display still show.
+        </p>
+      )}
+      <details className="rounded-lg border border-surface-4" data-testid="retro-customize">
+        <summary className="cursor-pointer px-3 py-2 text-sm font-medium min-h-[44px] flex items-center">Customize effects</summary>
+        <div className="grid gap-4 p-3 lg:grid-cols-[minmax(0,24rem)_1fr]">
+          <div className="sticky top-0 z-10 bg-surface-2 pb-2 lg:top-4 lg:self-start">
+            <RetroPreview fx={values} poke={poke} channel={channel + changes} />
+            <button type="button" className="btn-ghost mt-2" onClick={() => { setChanges((n) => n + 1); setChannel((c) => (c % 60) + 1) }}>
+              Change channel
+            </button>
+          </div>
+          <div className="space-y-3 min-w-0">
+            {FX_SLIDERS.map((s) => (
+              <div key={s.key}>
+                <div className="flex justify-between text-sm">
+                  <label htmlFor={`fx-${s.key}`}>{s.label}</label>
+                  <span className="text-muted tabular-nums">{values[s.key] === 0 ? 'Off' : values[s.key]}</span>
+                </div>
+                <input
+                  id={`fx-${s.key}`}
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={10}
+                  className="w-full h-11 accent-accent"
+                  value={values[s.key]}
+                  onChange={(e) => set(s.key, Number(e.target.value))}
+                  onPointerUp={() => slipOnRelease(s.key)}
+                  onKeyUp={() => slipOnRelease(s.key)}
+                />
+                <p className="text-xs text-muted">{s.hint}</p>
+              </div>
+            ))}
+            <div>
+              <label className="label" htmlFor="fx-color">Colour</label>
+              <select id="fx-color" className="input" value={values.color} onChange={(e) => set('color', e.target.value as RetroValues['color'])}>
+                <option value="normal">Normal</option>
+                <option value="warm">Warm</option>
+                <option value="washed">Washed-out</option>
+              </select>
+            </div>
+            {FX_TOGGLES.map((t) => (
+              <label key={t.key} className="flex items-center gap-2 text-sm cursor-pointer min-h-[44px]">
+                <input type="checkbox" className="w-4 h-4 accent-accent" checked={values[t.key]} onChange={(e) => set(t.key, e.target.checked)} />
+                {t.label}
+              </label>
+            ))}
+          </div>
+        </div>
+      </details>
+    </div>
   )
 }
 
@@ -758,7 +938,7 @@ function BackupSection() {
           <code className="font-mono">&lt;time&gt;</code> with the time in its name
           (for example <code className="font-mono">tunerdeck-backup-20260101T120000Z.zip</code>).
         </p>
-        <pre className="text-xs bg-surface-2 text-gray-200 rounded-lg p-3 font-mono whitespace-pre-wrap break-all">{RESTORE_COMMAND}</pre>
+        <pre className="text-xs bg-surface-3 border border-surface-4 text-gray-200 rounded-lg p-3 font-mono whitespace-pre-wrap break-all">{RESTORE_COMMAND}</pre>
         <button type="button" className="btn-ghost px-2 py-1 text-xs" onClick={copy}>
           {copied ? <Check className="w-3.5 h-3.5 text-success" /> : <ClipboardCopy className="w-3.5 h-3.5" />}
           {copied ? 'Copied' : 'Copy commands'}

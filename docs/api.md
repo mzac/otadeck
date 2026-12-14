@@ -48,7 +48,8 @@ request bodies over 1 MiB (10 MiB for `/api/system/config/import*`) get **413**.
 | Method | Path | Who | Description |
 |---|---|---|---|
 | GET | `/api/streams` | user | `{active, tuners_in_use, tuners_free, limit, viewers, devices, streams: [...], ended: [{id, reason}]}` (your own; admins see all). `limit` = total tuners of the reachable devices, capped by `MAX_STREAMS`. `tuners_free` = idle tuners summed over the devices per their `/status.json` (TVs and other apps count as busy), `null` if unavailable. `devices` = `[{id, name, host, online, tuners, in_use, free}]` (`in_use` = TunerDeck's own). Each stream has `device: {id, name}`, the HDHomeRun serving it. Viewers get `device: null` and `devices: []`, so no device addresses leave the server. `ended` lists your streams stopped on purpose (a guest's tuner given to a family member), kept 5 minutes. Guest streams show as `Guest (ip)` to admins |
-| POST | `/api/streams` | user | `{channel: "5.1", quality?: "low"\|"medium"\|"high"}` → 201 `StreamInfo`. 404 unknown channel, 422 DRM, 429 limit reached, `The server is busy` (transcode budget full) or a guest session already has 8 open streams. `quality` in the response is the quality actually served (it differs from the request when the viewer joined an existing encoder; `requested_quality` then says what was asked). `audio_unsupported` is `"AC-4"` for ATSC 3.0 channels, which play video-only |
+| POST | `/api/streams` | user | `{channel: "5.1", quality?: "low"\|"medium"\|"high"}` → 201 `StreamInfo`. 404 unknown channel, 422 DRM, 429 limit reached, `<channel> is only on <device>, and all its tuners are in use` (viewers: `its HDHomeRun`) or `The server is busy` (transcode budget full) or a guest session already has 8 open streams. `quality` in the response is the quality actually served (it differs from the request when the viewer joined an existing encoder; `requested_quality` then says what was asked). `audio_unsupported` is `"AC-4"` for ATSC 3.0 channels, which play video-only |
+| GET | `/api/streams/{id}/signal` | owner/admin | `{tuner}`: the tuner status (signal strength/quality/symbol quality) of the tuner serving this stream, or `null`. Used by Stats for nerds; never contains device ids or addresses |
 | GET | `/api/streams/{id}/index.m3u8` | owner/admin | HLS playlist. The first request waits (≤30 s, including tuner retries) for the stream to start. 410 if the stream died (with the reason) |
 | GET | `/api/streams/{id}/seg_NNNNN.ts` | owner/admin | MPEG-TS segment |
 | DELETE | `/api/streams/{id}` | owner/admin | Stop the stream |
@@ -80,10 +81,10 @@ Any playlist or segment request keeps the stream alive. After
 | GET | `/api/playlists` | user | `{enabled, key?, links?: {channels, favorites, guide, stream_base}}` |
 | POST | `/api/playlists/key` | user | Create or regenerate your key (old links stop working) |
 | DELETE | `/api/playlists/key` | user | Turn links off |
-| GET | `/m3u/{key}/channels.m3u?quality=` | key | M3U of all watchable channels (`tvg-id` = channel number, logos, `url-tvg`) |
+| GET | `/m3u/{key}/channels.m3u?quality=&audio=` | key | M3U of all watchable channels (`tvg-id` = channel number, logos, `url-tvg`) |
 | GET | `/m3u/{key}/favorites.m3u?quality=` | key | M3U of your favorites, in your order |
 | GET | `/m3u/{key}/guide.xml` | key | XMLTV for about the next 24 h |
-| GET | `/m3u/{key}/stream/{channel}.ts?quality=` | key | Live MPEG-TS. `source` (default) passes the broadcast through. `low`/`medium`/`high` transcode to H.264/AAC. Counts toward the stream limit. 503 with the tuner's reason if it refuses, 429 at the limit |
+| GET | `/m3u/{key}/stream/{channel}.ts?quality=&audio=` | key | Live MPEG-TS. `audio=<lang>` (e.g. `fre`, `es`; transcoded only) picks that audio track, falling back to the first. `source` (default) passes the broadcast through. `low`/`medium`/`high` transcode to H.264/AAC. Counts toward the stream limit. 503 with the tuner's reason if it refuses, 429 at the limit |
 
 ## System
 

@@ -6,8 +6,8 @@ export interface FragSample { t: number; bytes: number }
 
 interface Props {
   channel: string
-  /** id of the HDHomeRun serving this stream (its tuner status is the one shown) */
-  device?: string
+  /** this tile's stream id (the server finds the tuner serving it) */
+  streamId?: string
   videoRef: RefObject<HTMLVideoElement | null>
   frags: RefObject<FragSample[]>
   /** false on native HLS (iOS), where the browser gives us no download stats */
@@ -57,7 +57,7 @@ function Row({ k, v }: { k: string; v: string }) {
 }
 
 /** "Stats for nerds" — only mounted while open, so all polling stops on close. */
-export function StatsOverlay({ channel, device, videoRef, frags, hasHls, source, quality, behind }: Props) {
+export function StatsOverlay({ channel, streamId, videoRef, frags, hasHls, source, quality, behind }: Props) {
   const [live, setLive] = useState<Live | null>(null)
   const [tuner, setTuner] = useState<Tuner | null>(null)
   const [tunerErr, setTunerErr] = useState(false)
@@ -105,9 +105,10 @@ export function StatsOverlay({ channel, device, videoRef, frags, hasHls, source,
     let stopped = false
     const poll = async () => {
       try {
-        const { tuners } = await api.tuners(device)
+        if (!streamId) return
+        const { tuner } = await api.streamSignal(streamId)
         if (stopped) return
-        setTuner(tuners.find((t) => t.VctNumber === channel) ?? null)
+        setTuner(tuner)
         setTunerErr(false)
       } catch {
         if (!stopped) setTunerErr(true)
@@ -119,7 +120,7 @@ export function StatsOverlay({ channel, device, videoRef, frags, hasHls, source,
       stopped = true
       window.clearInterval(id)
     }
-  }, [channel, device])
+  }, [channel, streamId])
 
   const srcText = source
     ? `${source.label} ${source.codec_label}${source.fps ? ` ${Math.round(source.fps)}fps` : ''}`

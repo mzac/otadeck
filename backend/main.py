@@ -22,6 +22,7 @@ from backend.api import oidc as oidc_api
 from backend.api import playlists as playlists_api
 from backend.api.auth import DEFAULT_LOGIN_KEY
 from backend.api import settings as settings_api
+from backend.api import events as events_api
 from backend.api import streams as streams_api
 from backend.api import system as system_api
 from backend.api import tv as tv_api
@@ -126,6 +127,7 @@ for r in (
     settings_api.router,
     tv_api.router,
     streams_api.router,
+    events_api.router,
     playlists_api.api_router,
     playlists_api.public_router,
     system_api.router,

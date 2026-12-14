@@ -296,6 +296,7 @@ export const api = {
 
   device: () => request<Device>('/api/tv/device'),
   channels: () => request<{ channels: Channel[] }>('/api/tv/channels'),
+  streamSignal: (sid: string) => request<{ tuner: Tuner | null }>(`/api/streams/${sid}/signal`),
   tuners: (device?: string) => request<{ tuners: Tuner[] }>(`/api/tv/tuners${device ? `?device=${encodeURIComponent(device)}` : ''}`),
   guide: (start?: number) =>
     request<{ guide: GuideChannel[]; unavailable?: boolean; reason?: string }>(`/api/tv/guide${start ? `?start=${start}` : ''}`),

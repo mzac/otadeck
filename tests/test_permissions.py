@@ -100,7 +100,8 @@ async def test_permission_matrix(client):
     checked = 0
     for method, route in _api_routes():
         perm = _required(route)
-        if perm is False or (method, route.path) == ("POST", "/api/auth/view-as"):
+        # /api/events never ends (SSE); its auth is covered in test_events.py.
+        if perm is False or (method, route.path) in (("POST", "/api/auth/view-as"), ("GET", "/api/events")):
             continue
         for role, cookies in principals.items():
             client.cookies.clear()

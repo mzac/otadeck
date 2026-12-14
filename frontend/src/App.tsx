@@ -41,6 +41,7 @@ export default function App() {
           <Route path="settings" element={<SettingsPage />} />
           <Route path="settings/:section" element={<SettingsPage />} />
           <Route path="help" element={<HelpPage />} />
+          <Route path="help/:topic" element={<HelpPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

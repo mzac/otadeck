@@ -1,29 +1,169 @@
 import { create } from 'zustand'
 
+/** What the user picked. "system" follows the device (prefers-color-scheme) live. */
+export type ThemeMode = 'dark' | 'light' | 'system'
 type Theme = 'dark' | 'light'
 
-function read(): Theme {
+const query = () => window.matchMedia?.('(prefers-color-scheme: light)')
+const systemTheme = (): Theme => (query()?.matches ? 'light' : 'dark')
+
+function read(): ThemeMode {
   try {
     const t = localStorage.getItem('td-theme')
-    if (t === 'dark' || t === 'light') return t
+    if (t === 'dark' || t === 'light' || t === 'system') return t
   } catch { /* storage blocked */ }
-  return window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
+  return 'system'
 }
+
+const resolve = (mode: ThemeMode): Theme => (mode === 'system' ? systemTheme() : mode)
 
 function apply(theme: Theme) {
   document.documentElement.classList.toggle('light', theme === 'light')
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#ffffff' : '#0f1117')
 }
 
-const initial = read()
+const initialMode = read()
+const initial = resolve(initialMode)
 apply(initial)
 
-export const useTheme = create<{ theme: Theme; toggle: () => void }>((set, get) => ({
+interface ThemeState {
+  mode: ThemeMode
+  /** The theme actually shown. */
+  theme: Theme
+  setMode: (mode: ThemeMode) => void
+  /** Header button: flip the shown theme (becomes an explicit choice). */
+  toggle: () => void
+}
+
+export const useTheme = create<ThemeState>((set, get) => ({
+  mode: initialMode,
   theme: initial,
-  toggle: () => {
-    const next: Theme = get().theme === 'dark' ? 'light' : 'dark'
-    apply(next)
-    try { localStorage.setItem('td-theme', next) } catch { /* ignore */ }
-    set({ theme: next })
+  setMode: (mode) => {
+    const theme = resolve(mode)
+    apply(theme)
+    try { localStorage.setItem('td-theme', mode) } catch { /* ignore */ }
+    set({ mode, theme })
+  },
+  toggle: () => get().setMode(get().theme === 'dark' ? 'light' : 'dark'),
+}))
+
+// Match device: follow the OS live.
+query()?.addEventListener?.('change', () => {
+  const { mode } = useTheme.getState()
+  if (mode !== 'system') return
+  const theme = systemTheme()
+  apply(theme)
+  useTheme.setState({ theme })
+})
+
+/** Retro TV look on player tiles. Per device, off by default. */
+export const useRetro = create<{ retro: boolean; setRetro: (on: boolean) => void }>((set) => ({
+  retro: (() => { try { return localStorage.getItem('td-retro') === '1' } catch { return false } })(),
+  setRetro: (on) => {
+    try { localStorage.setItem('td-retro', on ? '1' : '0') } catch { /* ignore */ }
+    set({ retro: on })
   },
 }))
+
+/** "What's on now" channel grid when nothing is playing. Per device, on by default. */
+export type GridMode = 'on' | 'both' | 'large' | 'off'
+export const useGridMode = create<{ mode: GridMode; setMode: (m: GridMode) => void }>((set) => ({
+  mode: (() => {
+    try {
+      const v = localStorage.getItem('td-grid')
+      return v === 'both' || v === 'large' || v === 'off' ? v : 'on'
+    } catch { return 'on' }
+  })(),
+  setMode: (mode) => {
+    try { localStorage.setItem('td-grid', mode) } catch { /* ignore */ }
+    set({ mode })
+  },
+}))
+
+/** Retro TV effect settings (Settings → Appearance → Customize effects). Sliders are 0–100, 0 = off. */
+export interface RetroValues {
+  screen43: boolean
+  scan: number
+  mask: number
+  glow: number
+  curve: number
+  snow: number
+  flicker: number
+  vhold: number
+  hhold: number
+  vhs: number
+  burst: boolean
+  osd: boolean
+  warmup: boolean
+  color: 'normal' | 'warm' | 'washed'
+}
+export type RetroSlider = 'scan' | 'mask' | 'glow' | 'curve' | 'snow' | 'flicker' | 'vhold' | 'hhold' | 'vhs'
+export type PresetId = 'classic' | 'trinitron' | 'worn' | 'vhs' | 'custom'
+
+const base: RetroValues = {
+  screen43: true, scan: 0, mask: 0, glow: 0, curve: 0, snow: 0, flicker: 0, vhold: 0, hhold: 0, vhs: 0,
+  burst: true, osd: true, warmup: true, color: 'normal',
+}
+export const FX_PRESETS: { id: Exclude<PresetId, 'custom'>; label: string; values: RetroValues }[] = [
+  { id: 'classic', label: 'Classic', values: { ...base, scan: 50, curve: 60, snow: 30 } },
+  { id: 'trinitron', label: 'Clean 80s Trinitron', values: { ...base, scan: 30, mask: 40, glow: 40, curve: 20 } },
+  { id: 'worn', label: 'Worn 70s set', values: { ...base, scan: 40, mask: 20, glow: 60, curve: 80, snow: 50, flicker: 40, vhold: 30, hhold: 20, osd: false, color: 'warm' } },
+  { id: 'vhs', label: 'VHS night', values: { ...base, scan: 20, glow: 50, curve: 40, snow: 30, flicker: 10, vhold: 10, vhs: 60, color: 'washed' } },
+]
+const CLASSIC = FX_PRESETS[0].values
+
+const num = (v: unknown, d: number) => (typeof v === 'number' && isFinite(v) ? Math.min(100, Math.max(0, Math.round(v / 10) * 10)) : d)
+const bool = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d)
+
+/** Read a stored value defensively: anything missing or odd falls back to Classic. */
+function sanitize(raw: unknown): { preset: PresetId; values: RetroValues } {
+  const r = (raw ?? {}) as { preset?: string; values?: Record<string, unknown> }
+  const v = r.values ?? {}
+  const c = CLASSIC
+  const values: RetroValues = {
+    screen43: bool(v.screen43, c.screen43), scan: num(v.scan, c.scan), mask: num(v.mask, c.mask), glow: num(v.glow, c.glow),
+    curve: num(v.curve, c.curve), snow: num(v.snow, c.snow), flicker: num(v.flicker, c.flicker), vhold: num(v.vhold, c.vhold),
+    hhold: num(v.hhold, c.hhold), vhs: num(v.vhs, c.vhs), burst: bool(v.burst, c.burst), osd: bool(v.osd, c.osd),
+    warmup: bool(v.warmup, c.warmup), color: v.color === 'warm' || v.color === 'washed' ? v.color : 'normal',
+  }
+  const known = FX_PRESETS.some((p) => p.id === r.preset)
+  return { preset: known ? (r.preset as PresetId) : 'custom', values }
+}
+
+function readFx() {
+  try {
+    const raw = localStorage.getItem('td-retro-fx')
+    if (raw) return sanitize(JSON.parse(raw))
+  } catch { /* storage blocked or bad JSON */ }
+  return { preset: 'classic' as PresetId, values: { ...CLASSIC } }
+}
+
+interface FxState {
+  preset: PresetId
+  values: RetroValues
+  setPreset: (id: Exclude<PresetId, 'custom'>) => void
+  /** Any manual change switches the preset to Custom and keeps the values. */
+  set: <K extends keyof RetroValues>(key: K, value: RetroValues[K]) => void
+}
+const saveFx = (preset: PresetId, values: RetroValues) => {
+  try { localStorage.setItem('td-retro-fx', JSON.stringify({ preset, values })) } catch { /* ignore */ }
+}
+export const useRetroFx = create<FxState>((set, get) => ({
+  ...readFx(),
+  setPreset: (id) => {
+    const values = { ...FX_PRESETS.find((p) => p.id === id)!.values }
+    saveFx(id, values)
+    set({ preset: id, values })
+  },
+  set: (key, value) => {
+    const values = { ...get().values, [key]: value }
+    saveFx('custom', values)
+    set({ preset: 'custom', values })
+  },
+}))
+
+// Another tab of this browser changed the Retro TV settings: follow it.
+window.addEventListener('storage', (e) => {
+  if (e.key === 'td-retro') useRetro.setState({ retro: e.newValue === '1' })
+  if (e.key === 'td-retro-fx') useRetroFx.setState(readFx())
+})
