@@ -3,7 +3,8 @@ import { TroubleLevel, useTvToys } from '../store/theme'
 import { hissStart, hissStop, whackThump } from './tvSound'
 
 export type FaultKind = 'roll' | 'tear' | 'snow' | 'shrink'
-export interface Fault { kind: FaultKind; sweet: number; whacks: number }
+/** manual: the viewer caused it by turning a knob off its locked spot (no random fault, not counted as a fix). */
+export interface Fault { kind: FaultKind; sweet: number; whacks: number; manual?: boolean }
 export type KnobId = 'v' | 'h' | 'a'
 export interface KnobValues { v: number; h: number; a: number }
 
@@ -12,6 +13,7 @@ export const LOCK = 5
 const FIRST_QUIET_MS = 60_000
 const MEAN_MS: Record<Exclude<TroubleLevel, 'off'>, number> = { sometimes: 600_000, often: 120_000 }
 const FIXES: Record<string, KnobId> = { roll: 'v', tear: 'h', snow: 'a' }
+const KIND: Record<KnobId, FaultKind> = { v: 'roll', h: 'tear', a: 'snow' }
 const clamp = (n: number) => Math.min(100, Math.max(0, n))
 
 /** Faults can be forced from tests: window.__tdForceFault(tile, kind). Only in dev builds or with ?tdtest / td-test-hooks. */
@@ -52,6 +54,9 @@ export function useTvTrouble({ boxRef, retro, level, reduced, playing, index, fl
   faultRef.current = fault
   const knobsRef = useRef(knobs)
   knobsRef.current = knobs
+  /** Where each knob locks the picture. Like a real set, turning a knob off this spot makes the picture roll, tear or
+   *  snow, and turning it back locks it again. Fixing a fault moves the lock point to where the knob ended up. */
+  const home = useRef<KnobValues>({ v: 50, h: 50, a: 50 })
   const addFixed = useTvToys((s) => s.addFixed)
   const flashRef = useRef(flash)
   flashRef.current = flash
@@ -61,9 +66,13 @@ export function useTvTrouble({ boxRef, retro, level, reduced, playing, index, fl
   reducedRef.current = reduced
 
   const fix = useCallback(() => {
+    const f = faultRef.current
+    const id = f && FIXES[f.kind]
+    if (id) home.current = { ...home.current, [id]: knobsRef.current[id] }
+    faultRef.current = null
     setFault(null)
     flashRef.current('PICTURE OK', true)
-    addFixed()
+    if (!f?.manual) addFixed()
   }, [addFixed])
 
   const start = useCallback((kind: FaultKind): Fault | null => {
@@ -90,6 +99,13 @@ export function useTvTrouble({ boxRef, retro, level, reduced, playing, index, fl
     setKnobs(knobsRef.current)
     const f = faultRef.current
     if (f && FIXES[f.kind] === id && Math.abs(v - f.sweet) <= LOCK) fix()
+    else if (!f && Math.abs(v - home.current[id]) > LOCK) {
+      const kind = KIND[id]
+      if (reducedRef.current && kind !== 'snow') return // no rolling or tearing with reduced motion
+      const m: Fault = { kind, sweet: home.current[id], whacks: 0, manual: true }
+      faultRef.current = m
+      setFault(m)
+    }
   }, [fix])
 
   const whack = useCallback(() => {
