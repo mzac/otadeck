@@ -66,6 +66,9 @@ class AppSettings:
     # Optional overall cap on tuners TunerDeck uses (default: no cap).
     max_streams: int
     default_quality: str
+    # "Watch as guest" on the sign-in page, and how many tuners (distinct channels) guests may use at once.
+    guest_access: bool
+    guest_tuners: int
     # Names of fields pinned by environment variables (read-only in the UI).
     locked: list[str]
 
@@ -85,7 +88,10 @@ _DEFAULTS = {
     "hdhomerun_hosts": [],
     "max_streams": config.STREAM_LIMIT_CEILING,
     "default_quality": "medium",
+    "guest_access": False,
+    "guest_tuners": 1,
 }
+GUEST_EPOCH_KEY = "guest_epoch"  # bumped when guest access is turned off: every older guest session dies
 
 
 def _clamp_streams(n: int) -> int:
@@ -102,7 +108,17 @@ def _env_overrides() -> dict:
         env["max_streams"] = config.ENV_MAX_STREAMS
     if config.ENV_DEFAULT_QUALITY in QUALITIES:
         env["default_quality"] = config.ENV_DEFAULT_QUALITY
+    if config.ENV_GUEST_ACCESS is not None:
+        env["guest_access"] = config.ENV_GUEST_ACCESS
     return env
+
+
+def _truthy(value) -> bool:
+    return str(value).strip().lower() in ("1", "true", "yes", "on")
+
+
+def _clamp_guest_tuners(n: int) -> int:
+    return max(1, min(config.STREAM_LIMIT_CEILING, n))
 
 
 def _stored_hosts(raw: str) -> list[str]:
@@ -124,6 +140,11 @@ async def load_settings(db: AsyncSession) -> AppSettings:
     except ValueError:
         max_streams = _DEFAULTS["max_streams"]
     quality = env.get("default_quality", stored.get("default_quality", "medium"))
+    try:
+        guest_tuners = int(stored.get("guest_tuners", _DEFAULTS["guest_tuners"]))
+    except ValueError:
+        guest_tuners = _DEFAULTS["guest_tuners"]
+    guest_access = env["guest_access"] if "guest_access" in env else _truthy(stored.get("guest_access", "false"))
     locked = [k for k in env if k != "hdhomerun_hosts"]
     if "hdhomerun_hosts" in env:
         locked += ["hdhomerun_hosts", "hdhomerun_host"]  # the second is the single-host name older clients know
@@ -133,6 +154,8 @@ async def load_settings(db: AsyncSession) -> AppSettings:
         hdhomerun_port=default_port(),
         max_streams=_clamp_streams(max_streams),
         default_quality=quality if quality in QUALITIES else "medium",
+        guest_access=guest_access,
+        guest_tuners=_clamp_guest_tuners(guest_tuners),
         locked=sorted(locked),
     )
     if endpoints := settings.endpoints():
@@ -161,6 +184,10 @@ async def save_settings(db: AsyncSession, updates: dict) -> AppSettings:
             value = _clamp_streams(int(value))
         elif key == "default_quality" and value not in QUALITIES:
             continue
+        elif key == "guest_access":
+            value = "true" if value else "false"
+        elif key == "guest_tuners":
+            value = _clamp_guest_tuners(int(value))
         row = await db.get(Setting, key)
         if row is None:
             db.add(Setting(key=key, value=str(value)))
@@ -168,3 +195,26 @@ async def save_settings(db: AsyncSession, updates: dict) -> AppSettings:
             row.value = str(value)
     await db.commit()
     return await load_settings(db)
+
+
+async def guest_state(db: AsyncSession) -> tuple[bool, int]:
+    """(guest access on?, guest epoch). A guest session is valid only while access is on and its epoch matches."""
+    rows = (await db.execute(select(Setting).where(Setting.key.in_(("guest_access", GUEST_EPOCH_KEY))))).scalars().all()
+    stored = {r.key: r.value for r in rows}
+    enabled = config.ENV_GUEST_ACCESS if config.ENV_GUEST_ACCESS is not None else _truthy(stored.get("guest_access"))
+    try:
+        epoch = int(stored.get(GUEST_EPOCH_KEY) or 0)
+    except ValueError:
+        epoch = 0
+    return enabled, epoch
+
+
+async def bump_guest_epoch(db: AsyncSession) -> int:
+    """End every guest session (they carry the old epoch). The caller commits."""
+    _enabled, epoch = await guest_state(db)
+    row = await db.get(Setting, GUEST_EPOCH_KEY)
+    if row is None:
+        db.add(Setting(key=GUEST_EPOCH_KEY, value=str(epoch + 1)))
+    else:
+        row.value = str(epoch + 1)
+    return epoch + 1

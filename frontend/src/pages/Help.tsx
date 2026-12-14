@@ -5,6 +5,7 @@ import {
   ArrowUpCircle,
   CalendarDays,
   ExternalLink,
+  Eye,
   Globe,
   Info,
   ListVideo,
@@ -40,6 +41,10 @@ function Q({ q, children }: { q: string; children: ReactNode }) {
       <div className="text-muted">{children}</div>
     </div>
   )
+}
+
+function AdminOnly({ children }: { children: ReactNode }) {
+  return useAuth((s) => s.user?.is_admin) ? <>{children}</> : null
 }
 
 function Key({ children }: { children: ReactNode }) {
@@ -244,6 +249,36 @@ const TOPICS: Topic[] = [
           the device is marked <i>Offline</i> in Settings. When it is plugged back in, TunerDeck notices by itself within a few
           seconds; there is nothing to restart. Each device also has its own firmware update notice and its own channel scan.
         </Q>
+      </div>
+    ),
+  },
+  {
+    id: 'guests',
+    title: 'Watching as a guest',
+    icon: Eye,
+    keywords: 'guest visitor friend no account sign in watch as guest limited tuner family',
+    body: (
+      <div className="space-y-4">
+        <Q q="What is a guest?">
+          If the admin turned it on, the sign-in page has a <Key>Watch as guest</Key> button. A guest needs no account and is
+          signed out after 12 hours.
+        </Q>
+        <Q q="What can a guest do?">
+          Watch channels, use the guide, and change quality, captions and the theme on their own device. Favorites are kept in
+          that browser only. Guests have no app links, no account and no admin pages, and they can't see anything about the tuner.
+        </Q>
+        <Q q="Why can't a guest start another channel?">
+          Guests may use only a few tuners (the admin chooses how many), and one tuner is always kept free for signed-in people.
+          A guest can still join any channel that is already playing. If a family member needs a tuner and none is free,
+          the guests' newest channel stops (the guest sees “A family member needed this tuner”) and the family member gets it.
+        </Q>
+        <AdminOnly>
+          <Q q="Turning guest access on">
+            Settings → Admin → <Key>Users</Key> → <Key>Guest access</Key>. Set <Key>Tuners guests may use</Key> there too.
+            Active streams shows guests as “Guest (address)”. Turning it off signs every guest out and stops their streams.
+            To switch it on or off from the server instead, set <code className="font-mono text-gray-200">GUEST_ACCESS</code>.
+          </Q>
+        </AdminOnly>
       </div>
     ),
   },

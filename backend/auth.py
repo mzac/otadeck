@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import secrets
 import time
 from collections import defaultdict, deque
 from datetime import UTC, datetime, timedelta
@@ -17,7 +18,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend import config
 from backend.database import get_db
 from backend.models import User
-from backend.permissions import ADMIN, VIEW_AS_ROLES, Principal, principal_for
+from backend.permissions import ADMIN, VIEW_AS_ROLES, Principal, guest_principal, principal_for
+from backend.settings_store import guest_state
 
 JWT_ALGORITHM = "HS256"
 # Cookie name used before per-instance names; still accepted so upgrading doesn't sign anyone out.
@@ -68,18 +70,34 @@ def create_access_token(user: User, view_as: str | None = None) -> str:
     return jwt.encode(payload, config.JWT_SECRET, algorithm=JWT_ALGORITHM)
 
 
+def create_guest_token(guest_id: str, epoch: int) -> str:
+    """Signed guest session: random id, the guest epoch it was issued in, 12 h lifetime."""
+    payload: dict[str, Any] = {
+        "kind": "guest",
+        "sub": f"guest:{guest_id}",
+        "gid": guest_id,
+        "ge": epoch,
+        "exp": datetime.now(UTC) + timedelta(hours=config.GUEST_SESSION_HOURS),
+    }
+    return jwt.encode(payload, config.JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+
+def new_guest_id() -> str:
+    return secrets.token_urlsafe(9)
+
+
 def decode_token(token: str) -> dict[str, Any]:
     return jwt.decode(token, config.JWT_SECRET, algorithms=[JWT_ALGORITHM])
 
 
-def set_auth_cookie(response: Response, token: str) -> None:
+def set_auth_cookie(response: Response, token: str, hours: int | None = None) -> None:
     response.set_cookie(
         key=cookie_name(),
         value=token,
         httponly=True,
         samesite="lax",
         secure=config.COOKIE_SECURE,
-        max_age=int(timedelta(hours=config.JWT_EXPIRE_HOURS).total_seconds()),
+        max_age=int(timedelta(hours=hours or config.JWT_EXPIRE_HOURS).total_seconds()),
         path="/",
     )
 
@@ -113,10 +131,10 @@ def _throttled() -> HTTPException:
     )
 
 
-def _too_many(q: deque[float], now: float) -> bool:
-    while q and now - q[0] > _LOGIN_WINDOW_SECONDS:
+def _too_many(q: deque[float], now: float, window: float = _LOGIN_WINDOW_SECONDS, limit: int = _LOGIN_MAX_FAILURES):
+    while q and now - q[0] > window:
         q.popleft()
-    return len(q) >= _LOGIN_MAX_FAILURES
+    return len(q) >= limit
 
 
 def _user_key(username: str) -> str:
@@ -149,32 +167,80 @@ def reset_login_failures(request: Request, username: str = "") -> None:
     _user_failures.pop(_user_key(username), None)
 
 
+# "Watch as guest" is limited per IP (every attempt counts) so nobody can mint sessions in a loop.
+_GUEST_WINDOW_SECONDS = 3600
+_guest_logins: dict[str, deque[float]] = {}
+_MAX_TRACKED_IPS = 1000
+
+
+def check_guest_login_allowed(request: Request) -> None:
+    """Raise 429 when this IP already started `GUEST_LOGINS_PER_HOUR` guest sessions in the last hour; else count one."""
+    now = time.monotonic()
+    ip = _client_ip(request)
+    if ip not in _guest_logins and len(_guest_logins) >= _MAX_TRACKED_IPS:
+        for k in [k for k, q in _guest_logins.items() if not q or now - q[-1] > _GUEST_WINDOW_SECONDS]:
+            del _guest_logins[k]
+        while len(_guest_logins) >= _MAX_TRACKED_IPS:
+            del _guest_logins[next(iter(_guest_logins))]
+    q = _guest_logins.setdefault(ip, deque())
+    if _too_many(q, now, _GUEST_WINDOW_SECONDS, config.GUEST_LOGINS_PER_HOUR):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many guest sessions from this address — try again later",
+        )
+    q.append(now)
+
+
 # ── Dependencies ──────────────────────────────────────────────────────────────
 
 
-async def _resolve(request: Request, db: AsyncSession) -> tuple[User, str | None]:
-    """The signed-in account and the active "view as" role (None when not viewing as)."""
-    unauthorized = HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+def _unauthorized() -> HTTPException:
+    return HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+
+
+def _claims(request: Request) -> dict[str, Any]:
     token = request.cookies.get(cookie_name()) or request.cookies.get(LEGACY_COOKIE_NAME)
     if not token:
-        raise unauthorized
+        raise _unauthorized()
     try:
-        claims = decode_token(token)
+        return decode_token(token)
     except jwt.PyJWTError:
-        raise unauthorized
+        raise _unauthorized()
+
+
+async def _resolve_user(claims: dict[str, Any], db: AsyncSession) -> tuple[User, str | None]:
+    """The signed-in account and the active "view as" role (None when not viewing as)."""
     username = claims.get("sub")
     if not username:
-        raise unauthorized
+        raise _unauthorized()
     user = (await db.execute(select(User).where(User.username == username))).scalar_one_or_none()
     if user is None or not user.is_active:
-        raise unauthorized
+        raise _unauthorized()
     pv = claims.get("pv")  # tokens issued before this claim existed stay valid
     if pv is not None and pv != password_version(user.hashed_password):
-        raise unauthorized
+        raise _unauthorized()
     view_as = claims.get("view_as")
     if view_as is not None and (view_as not in VIEW_AS_ROLES or not user.is_admin):
-        raise unauthorized  # only a current admin can be viewing as someone else
+        raise _unauthorized()  # only a current admin can be viewing as someone else
     return user, view_as
+
+
+async def _resolve_guest(claims: dict[str, Any], request: Request, db: AsyncSession) -> Principal:
+    """A guest session is valid only while guest access is on and the session carries the current guest epoch."""
+    guest_id = claims.get("gid")
+    if not isinstance(guest_id, str) or not guest_id:
+        raise _unauthorized()
+    enabled, epoch = await guest_state(db)
+    if not enabled or claims.get("ge") != epoch:
+        raise _unauthorized()
+    return guest_principal(guest_id, _client_ip(request))
+
+
+async def _resolve(request: Request, db: AsyncSession) -> tuple[User, str | None]:
+    claims = _claims(request)
+    if claims.get("kind") == "guest":
+        raise _unauthorized()  # a guest session has no account
+    return await _resolve_user(claims, db)
 
 
 async def get_current_user(request: Request, db: AsyncSession = Depends(get_db)) -> User:
@@ -183,7 +249,11 @@ async def get_current_user(request: Request, db: AsyncSession = Depends(get_db))
 
 
 async def get_principal(request: Request, db: AsyncSession = Depends(get_db)) -> Principal:
-    user, view_as = await _resolve(request, db)
+    """Resolve the session by its `kind` claim: signed-in user (default) or guest. Phase 5 adds 'display' here."""
+    claims = _claims(request)
+    if claims.get("kind") == "guest":
+        return await _resolve_guest(claims, request, db)
+    user, view_as = await _resolve_user(claims, db)
     return principal_for(user, view_as)
 
 

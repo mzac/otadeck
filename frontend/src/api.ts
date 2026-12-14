@@ -42,11 +42,12 @@ const json = (method: string, body?: unknown): RequestInit => ({ method, body: b
 
 export type Role = 'admin' | 'viewer'
 export type ViewAsRole = 'viewer' | 'guest'
-export type Permission = 'watch' | 'favorites' | 'playlists' | 'streams' | 'account' | 'preferences' | 'admin'
+export type Permission = 'watch' | 'favorites' | 'playlists' | 'streams' | 'account' | 'preferences' | 'device_info' | 'admin'
 export type Quality = 'low' | 'medium' | 'high'
 
 export interface User {
-  id: number
+  /** null for a guest session (no account) */
+  id: number | null
   username: string
   kind: 'user' | 'guest'
   /** effective role (what the server enforces right now) */
@@ -194,6 +195,8 @@ export interface StreamInfo {
   source: SourceInfo | null
   /** how many OTHER viewers are on the same channel (one tuner serves them all) */
   shared_with: number
+  /** a guest's tile (admins see "Guest (address)" as the username) */
+  guest?: boolean
   /** the HDHomeRun serving this channel; admins only (null for everyone else) */
   device?: { id: string; name: string } | null
 }
@@ -207,6 +210,8 @@ export interface StreamsResponse {
   limit: number
   devices: { id: string; name: string; host: string; online: boolean; tuners: number | null; in_use: number; free: number | null }[]
   streams: StreamInfo[]
+  /** your streams that were ended on purpose, with the reason to show */
+  ended?: { id: string; reason: string }[]
 }
 
 export interface PlaylistInfo {
@@ -222,6 +227,9 @@ export interface Settings {
   hdhomerun_port: number
   max_streams: number
   default_quality: Quality
+  /** admins only */
+  guest_access?: boolean
+  guest_tuners?: number
   locked: string[]
   version: string
 }
@@ -234,7 +242,8 @@ export const api = {
   exitViewAs: () => request<User>('/api/auth/view-as/exit', json('POST')),
   logout: () => request('/api/auth/logout', json('POST')),
   /** Public: first-run default credentials, or null once they've been changed. */
-  setupHint: () => request<{ default_login: { username: string; password: string } | null }>('/api/auth/setup'),
+  setupHint: () => request<{ default_login: { username: string; password: string } | null; guest_access: boolean }>('/api/auth/setup'),
+  guestLogin: () => request<{ user: User }>('/api/auth/guest', json('POST')),
   me: () => request<User>('/api/auth/me'),
   changePassword: (current_password: string, new_password: string) =>
     request('/api/auth/password', json('PUT', { current_password, new_password })),

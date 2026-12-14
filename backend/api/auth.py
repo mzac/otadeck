@@ -9,9 +9,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.auth import (
+    check_guest_login_allowed,
     check_login_allowed,
     clear_auth_cookie,
     create_access_token,
+    create_guest_token,
+    new_guest_id,
     require_admin,
     require_permission,
     hash_password,
@@ -22,7 +25,9 @@ from backend.auth import (
 )
 from backend.database import get_db
 from backend.models import Setting, User
-from backend.permissions import ACCOUNT, FAVORITES, VIEW_AS_ROLES, Principal, principal_for
+from backend import config
+from backend.permissions import ACCOUNT, FAVORITES, VIEW_AS_ROLES, Principal, guest_principal, principal_for
+from backend.settings_store import guest_state
 
 logger = logging.getLogger("tunerdeck.audit")
 
@@ -95,6 +100,24 @@ def user_out(user: User, view_as: str | None = None) -> dict:
     }
 
 
+def principal_out(principal: Principal) -> dict:
+    """/me for any principal: a guest session has no account, just a name and its permissions."""
+    if principal.user is not None:
+        return user_out(principal.user, principal.view_as)
+    return {
+        "id": None,
+        "username": "Guest",
+        "kind": principal.kind,
+        "role": principal.role,
+        "real_role": principal.role,
+        "is_admin": False,
+        "view_as": None,
+        "permissions": sorted(principal.permissions),
+        "must_change_password": False,
+        "favorites": [],
+    }
+
+
 @router.post("/login")
 async def login(body: LoginRequest, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
     check_login_allowed(request, body.username)
@@ -109,20 +132,34 @@ async def login(body: LoginRequest, request: Request, response: Response, db: As
     return {"user": user_out(user)}
 
 
+@router.post("/guest")
+async def guest_login(request: Request, response: Response, db: AsyncSession = Depends(get_db)):
+    """Watch as guest: a signed session with no account and limited permissions, only while the admin allows it."""
+    enabled, epoch = await guest_state(db)
+    if not enabled:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Guest access is turned off")
+    check_guest_login_allowed(request)
+    guest_id = new_guest_id()
+    set_auth_cookie(response, create_guest_token(guest_id, epoch), hours=config.GUEST_SESSION_HOURS)
+    return {"user": principal_out(guest_principal(guest_id))}
+
+
 @router.get("/setup")
 async def setup_hint(db: AsyncSession = Depends(get_db)):
-    """Public. On a fresh install, tell the login page the default credentials.
+    """Public. On a fresh install, tell the login page the default credentials; also whether it should offer
+    "Watch as guest".
 
     Only ever reveals the documented default (admin/admin), and only until the
     admin picks a new password. Never reveals ADMIN_PASSWORD.
     """
+    guest_access = (await guest_state(db))[0]
     row = await db.get(Setting, DEFAULT_LOGIN_KEY)
     if row is None or not row.value:
-        return {"default_login": None}
+        return {"default_login": None, "guest_access": guest_access}
     user = (await db.execute(select(User).where(User.username == row.value))).scalar_one_or_none()
     if user is None or not user.must_change_password:
-        return {"default_login": None}
-    return {"default_login": {"username": user.username, "password": DEFAULT_PASSWORD}}
+        return {"default_login": None, "guest_access": guest_access}
+    return {"default_login": {"username": user.username, "password": DEFAULT_PASSWORD}, "guest_access": guest_access}
 
 
 async def clear_default_login(db: AsyncSession, user: User) -> None:
@@ -139,7 +176,7 @@ async def logout(response: Response):
 
 @router.get("/me")
 async def me(principal: Principal = Depends(require_permission())):
-    return user_out(principal.user, principal.view_as)
+    return principal_out(principal)
 
 
 @router.post("/view-as")
@@ -159,7 +196,8 @@ async def exit_view_as(response: Response, principal: Principal = Depends(requir
     if principal.view_as:
         set_auth_cookie(response, create_access_token(principal.user))
         logger.info("audit: %s stopped viewing as %s", principal.username, principal.view_as)
-    return user_out(principal.user)
+        return user_out(principal.user)
+    return principal_out(principal)
 
 
 @router.put("/password")

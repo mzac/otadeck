@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { useAuth } from './auth'
 import { api, Channel, Device, GuideChannel, Program, VersionInfo } from '../api'
 
 interface TvState {
@@ -57,13 +58,24 @@ export const useTv = create<TvState>((set, get) => ({
   load: async (silent = false) => {
     if (!silent) set({ loading: true, error: null })
     try {
-      const device = await api.device()
-      set({ device })
-      if (device.configured && device.online) {
-        const { channels } = await api.channels()
-        set({ channels: [...channels].sort(sortChannels) })
-      } else if (!device.configured) {
-        set({ channels: [] })
+      // Guests may not read device status: the channel list tells them whether TV is available.
+      const guest = useAuth.getState().user?.kind === 'guest' && !useAuth.getState().user?.permissions.includes('device_info')
+      const device: Device = guest ? { configured: true, online: true } : await api.device()
+      if (guest) {
+        try {
+          const { channels } = await api.channels()
+          set({ device, channels: [...channels].sort(sortChannels) })
+        } catch (e) {
+          set({ device: { configured: true, online: false, error: e instanceof Error ? e.message : undefined }, channels: [] })
+        }
+      } else {
+        set({ device })
+        if (device.configured && device.online) {
+          const { channels } = await api.channels()
+          set({ channels: [...channels].sort(sortChannels) })
+        } else if (!device.configured) {
+          set({ channels: [] })
+        }
       }
       set({ deviceLoadedAt: Date.now() })
     } catch (e) {

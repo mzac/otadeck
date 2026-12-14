@@ -14,6 +14,7 @@ import {
   Loader2,
   LogOut,
   MonitorPlay,
+  Palette,
   Radar,
   RefreshCw,
   Scan,
@@ -29,6 +30,7 @@ import { api, DeviceInfo, Permission, ViewAsRole, LineupStatus, ManagedUser, Pro
 import { useAuth } from '../store/auth'
 import { useTv } from '../store/tv'
 import { CaptionMode, useWatch } from '../store/watch'
+import { useTheme } from '../store/theme'
 import { ChangePasswordModal } from '../components/ChangePasswordModal'
 import { ExternalAppsSection } from '../components/ExternalApps'
 import { copyText } from '../components/Updates'
@@ -36,7 +38,7 @@ import { UpdatesSection } from '../components/Updates'
 
 const QUALITY_LABEL: Record<Quality, string> = { low: 'Low · 360p', medium: 'Medium · 540p', high: 'High · 720p' }
 
-type SectionId = 'account' | 'playback' | 'apps' | 'updates' | 'backup' | 'device' | 'streams' | 'users'
+type SectionId = 'account' | 'playback' | 'appearance' | 'apps' | 'updates' | 'backup' | 'device' | 'streams' | 'users'
 
 interface MenuItem {
   id: SectionId
@@ -55,8 +57,9 @@ interface MenuItem {
 const MENU: MenuItem[] = [
   { id: 'account', group: 'general', label: 'Account', description: 'Password, sign out', icon: UserRound, permission: 'account', render: () => <AccountSection /> },
   { id: 'playback', group: 'general', label: 'Playback', description: 'Quality and captions on this device', icon: MonitorPlay, permission: 'preferences', render: () => <PlaybackSection /> },
+  { id: 'appearance', group: 'general', label: 'Appearance', description: 'Light or dark theme on this device', icon: Palette, permission: 'preferences', render: () => <AppearanceSection /> },
   { id: 'apps', group: 'general', label: 'Other apps', description: 'Links for VLC, Kodi, TiviMate…', icon: ListVideo, permission: 'playlists', render: () => <ExternalAppsSection /> },
-  { id: 'updates', group: 'general', label: 'Updates', description: 'TunerDeck version and tuner firmware', icon: ArrowUpCircle, permission: 'watch', render: () => <UpdatesSection /> },
+  { id: 'updates', group: 'general', label: 'Updates', description: 'TunerDeck version and tuner firmware', icon: ArrowUpCircle, permission: 'device_info', render: () => <UpdatesSection /> },
   { id: 'backup', group: 'admin', label: 'Backup', description: 'Download your data, restore', icon: Archive, permission: 'admin', render: () => <BackupSection /> },
   { id: 'device', group: 'admin', label: 'HDHomeRun', description: 'Tuner, channels, signal', icon: Tv, permission: 'admin', render: () => <DeviceSection /> },
   { id: 'streams', group: 'admin', label: 'My streams', adminLabel: 'Active streams', description: 'What is playing right now', icon: Activity, permission: 'streams', render: () => <StreamsSection /> },
@@ -248,6 +251,22 @@ function PlaybackSection() {
           <option value="muted">Only on muted tiles</option>
         </select>
         <p className="text-xs text-muted mt-1">Shows the broadcast's captions when the channel has them. The CC button on each tile overrides this for that tile.</p>
+      </div>
+    </Section>
+  )
+}
+
+function AppearanceSection() {
+  const { theme, toggle } = useTheme()
+  return (
+    <Section title="Appearance on this device">
+      <div>
+        <label className="label" htmlFor="theme">Theme</label>
+        <select id="theme" className="input" value={theme} onChange={(e) => e.target.value !== theme && toggle()}>
+          <option value="dark">Dark</option>
+          <option value="light">Light</option>
+        </select>
+        <p className="text-xs text-muted mt-1">Remembered on this device only.</p>
       </div>
     </Section>
   )
@@ -754,6 +773,10 @@ function UsersSection() {
 
   const refresh = () => api.users().then((r) => setUsers(r.users)).catch(() => {})
   useEffect(() => { refresh() }, [])
+  const [guest, setGuest] = useState<Settings | null>(null)
+  useEffect(() => { api.settings().then(setGuest).catch(() => {}) }, [])
+  const saveGuest = (u: Partial<Settings>) =>
+    api.saveSettings(u).then(setGuest).catch((e) => setError(e instanceof Error ? e.message : 'Failed'))
 
   async function run(fn: () => Promise<unknown>) {
     setError('')
@@ -829,6 +852,47 @@ function UsersSection() {
         </select>
         <button className="btn-primary"><UserPlus className="w-4 h-4" /> Add</button>
       </form>
+      {guest && (
+        <div className="border-t border-surface-4 pt-4 space-y-3" data-testid="guest-settings">
+          <label className="flex items-start gap-3 text-sm">
+            <input
+              type="checkbox"
+              role="switch"
+              className="mt-1"
+              aria-label="Guest access"
+              checked={!!guest.guest_access}
+              disabled={guest.locked.includes('guest_access')}
+              onChange={(e) => saveGuest({ guest_access: e.target.checked })}
+            />
+            <span>
+              <span className="font-medium">Guest access</span>
+              {guest.locked.includes('guest_access') && <span className="text-xs text-muted"> (set by GUEST_ACCESS)</span>}
+              <span className="block text-xs text-muted">
+                Adds a "Watch as guest" button to the sign-in page. Guests can watch, but have no account, playlists or settings, and never take the last free tuner from signed-in users. Turning this off signs every guest out and stops their streams.
+              </span>
+            </span>
+          </label>
+          {guest.guest_access && (
+            <div>
+              <label className="label" htmlFor="guest-tuners">Tuners guests may use</label>
+              <input
+                id="guest-tuners"
+                type="number"
+                min={1}
+                max={32}
+                className="input w-24"
+                defaultValue={guest.guest_tuners ?? 1}
+                key={guest.guest_tuners}
+                onBlur={(e) => {
+                  const n = Math.max(1, Math.min(32, Math.round(Number(e.target.value) || 1)))
+                  if (n !== guest.guest_tuners) saveGuest({ guest_tuners: n })
+                }}
+              />
+              <p className="text-xs text-muted mt-1">How many different channels guests can watch at once. Guests who join a channel that is already playing use no extra tuner.</p>
+            </div>
+          )}
+        </div>
+      )}
       {error && <div className="text-sm text-danger">{error}</div>}
       <p className="text-xs text-muted">Viewers can watch and use the guide. Admins can also change device settings, stop streams and manage users.</p>
     </Section>

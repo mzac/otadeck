@@ -27,6 +27,7 @@
 - **As many channels at once as you have tuners** (up to 4 on one screen) in an automatic grid. Tap a tile to hear it.
 - **Pause live TV** and pick up where you left off (about a minute of buffer), or jump back to live.
 - **Program guide.** What's on now and next, with a scrollable grid you can tap to watch.
+- **Guest access.** Optional (admins switch it on in Settings → Users): the sign-in page gets a *Watch as guest* button for visitors who need no account. Guests can watch and set device preferences, but get no playlists, settings or device info, use a limited number of tuners and always leave one free for the family; if a family member needs a tuner, a guest's channel yields.
 - **Accounts.** Every viewer signs in. *Admins* manage the tuners and users; *viewers* just watch. Admins can use **View as viewer / guest** to see what others see, and can't lock themselves (or the last admin) out.
 - **Favorites, search, dark/light theme**, and "Add to Home Screen" on phones. Star channels in the list or the guide; favorites follow your account, while quality, captions and theme are remembered per device.
 - **Watch away from home.** Connected to your home network over a VPN (Tailscale, WireGuard, your router's VPN), your phone or laptop gets your home TV anywhere, in the browser. See [Watch away from home](#watch-away-from-home).

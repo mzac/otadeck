@@ -269,11 +269,12 @@ request waits up to 30 s to cover this.
 
 ## Principals and permissions
 
-Each request resolves a **principal** from the session (`backend/permissions.py`, `backend.auth.get_principal`): `kind` (`user` | `guest`; `display` is reserved for phase 5 kiosk screens: add a role and a resolver, routes need no change), the account (`user`), the effective `role`, `view_as` and a permission set. Routes never test roles; they declare `Depends(require_permission("playlists"))` or `require_admin`. `tests/test_permissions.py` walks every route and fails if a non-public route declares nothing, and checks the matrix below against all routes.
+Each request resolves a **principal** from the session (`backend/permissions.py`, `backend.auth.get_principal`): `kind` (`user` | `guest`; the session's signed `kind` claim picks the resolver; `display` is reserved for phase 5 kiosk screens: add a role and a resolver, routes need no change), the account (`user`), the effective `role`, `view_as` and a permission set. Routes never test roles; they declare `Depends(require_permission("playlists"))` or `require_admin`. `tests/test_permissions.py` walks every route and fails if a non-public route declares nothing, and checks the matrix below against all routes.
 
 | Permission | admin | viewer | guest | Covers |
 |---|---|---|---|---|
-| `watch` | yes | yes | yes | channels, guide, version, start/stop own streams, device info without addresses |
+| `watch` | yes | yes | yes | channels, guide, start/stop own streams |
+| `device_info` | yes | yes | no | device status (no addresses for viewers), tuner signal, app version, general settings |
 | `favorites` | yes | yes | no | account favourites (`PUT /api/auth/preferences`) |
 | `playlists` | yes | yes | no | Other apps (M3U/XMLTV key) |
 | `streams` | yes | yes | no | "My streams" in Settings |
@@ -286,6 +287,12 @@ Each request resolves a **principal** from the session (`backend/permissions.py`
 **Self-role protection.** An admin can't change their own role, disable or delete themselves (409). The last active admin can't be demoted, disabled or deleted by anyone (409). The Users UI disables those controls with an explanation.
 
 **View as.** An admin can `POST /api/auth/view-as {role: viewer|guest}`: the session cookie gets a signed `view_as` claim and every request is then evaluated with that role's permissions (admin endpoints answer 403, including starting another view-as). `POST /api/auth/view-as/exit` restores the admin session without signing in again. A claim with an unknown role, or on an account that is no longer admin, is rejected (401). Streams started meanwhile are real streams of the admin's account. Start and exit are logged (`tunerdeck.audit`). The UI shows an amber "Viewing as … · Exit" bar on every page.
+
+## Guest access
+
+`POST /api/auth/guest` (only while the setting `guest_access` is on, or pinned by `GUEST_ACCESS`) sets a cookie signed with `kind: guest`, a random `gid`, the current **guest epoch** (`ge`, setting `guest_epoch`) and a 12 h expiry. `get_principal` accepts it only while guest access is on and `ge` equals the stored epoch, and returns a principal with no account (`guest_id`, `username` = `guest:<id>`, role `guest`). Turning access off bumps the epoch (every guest session fails with 401 at its next request) and `StreamManager.stop_guests()` stops their streams. No schema change: both values are rows in `settings`. Sign-ins are limited per IP (`GUEST_LOGINS_PER_HOUR`, 10) with the same in-memory throttle style as password logins.
+
+Tuner rules live in `StreamManager._make_room`, under the start lock, when a channel needs a *new* source (joining a live source is always free). A guest may open it only if guests' distinct channels (`guest_channels()`) are below *Tuners guests may use* and at least one tuner stays free (`tuners_in_use < limit - 1`; an idle lingering source is evicted first). A signed-in user who finds no free tuner (or no transcode slot) stops the most recently started live source whose viewers are all guests; those viewers are remembered in `StreamManager.ended` for five minutes, so their tiles get `410` with the reason and `GET /api/streams` lists them under `ended`. A source with any signed-in viewer is never preempted. Admins see guest streams as `Guest (ip)`.
 
 ## Configuration precedence
 

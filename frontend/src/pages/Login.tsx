@@ -1,13 +1,13 @@
 import { FormEvent, useEffect, useState } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
-import { KeyRound, Moon, Sun } from 'lucide-react'
+import { Eye, KeyRound, Moon, Sun } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../store/auth'
 import { useTheme } from '../store/theme'
 import { Logo } from '../components/Logo'
 
 export function LoginPage() {
-  const { user, login } = useAuth()
+  const { user, login, guestLogin } = useAuth()
   const { theme, toggle } = useTheme()
   const navigate = useNavigate()
   const ch = useSearchParams()[0].get('ch')
@@ -17,11 +17,12 @@ export function LoginPage() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [defaults, setDefaults] = useState<{ username: string; password: string } | null>(null)
+  const [guestAccess, setGuestAccess] = useState(false)
 
   // Fresh install: show the default login right here instead of making people
   // look it up. Disappears once the admin sets their own password.
   useEffect(() => {
-    api.setupHint().then((r) => setDefaults(r.default_login)).catch(() => {})
+    api.setupHint().then((r) => { setDefaults(r.default_login); setGuestAccess(!!r.guest_access) }).catch(() => {})
   }, [])
 
   if (user) return <Navigate to={home} replace />
@@ -35,6 +36,19 @@ export function LoginPage() {
       navigate(home)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign in failed')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function watchAsGuest() {
+    setError('')
+    setBusy(true)
+    try {
+      await guestLogin()
+      navigate(home)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not start a guest session')
     } finally {
       setBusy(false)
     }
@@ -81,6 +95,14 @@ export function LoginPage() {
           {error && <div className="text-sm text-danger bg-danger/10 border border-danger/30 rounded-md px-3 py-2">{error}</div>}
           <button className="btn-primary w-full py-2.5" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
         </form>
+        {guestAccess && (
+          <div className="mt-4 text-center space-y-1">
+            <button type="button" className="btn-ghost w-full py-2.5" disabled={busy} onClick={watchAsGuest}>
+              <Eye className="w-4 h-4" /> Watch as guest
+            </button>
+            <div className="text-xs text-muted">No account needed. Guests can watch, but not change anything else.</div>
+          </div>
+        )}
       </div>
     </div>
   )

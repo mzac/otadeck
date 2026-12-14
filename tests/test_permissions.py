@@ -17,6 +17,7 @@ PUBLIC = {
     ("POST", "/api/auth/login"),
     ("GET", "/api/auth/setup"),
     ("POST", "/api/auth/logout"),
+    ("POST", "/api/auth/guest"),
     ("GET", "/health"),
 }
 
@@ -55,7 +56,7 @@ def test_every_route_declares_what_it_needs():
 def test_role_table():
     assert "admin" in ROLE_PERMISSIONS["admin"]
     assert "admin" not in ROLE_PERMISSIONS["viewer"]
-    assert ROLE_PERMISSIONS["guest"] == {"watch", "preferences"}
+    assert ROLE_PERMISSIONS["guest"] == {"watch", "preferences"}  # no device_info, playlists, streams...
     assert ROLE_PERMISSIONS["viewer"] >= {"watch", "favorites", "playlists", "streams", "account", "preferences"}
 
 

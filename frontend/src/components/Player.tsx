@@ -157,12 +157,17 @@ export function Player({ channel, channelName, guide, quality, captions, audible
     const fail = async (fallback: string) => {
       if (cancelled) return
       let msg = fallback
+      let ended = false
       try {
-        const s = (await api.streams()).streams.find((x) => x.id === sid)
+        const res = await api.streams()
+        const s = res.streams.find((x) => x.id === sid)
         if (s?.error) msg = s.error
+        // Ended on purpose (e.g. a family member needed a guest's tuner): say why, and don't restart on our own.
+        const why = res.ended?.find((x) => x.id === sid)
+        if (why) { msg = why.reason; ended = true }
       } catch { /* ignore */ }
       if (cancelled) return
-      const retry = tryAutoRetry.current()
+      const retry = !ended && tryAutoRetry.current()
       if (!retry) {
         setError(msg)
         setStatus('error')

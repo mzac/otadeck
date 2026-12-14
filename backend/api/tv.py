@@ -9,7 +9,7 @@ from backend.deps import get_device, get_pool  # noqa: F401 (get_device: tests o
 from backend.hdhomerun.client import DeviceError, HDHomeRunClient
 from backend.hdhomerun.pool import DevicePool, DeviceState
 from backend.models import User
-from backend.permissions import WATCH, Principal
+from backend.permissions import DEVICE_INFO, WATCH, Principal
 
 router = APIRouter(prefix="/api/tv", tags=["tv"])
 
@@ -83,7 +83,7 @@ def viewer_view(status: dict) -> dict:
 
 
 @router.get("/device")
-async def device(pool: DevicePool = Depends(get_pool), user: Principal = Depends(require_permission(WATCH))):
+async def device(pool: DevicePool = Depends(get_pool), user: Principal = Depends(require_permission(DEVICE_INFO))):
     """Status of the pool: the first reachable device's fields at the top (as with a single device),
     `firmware_update` set when any device has one waiting, and `devices` with every device."""
     states = await pool.snapshot()
@@ -110,7 +110,7 @@ async def channels(pool: DevicePool = Depends(get_pool), user: Principal = Depen
     try:
         lineup = await pool.lineup()
     except DeviceError as exc:
-        raise _bad_gateway(exc)
+        raise _bad_gateway(exc if user.is_admin else DeviceError("The HDHomeRun can't be reached right now"))
     out = [
         {
             **{k: ch[k] for k in _CHANNEL_FIELDS if k in ch},
@@ -126,7 +126,7 @@ async def channels(pool: DevicePool = Depends(get_pool), user: Principal = Depen
 async def tuners(
     device: str | None = None,
     pool: DevicePool = Depends(get_pool),
-    user: Principal = Depends(require_permission(WATCH)),
+    user: Principal = Depends(require_permission(DEVICE_INFO)),
 ):
     """Tuner status (signal etc.) of every device, each entry tagged with `device` (admins only); ?device=<id> for one."""
     try:

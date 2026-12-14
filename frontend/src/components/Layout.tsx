@@ -23,7 +23,9 @@ export function Layout() {
   const { pathname } = useLocation()
 
   useEffect(() => { load() }, [load])
-  useEffect(() => { loadVersion() }, [loadVersion])
+  const isGuest = user?.kind === 'guest' && user.id === null
+  const logout = useAuth((s) => s.logout)
+  useEffect(() => { if (user?.permissions.includes('device_info')) loadVersion() }, [loadVersion, user])
 
   // Keep guide/channels fresh in long-open tabs.
   useEffect(() => {
@@ -68,7 +70,17 @@ export function Layout() {
           </div>
         </div>
       )}
-      <header className={`${user?.view_as ? '' : 'pt-safe '}flex-shrink-0 border-b border-surface-4 bg-surface-1`}>
+      {isGuest && (
+        <div className="pt-safe flex-shrink-0 bg-accent/15 border-b border-accent/30" role="status">
+          <div className="min-h-9 px-3 py-1.5 flex items-center justify-center gap-2 text-sm">
+            <Eye className="w-4 h-4 flex-shrink-0 text-accent" />
+            <span>Watching as a guest</span>
+            <span aria-hidden>·</span>
+            <button className="underline underline-offset-2 font-semibold" onClick={logout}>Sign in</button>
+          </div>
+        </div>
+      )}
+      <header className={`${user?.view_as || isGuest ? '' : 'pt-safe '}flex-shrink-0 border-b border-surface-4 bg-surface-1`}>
         <div className="h-14 px-3 sm:px-4 flex items-center gap-4">
           <Logo />
           <nav className="hidden sm:flex items-center gap-1 ml-4">

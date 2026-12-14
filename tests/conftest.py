@@ -48,6 +48,7 @@ async def client(tmp_path, upstream):
     await bootstrap_admin()
     auth_mod._failures.clear()
     auth_mod._user_failures.clear()
+    auth_mod._guest_logins.clear()
     app.state.pool = None
     app.state.streams = StreamManager(
         hls_root=tmp_path / "hls", ffmpeg=str(FAKE_FFMPEG), idle_timeout=30, transport=upstream.transport

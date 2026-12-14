@@ -40,6 +40,10 @@ LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
 # ── Auth ──────────────────────────────────────────────────────────────────────
 JWT_EXPIRE_HOURS = _int("SESSION_HOURS", 24 * 7)
 COOKIE_SECURE = _bool("COOKIE_SECURE", False)
+# Guest sessions ("Watch as guest") end after this many hours, whatever SESSION_HOURS says.
+GUEST_SESSION_HOURS = 12
+# "Watch as guest" sign-ins allowed per client IP per hour.
+GUEST_LOGINS_PER_HOUR = 10
 # Reverse proxies (IPs/CIDRs, comma-separated) whose X-Forwarded-For is believed.
 # Empty = trust none, so clients can't spoof their IP for the login throttle.
 TRUSTED_PROXIES = os.getenv("TRUSTED_PROXIES", "")
@@ -78,6 +82,8 @@ ENV_HDHOMERUN_HOST: str | None = os.getenv("HDHOMERUN_HOST") or None
 ENV_HDHOMERUN_PORT: int | None = int(os.environ["HDHOMERUN_PORT"]) if os.getenv("HDHOMERUN_PORT") else None
 ENV_MAX_STREAMS: int | None = int(os.environ["MAX_STREAMS"]) if os.getenv("MAX_STREAMS") else None
 ENV_DEFAULT_QUALITY: str | None = os.getenv("DEFAULT_QUALITY") or None
+# Pins "Watch as guest" on or off (locks the switch in Settings → Users). Unset = the admin decides.
+ENV_GUEST_ACCESS: bool | None = _bool("GUEST_ACCESS") if os.getenv("GUEST_ACCESS", "").strip() else None
 
 # Hard ceiling for the optional "Max tuners TunerDeck may use" cap. It is also the default, i.e. no cap: the
 # real limit is the total tuner count of the reachable HDHomeRun devices. (The UI shows at most 4 tiles at once.)

@@ -8,6 +8,7 @@ interface AuthState {
   offline: boolean
   fetchMe: () => Promise<void>
   login: (username: string, password: string) => Promise<void>
+  guestLogin: () => Promise<void>
   logout: () => Promise<void>
   /** Admins: start (role) or leave (null) "View as". Reloads so every page starts clean. */
   viewAs: (role: ViewAsRole | null) => Promise<void>
@@ -38,6 +39,10 @@ export const useAuth = create<AuthState>((set) => ({
   },
   login: async (username, password) => {
     const res = await api.login(username, password)
+    set({ user: res.user })
+  },
+  guestLogin: async () => {
+    const res = await api.guestLogin()
     set({ user: res.user })
   },
   logout: async () => {

@@ -19,7 +19,7 @@ from backend.hdhomerun.client import DeviceError
 from backend.hdhomerun.pool import DevicePool
 from backend.hdhomerun.streams import StreamManager
 from backend.models import User
-from backend.permissions import WATCH, Principal
+from backend.permissions import DEVICE_INFO, WATCH, Principal
 from backend.settings_store import AppSettings
 from backend.updates import UpdateChecker
 
@@ -35,7 +35,7 @@ def get_update_checker(request: Request) -> UpdateChecker:
 
 @router.get("/version")
 async def version(
-    checker: UpdateChecker = Depends(get_update_checker), _user: Principal = Depends(require_permission(WATCH))
+    checker: UpdateChecker = Depends(get_update_checker), _user: Principal = Depends(require_permission(DEVICE_INFO))
 ):
     """Running version, and the latest GitHub release when the check is on."""
     return await checker.status(config.VERSION)

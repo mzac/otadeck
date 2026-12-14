@@ -12,7 +12,8 @@ Errors are `{"detail": "message"}` with a meaningful HTTP status.
 | Method | Path | Who | Description |
 |---|---|---|---|
 | POST | `/api/auth/login` | anyone | `{username, password}` → sets cookie, returns `{user}`. 401 bad credentials, 403 disabled, 429 throttled |
-| GET | `/api/auth/setup` | anyone | `{default_login: {username, password} \| null}`: the first-run default login, until it's changed |
+| GET | `/api/auth/setup` | anyone | `{default_login: {username, password} \| null, guest_access}`: the first-run default login, until it's changed, and whether to show "Watch as guest" |
+| POST | `/api/auth/guest` | anyone | Start a guest session (cookie, 12 h, no account); returns `{user}` with `kind: "guest"`, `id: null`. 403 when guest access is off, 429 after 10 per IP per hour |
 | POST | `/api/auth/logout` | anyone | Clears the cookie |
 | GET | `/api/auth/me` | signed in | `{id, username, kind, role, real_role, is_admin, view_as, permissions, must_change_password, favorites}`. `role`, `is_admin` and `permissions` are the effective ones (see View as) |
 | POST | `/api/auth/view-as` | admin | `{role: "viewer"\|"guest"}`: from now on this session is treated as that role (admin endpoints 403) until exit. Returns the `me` object |
@@ -37,7 +38,7 @@ Errors are `{"detail": "message"}` with a meaningful HTTP status.
 
 | Method | Path | Who | Description |
 |---|---|---|---|
-| GET | `/api/streams` | user | `{active, tuners_in_use, tuners_free, limit, viewers, devices, streams: [...]}` (your own; admins see all). `limit` = total tuners of the reachable devices, capped by `MAX_STREAMS`. `tuners_free` = idle tuners summed over the devices per their `/status.json` (TVs and other apps count as busy), `null` if unavailable. `devices` = `[{id, name, host, online, tuners, in_use, free}]` (`in_use` = TunerDeck's own). Each stream has `device: {id, name}`, the HDHomeRun serving it. Viewers get `device: null` and `devices: []`, so no device addresses leave the server |
+| GET | `/api/streams` | user | `{active, tuners_in_use, tuners_free, limit, viewers, devices, streams: [...], ended: [{id, reason}]}` (your own; admins see all). `limit` = total tuners of the reachable devices, capped by `MAX_STREAMS`. `tuners_free` = idle tuners summed over the devices per their `/status.json` (TVs and other apps count as busy), `null` if unavailable. `devices` = `[{id, name, host, online, tuners, in_use, free}]` (`in_use` = TunerDeck's own). Each stream has `device: {id, name}`, the HDHomeRun serving it. Viewers get `device: null` and `devices: []`, so no device addresses leave the server. `ended` lists your streams stopped on purpose (a guest's tuner given to a family member), kept 5 minutes. Guest streams show as `Guest (ip)` to admins |
 | POST | `/api/streams` | user | `{channel: "5.1", quality?: "low"\|"medium"\|"high"}` → 201 `StreamInfo`. 404 unknown channel, 422 DRM, 429 limit reached or `The server is busy` (transcode budget full). `quality` in the response is the quality actually served (it differs from the request when the viewer joined an existing encoder; `requested_quality` then says what was asked). `audio_unsupported` is `"AC-4"` for ATSC 3.0 channels, which play video-only |
 | GET | `/api/streams/{id}/index.m3u8` | owner/admin | HLS playlist. The first request waits (≤30 s, including tuner retries) for the stream to start. 410 if the stream died (with the reason) |
 | GET | `/api/streams/{id}/seg_NNNNN.ts` | owner/admin | MPEG-TS segment |
@@ -88,8 +89,8 @@ Any playlist or segment request keeps the stream alive. After
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/settings` | (viewers get only `max_streams`, `default_quality`, `locked`, `version`) `{hdhomerun_hosts: ["host[:port]", …], hdhomerun_host, hdhomerun_port, max_streams, default_quality, locked: [...], version}`. `hdhomerun_host`/`hdhomerun_port` are the first device (for older clients); when `HDHOMERUN_HOST` is set, `hdhomerun_hosts` and `hdhomerun_host` are in `locked` |
-| PUT | `/api/settings` | Any subset of the fields above (fields in `locked` are ignored). `hdhomerun_hosts` replaces the device list (422 on a bad address); sending the older `hdhomerun_host` (+ `hdhomerun_port`) means a one-device list |
+| GET | `/api/settings` | (viewers get only `max_streams`, `default_quality`, `locked`, `version`) `{hdhomerun_hosts: ["host[:port]", …], hdhomerun_host, hdhomerun_port, max_streams, default_quality, guest_access, guest_tuners, locked: [...], version}` (guests get 403: `device_info` permission). `hdhomerun_host`/`hdhomerun_port` are the first device (for older clients); when `HDHOMERUN_HOST` is set, `hdhomerun_hosts` and `hdhomerun_host` are in `locked` |
+| PUT | `/api/settings` | Any subset of the fields above (fields in `locked` are ignored). `guest_access` (bool) and `guest_tuners` (1-32); turning `guest_access` off ends all guest sessions and stops their streams. `hdhomerun_hosts` replaces the device list (422 on a bad address); sending the older `hdhomerun_host` (+ `hdhomerun_port`) means a one-device list |
 | GET | `/api/settings/discover` | `{devices: [{DeviceID, LocalIP}]}`: every HDHomeRun on your network, via SiliconDust's discovery service |
 
 ## Users (admin)

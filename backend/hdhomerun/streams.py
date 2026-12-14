@@ -76,6 +76,12 @@ class StreamLimitError(Exception):
 
 SLOW_VIEWER = "Your connection was too slow to keep up with the stream."
 SLOW_TRANSCODE = "The server is too busy to transcode this channel right now."
+GUEST_PREEMPTED = "A family member needed this tuner."
+GUEST_ENDED = "Guest access was turned off."
+GUEST_NO_TUNER = (
+    "No tuner is free for guests right now: one is kept free for signed-in users. Try a channel that's already playing."
+)
+ENDED_TTL = 300.0  # seconds a viewer's "why it ended" note is kept
 TRANSCODES_BUSY = "The server is busy — try a lower quality or a channel that's already playing"
 # Audio codecs ffmpeg can identify but not decode (ATSC 3.0): such channels play video-only.
 UNDECODABLE_AUDIO = {"ac4": "AC-4"}
@@ -843,6 +849,8 @@ class Viewer:
     sub: Subscription | None = None  # direct viewers: their subscription to the shared source
     proc: asyncio.subprocess.Process | None = None  # transcoded direct viewers: their own ffmpeg
     fail: str | None = None
+    guest: bool = False  # a guest session: its tuner yields to signed-in users
+    guest_ip: str = ""
     # Set when a direct viewer is stopped (admin Stop, reaper, revocation, shutdown).
     cancel: asyncio.Event = field(default_factory=asyncio.Event)
 
@@ -894,6 +902,8 @@ class StreamManager:
         self.queue_size = SUBSCRIBER_QUEUE
         self._lock = asyncio.Lock()
         self._reaper: asyncio.Task | None = None
+        # Viewers ended on purpose for their owner to be told why: id -> (owner, reason, when). Short-lived.
+        self.ended: dict[str, tuple[str, str, float]] = {}
 
     # ── lifecycle ─────────────────────────────────────────────────────────────
 
@@ -986,10 +996,19 @@ class StreamManager:
         info = self.source_info(viewer)
         return UNDECODABLE_AUDIO.get((info or {}).get("audio_codec") or "")
 
+    def label(self, viewer: Viewer) -> str:
+        """Who a viewer is for admins: the account name, or "Guest (ip)"."""
+        return (
+            f"Guest ({viewer.guest_ip})"
+            if viewer.guest and viewer.guest_ip
+            else "Guest" if viewer.guest else viewer.username
+        )
+
     def public(self, viewer: Viewer) -> dict:
         return {
             "id": viewer.id,
-            "username": viewer.username,
+            "username": self.label(viewer),
+            "guest": viewer.guest,
             "channel": viewer.channel,
             "channel_name": viewer.channel_name,
             "quality": viewer.quality,  # the quality actually served (may differ from the requested one)
@@ -1065,6 +1084,71 @@ class StreamManager:
                 return True
         return False
 
+    # ── guests ────────────────────────────────────────────────────────────────
+
+    def guest_channels(self) -> set[str]:
+        """Distinct channels guests are watching right now."""
+        return {v.channel for v in self.viewers.values() if v.guest}
+
+    def _guest_only_sources(self) -> list[ChannelSource]:
+        """Live sources every viewer of which is a guest (at least one), most recently started first."""
+        out = []
+        for source in self.sources.values():
+            if not source.live:
+                continue
+            viewers = [v for v in self.viewers.values() if v.channel == source.channel]
+            if viewers and all(v.guest for v in viewers):
+                out.append(source)
+        return sorted(out, key=lambda s: s.started_at, reverse=True)
+
+    def remember_ended(self, viewer: Viewer, reason: str) -> None:
+        now = time.monotonic()
+        for vid in [k for k, (_o, _r, t) in self.ended.items() if now - t > ENDED_TTL]:
+            del self.ended[vid]
+        self.ended[viewer.id] = (viewer.username, reason, now)
+
+    def ended_for(self, username: str) -> list[dict]:
+        now = time.monotonic()
+        return [
+            {"id": vid, "reason": reason}
+            for vid, (owner, reason, t) in self.ended.items()
+            if owner == username and now - t <= ENDED_TTL
+        ]
+
+    async def _stop_guest_source(self, source: ChannelSource, reason: str) -> None:
+        for v in [v for v in self.viewers.values() if v.channel == source.channel]:
+            self.remember_ended(v, reason)
+        await self.stop_channel(source.channel)
+
+    async def _preempt_guests(self) -> bool:
+        """Stop the guests' most recently started guest-only channel (a signed-in user needs the room). True if one."""
+        victims = self._guest_only_sources()
+        if not victims:
+            return False
+        logger.info("A signed-in user needs room: stopping guests on ch %s", victims[0].channel)
+        await self._stop_guest_source(victims[0], GUEST_PREEMPTED)
+        return True
+
+    async def _make_room(self, channel: str, limit: int, guest: bool, guest_tuners: int) -> None:
+        """Before a *new* source is opened: guests may take a tuner only within their cap and while one stays free
+        for signed-in users; a signed-in user who finds every tuner busy takes the tuner of the guests'
+        most recently started channel (never one a signed-in user also watches)."""
+        source = self.sources.get(channel)
+        if source is not None and source.live:
+            return  # joining a channel that already plays costs nothing
+        if guest:
+            if len(self.guest_channels() - {channel}) >= max(1, guest_tuners):
+                n = max(1, guest_tuners)
+                raise StreamLimitError(
+                    f"Guests can watch {n} channel{'s' if n != 1 else ''} at a time. Close one to switch, or sign in."
+                )
+            while self.tuners_in_use() >= limit - 1:
+                if not self._evict_idle():
+                    raise StreamLimitError(GUEST_NO_TUNER)
+            return
+        if self.tuners_in_use() >= limit and not self._evict_idle():
+            await self._preempt_guests()
+
     def _source_for(
         self, channel: str, url: str, limit: int, candidates: list[tuple[str, str]] | None = None
     ) -> ChannelSource:
@@ -1099,6 +1183,9 @@ class StreamManager:
         limit: int,
         audio_codec: str = "",
         candidates: list[tuple[str, str]] | None = None,
+        guest: bool = False,
+        guest_ip: str = "",
+        guest_tuners: int = 1,
     ) -> Viewer:
         """A browser tile joins a channel (HLS). Shares the channel's source and (channel, quality)'s encoder.
 
@@ -1116,9 +1203,10 @@ class StreamManager:
                 if enc is not None:
                     quality = enc.quality
                     logger.info("Transcode budget full: viewer of ch %s joins the %s encoder", channel, quality)
-                elif not await self._free_transcode_slot():
+                elif not await self._free_transcode_slot() and not (not guest and await self._preempt_guests()):
                     logger.warning("Transcode budget (%d) full: refusing a new encoder", self.max_transcodes)
                     raise StreamLimitError(TRANSCODES_BUSY)
+            await self._make_room(channel, limit, guest, guest_tuners)
             source = self._source_for(channel, source_url, limit, candidates)
             key = (channel, quality)
             if enc is not None and enc.source is not source:
@@ -1148,6 +1236,8 @@ class StreamManager:
                 quality=quality,
                 requested_quality=requested if requested != quality else None,
                 encoder=enc,
+                guest=guest,
+                guest_ip=guest_ip,
             )
             enc.add_viewer(viewer.id)
             self.viewers[viewer.id] = viewer
@@ -1177,6 +1267,7 @@ class StreamManager:
             if transcoded and self._budget_full() and not await self._free_transcode_slot():
                 logger.warning("Transcode budget (%d) full: refusing a transcoded stream", self.max_transcodes)
                 raise StreamLimitError(TRANSCODES_BUSY)
+            await self._make_room(channel, limit, False, 1)
             source = self._source_for(channel, source_url, limit, candidates)
             viewer = Viewer(
                 id=uuid.uuid4().hex,
@@ -1217,6 +1308,13 @@ class StreamManager:
     async def stop_user(self, username: str, kind: str | None = None) -> int:
         """Stop a user's viewers (all, or only one kind). Returns how many were stopped."""
         ids = [v.id for v in self.viewers.values() if v.username == username and kind in (None, v.kind)]
+        return sum([await self.stop(vid, immediate=True) for vid in ids])
+
+    async def stop_guests(self, reason: str = GUEST_ENDED) -> int:
+        """Stop every guest's streams (guest access turned off)."""
+        ids = [v.id for v in self.viewers.values() if v.guest]
+        for vid in ids:
+            self.remember_ended(self.viewers[vid], reason)
         return sum([await self.stop(vid, immediate=True) for vid in ids])
 
     async def stop_channel(self, channel: str) -> int:

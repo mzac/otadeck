@@ -20,11 +20,12 @@ from backend.hdhomerun.streams import (
     is_safe_segment_name,
 )
 from backend.models import User
-from backend.permissions import WATCH, Principal
+from backend.permissions import DEVICE_INFO, WATCH, Principal
 from backend.settings_store import AppSettings
 
 router = APIRouter(prefix="/api/streams", tags=["streams"])
 
+DEVICE_UNREACHABLE = "The HDHomeRun can't be reached right now"
 _NO_CACHE = {"Cache-Control": "no-cache, no-store, must-revalidate"}
 
 
@@ -36,6 +37,9 @@ class StartStreamRequest(BaseModel):
 def _owned(manager: StreamManager, sid: str, user: Principal) -> Viewer:
     viewer = manager.get(sid)
     if viewer is None or (viewer.username != user.username and not user.is_admin):
+        ended = next((e for e in manager.ended_for(user.username) if e["id"] == sid), None)
+        if ended is not None:
+            raise HTTPException(status_code=410, detail=ended["reason"])
         raise HTTPException(status_code=404, detail="Stream not found")
     return viewer
 
@@ -63,21 +67,24 @@ async def allocate(manager: StreamManager, pool: DevicePool, channel: dict) -> l
     return await pool.candidates(channel, manager.pending_by_device())
 
 
-async def find_playable(pool: DevicePool, number: str) -> dict:
+async def find_playable(pool: DevicePool, number: str, admin: bool = True) -> dict:
     """The merged-lineup entry for a channel number, or an HTTPException the API can return as-is."""
     try:
         channel = await pool.find_channel(number)
     except DeviceError as exc:
-        raise HTTPException(status_code=502, detail=str(exc))
+        raise HTTPException(status_code=502, detail=str(exc) if admin else DEVICE_UNREACHABLE)
     if channel is None or not channel.get("URL"):
         raise HTTPException(status_code=404, detail=f"Channel {number} not found")
     if channel.get("DRM"):
         raise HTTPException(status_code=422, detail="This channel is copy-protected (DRM) and can't be streamed")
     if not channel.get("_available", True):
         names = ", ".join(pool.name_of(did) for did, _u, _ok in channel.get("_sources", []))
-        raise HTTPException(
-            status_code=503, detail=f"Channel {number} is only on {names}, which can't be reached right now"
+        detail = (
+            f"Channel {number} is only on {names}, which can't be reached right now"
+            if admin
+            else f"Channel {number} is on a tuner that can't be reached right now"
         )
+        raise HTTPException(status_code=503, detail=detail)
     return channel
 
 
@@ -88,6 +95,7 @@ async def list_streams(
     pool: DevicePool = Depends(get_pool),
     user: Principal = Depends(require_permission(WATCH)),
 ):
+    # A guest's own tiles only (and "Guest (ip)" for admins, see StreamManager.label).
     visible = [
         _device_ref(pool, manager.public(v), user.is_admin)
         for v in manager.viewers.values()
@@ -100,7 +108,7 @@ async def list_streams(
         "limit": await _effective_limit(settings, pool),
         "tuners_in_use": in_use,
         # Idle tuners according to the devices themselves (counts TVs and other apps too); null if unknown.
-        "tuners_free": await pool.tuners_free(),
+        "tuners_free": await pool.tuners_free() if user.can(DEVICE_INFO) else None,
         "viewers": manager.viewer_count(),
         "active": in_use,  # compatibility: what "active" meant before tuner sharing
         "devices": (
@@ -120,6 +128,8 @@ async def list_streams(
             ]
         ),
         "streams": visible,
+        # Streams of yours that were ended on purpose (a family member needed the tuner, guest access turned off).
+        "ended": manager.ended_for(user.username),
     }
 
 
@@ -131,7 +141,7 @@ async def start_stream(
     pool: DevicePool = Depends(get_pool),
     user: Principal = Depends(require_permission(WATCH)),
 ):
-    channel = await find_playable(pool, body.channel)
+    channel = await find_playable(pool, body.channel, user.is_admin)
     try:
         viewer = await manager.start(
             username=user.username,
@@ -142,6 +152,9 @@ async def start_stream(
             limit=await _effective_limit(settings, pool),
             audio_codec=str(channel.get("AudioCodec") or ""),
             candidates=await allocate(manager, pool, channel),
+            guest=user.is_guest_session,
+            guest_ip=user.ip,
+            guest_tuners=settings.guest_tuners,
         )
     except StreamLimitError as exc:
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
