@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Tv } from 'lucide-react'
 
-export function ChannelLogo({ src, size = 'md' }: { src?: string; size?: 'sm' | 'md' }) {
+export function ChannelLogo({ src, size = 'md' }: { src?: string; size?: 'sm' | 'md' | 'lg' }) {
   const [broken, setBroken] = useState(false)
-  const cls = size === 'sm' ? 'w-6 h-6' : 'w-9 h-9'
+  const cls = size === 'sm' ? 'w-6 h-6' : size === 'lg' ? 'w-12 h-12' : 'w-9 h-9'
   if (!src || broken) {
     return (
       <div className={`${cls} flex-shrink-0 rounded bg-surface-3/60 flex items-center justify-center`}>

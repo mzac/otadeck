@@ -1,7 +1,6 @@
-import { useState } from 'react'
 import { Plus, Search, Star } from 'lucide-react'
-import { useFavorites } from '../lib/favorites'
-import { useTv } from '../store/tv'
+import { useChannelFilter } from '../lib/useChannelFilter'
+import { useNow } from '../lib/useNow'
 import { MAX_TILES, useWatch } from '../store/watch'
 import { currentProgram, progress } from '../lib/time'
 import { ChannelLogo } from './ChannelLogo'
@@ -13,24 +12,12 @@ const isAtsc3 = (c: { VideoCodec?: string; AudioCodec?: string }) =>
 /** Searchable channel list. Tap a row to tune the selected tile; tap + to
  *  open the channel in an extra tile (up to 4 per screen). */
 export function ChannelList({ onPicked }: { onPicked?: () => void }) {
-  const channels = useTv((s) => s.channels)
-  const guideMap = useTv((s) => s.guideMap)
+  const now = useNow(30_000)
   const { tiles, audioKey, tune, add } = useWatch()
-  const { favorites, toggle: toggleFav, canFavorite } = useFavorites()
-  const favOnly = useWatch((s) => s.favoritesOnly)
-  const setFavOnly = useWatch((s) => s.setFavoritesOnly)
-  const [q, setQ] = useState('')
+  const { q, setQ, list, favOnly, setFavOnly, favorites, toggleFav, canFavorite, guideMap } = useChannelFilter(now)
   const playing = new Set(tiles.map((t) => t.channel))
   const selected = tiles.find((t) => t.key === audioKey)?.channel
   const full = tiles.length >= MAX_TILES
-
-  const list = channels.filter((c) => {
-    if (favOnly && canFavorite && !favorites.has(c.GuideNumber)) return false
-    const s = q.trim().toLowerCase()
-    if (!s) return true
-    const prog = currentProgram(guideMap.get(c.GuideNumber))
-    return c.GuideNumber.includes(s) || c.GuideName.toLowerCase().includes(s) || !!prog?.Title.toLowerCase().includes(s)
-  })
 
   return (
     <div className="flex flex-col min-h-0 h-full">
@@ -58,7 +45,7 @@ export function ChannelList({ onPicked }: { onPicked?: () => void }) {
       <ul className="flex-1 overflow-y-auto overscroll-contain">
         {list.map((c) => {
           const g = guideMap.get(c.GuideNumber)
-          const prog = currentProgram(g)
+          const prog = currentProgram(g, now)
           const isPlaying = playing.has(c.GuideNumber)
           const isSelected = selected === c.GuideNumber
           const fav = favorites.has(c.GuideNumber)
@@ -83,7 +70,7 @@ export function ChannelList({ onPicked }: { onPicked?: () => void }) {
                     <>
                       <div className="text-xs text-gray-300 truncate">{prog.Title}</div>
                       <div className="h-0.5 mt-1 bg-surface-4 rounded-full overflow-hidden">
-                        <div className="h-full bg-accent" style={{ width: `${progress(prog)}%` }} />
+                        <div className="h-full bg-accent" style={{ width: `${progress(prog, now)}%` }} />
                       </div>
                     </>
                   ) : (

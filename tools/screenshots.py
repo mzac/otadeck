@@ -82,11 +82,12 @@ def main() -> None:
 
         page.evaluate("() => { localStorage.removeItem('td-watch'); sessionStorage.removeItem('td-watch') }")
         page.reload()
-        page.locator("aside >> text=NEWS 5").wait_for()
-        page.screenshot(path=out / "empty.png")
+        page.locator("[data-testid=channel-grid] >> text=NEWS 5").wait_for()
+        page.screenshot(path=out / "empty.png")  # the "What's on now" grid
 
-        # Single channel
-        page.locator("aside li", has_text="NEWS 5").locator("button").first.click()
+        # Single channel: tap its box
+        page.locator("[data-testid=channel-card][data-channel='5.1']").locator("button").first.click()
+        page.locator("aside li", has_text="NEWS 5").wait_for()
         wait_playing(page, 1)
         page.mouse.move(500, 400)
         time.sleep(1)
@@ -146,7 +147,7 @@ def main() -> None:
         # Retro TV mode: one tile, caught while the green channel number is still on screen (3 s).
         page.evaluate("() => { localStorage.setItem('td-retro', '1'); localStorage.removeItem('td-watch'); sessionStorage.removeItem('td-watch') }")
         page.reload()
-        page.locator("aside li", has_text="KDEV-HD").locator("button").first.click()
+        page.locator("[data-testid=channel-card]", has_text="KDEV-HD").locator("button").first.click()
         deadline = time.time() + 40
         while time.time() < deadline and not page.evaluate(
             "() => [...document.querySelectorAll('video')].some(v => v.readyState >= 3 && v.currentTime > 0.2)"
@@ -171,12 +172,11 @@ def main() -> None:
         login(page, args.url, args.user, password, None)
         page.evaluate("() => { localStorage.removeItem('td-watch'); sessionStorage.removeItem('td-watch') }")
         page.reload()
-        page.click("text=Browse channels")
-        sheet = page.locator("div.rounded-t-2xl")
-        sheet.locator("text=NEWS 5").wait_for()
+        page.locator("[data-testid=channel-card]", has_text="NEWS 5").wait_for()
         time.sleep(0.5)
-        page.screenshot(path=out / "mobile-channels.png")
-        sheet.locator("li", has_text="SPORTS 9").locator("button").first.click()
+        page.screenshot(path=out / "mobile-channels.png")  # the grid, one column
+        page.locator("[data-testid=channel-card]", has_text="SPORTS 9").locator("button").first.click()
+        sheet = page.locator("div.rounded-t-2xl")
         wait_playing(page, 1)
         page.click("button:has-text('Channels')")
         sheet.locator("li", has_text="WTST-HD").get_by_label("Open in a new tile").click()

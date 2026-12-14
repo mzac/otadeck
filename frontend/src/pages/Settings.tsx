@@ -30,7 +30,7 @@ import { api, DeviceInfo, Permission, ViewAsRole, LineupStatus, ManagedUser, Pro
 import { useAuth } from '../store/auth'
 import { useTv } from '../store/tv'
 import { CaptionMode, useWatch } from '../store/watch'
-import { ThemeMode, useRetro, useTheme } from '../store/theme'
+import { GridMode, ThemeMode, useGridMode, useRetro, useTheme } from '../store/theme'
 import { ChangePasswordModal } from '../components/ChangePasswordModal'
 import { TwoFactorPanel } from '../components/TwoFactor'
 import { ExternalAppsSection } from '../components/ExternalApps'
@@ -261,6 +261,7 @@ function PlaybackSection() {
 function AppearanceSection() {
   const { mode, setMode } = useTheme()
   const { retro, setRetro } = useRetro()
+  const { mode: gridMode, setMode: setGridMode } = useGridMode()
   return (
     <Section title="Appearance on this device">
       <div>
@@ -271,6 +272,15 @@ function AppearanceSection() {
           <option value="system">Match device</option>
         </select>
         <p className="text-xs text-muted mt-1">Match device follows your phone or computer's light/dark setting, also when it changes. Remembered on this device only.</p>
+      </div>
+      <div>
+        <label className="label" htmlFor="grid-mode">Channel grid on Watch</label>
+        <select id="grid-mode" className="input" value={gridMode} onChange={(e) => setGridMode(e.target.value as GridMode)}>
+          <option value="on">On</option>
+          <option value="large">Large screens only</option>
+          <option value="off">Off</option>
+        </select>
+        <p className="text-xs text-muted mt-1">When no channel is playing, fill the empty space with a box per channel showing its logo, what is on now and what is next. Tap a box to watch. Remembered on this device only.</p>
       </div>
       <div>
         <label className="flex items-center gap-2 text-sm cursor-pointer">

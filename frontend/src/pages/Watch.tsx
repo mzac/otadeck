@@ -5,10 +5,12 @@ import { useAuth } from '../store/auth'
 import { useTv } from '../store/tv'
 import { useWatch } from '../store/watch'
 import { Player } from '../components/Player'
-import { ChannelLogo } from '../components/ChannelLogo'
 import { ignoreKey } from '../lib/keys'
 import { useFavorites } from '../lib/favorites'
 import { ChannelList } from '../components/ChannelList'
+import { ChannelGrid } from '../components/ChannelGrid'
+import { RecentChips } from '../components/RecentChips'
+import { useGridMode } from '../store/theme'
 
 const IDLE_MS = 4 * 60 * 60 * 1000
 const GRACE_S = 60
@@ -55,15 +57,13 @@ function useIdleGuard(active: boolean, onTimeout: () => void) {
 }
 
 export function WatchPage() {
-  const { tiles, audioKey, soundOn, quality, captions, focus, remove, tune, recent, removeAll, setSoundOn, hearAll: hearAllPref, setHearAll } = useWatch()
+  const { tiles, audioKey, soundOn, quality, captions, focus, remove, tune, removeAll, setSoundOn, hearAll: hearAllPref, setHearAll } = useWatch()
   const { device, channels, guideMap, loading, error, refreshStreams } = useTv()
   const user = useAuth((s) => s.user)
   const [sheet, setSheet] = useState(false)
   const idleLeft = useIdleGuard(tiles.length > 0, removeAll)
-  const recentChannels = recent
-    .map((num) => channels.find((c) => c.GuideNumber === num))
-    .filter((c): c is NonNullable<typeof c> => !!c && !c.DRM)
-    .slice(0, 4)
+  const gridMode = useGridMode((s) => s.mode)
+  const isLarge = useMediaQuery('(min-width: 1024px)')
 
   // Bookmarkable link: /?ch=5.1 tunes that channel once the lineup is loaded, then cleans the URL.
   const [params] = useSearchParams()
@@ -132,6 +132,7 @@ export function WatchPage() {
   const n = tiles.length
   const compact = n > 1
   const hearAll = hearAllPref && n > 1
+  const showGrid = n === 0 && !notConfigured && !offline && (gridMode === 'on' || (gridMode === 'large' && isLarge))
 
   // 1 tile: big. 2: side by side. 3–4: 2×2. Phones in portrait stack them.
   const grid = n <= 1 ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'
@@ -146,6 +147,8 @@ export function WatchPage() {
             body={notConfigured ? 'Tell TunerDeck where your tuner is to start watching.' : device?.error ?? ''}
             admin={!!user?.is_admin}
           />
+        ) : showGrid ? (
+          <ChannelGrid />
         ) : n === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center gap-3 text-muted px-6">
             <Tv className="w-12 h-12" />
@@ -156,25 +159,7 @@ export function WatchPage() {
             <button className="btn-primary lg:hidden mt-2" onClick={() => setSheet(true)}>
               <ListVideo className="w-4 h-4" /> Browse channels
             </button>
-            {recentChannels.length > 0 && (
-              <div className="mt-4 w-full max-w-md">
-                <div className="text-xs uppercase tracking-wide mb-2">Recently watched</div>
-                <div className="flex flex-wrap justify-center gap-2">
-                  {recentChannels.map((c) => (
-                    <button
-                      key={c.GuideNumber}
-                      className="btn-ghost py-1.5 px-3 text-sm gap-2 max-w-full"
-                      onClick={() => tune(c.GuideNumber)}
-                      title={`Watch ${c.GuideName}`}
-                    >
-                      <ChannelLogo src={guideMap.get(c.GuideNumber)?.ImageURL} size="sm" />
-                      <span className="text-muted">{c.GuideNumber}</span>
-                      <span className="truncate text-gray-200">{c.GuideName}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
+            <div className="mt-4 w-full max-w-md text-left"><RecentChips /></div>
             {loading && <div className="text-xs">Loading channels…</div>}
             {error && <div className="text-xs text-danger">{error}</div>}
           </div>
@@ -220,7 +205,7 @@ export function WatchPage() {
       </section>
 
       {/* Desktop: channel sidebar */}
-      <aside className="hidden lg:flex w-80 xl:w-96 flex-shrink-0 flex-col border-l border-surface-4 bg-surface-1">
+      <aside className={`${showGrid ? 'hidden' : 'hidden lg:flex'} w-80 xl:w-96 flex-shrink-0 flex-col border-l border-surface-4 bg-surface-1`}>
         <ChannelList />
       </aside>
 
@@ -258,6 +243,18 @@ export function WatchPage() {
       )}
     </div>
   )
+}
+
+function useMediaQuery(query: string) {
+  const [match, setMatch] = useState(() => window.matchMedia(query).matches)
+  useEffect(() => {
+    const mq = window.matchMedia(query)
+    const on = () => setMatch(mq.matches)
+    mq.addEventListener('change', on)
+    on()
+    return () => mq.removeEventListener('change', on)
+  }, [query])
+  return match
 }
 
 function Notice({ title, body, admin }: { title: string; body: string; admin: boolean }) {

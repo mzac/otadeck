@@ -85,6 +85,12 @@ const TOPICS: Topic[] = [
           Tap <Key>+</Key> next to a channel to open it in a new tile: as many channels at once as you have tuners,
           up to 4 on one screen. The highlighted tile is the one you hear: tap any tile to switch the sound to it.
         </Q>
+        <Q q="What's on now grid and Recently watched">
+          When nothing is playing, Watch shows a box for every channel with its logo, what is on now, how far through it is
+          and what comes next. Tap a box to watch; tap the star to favorite. Press <Key>/</Key> to search, then <Key>Enter</Key> to
+          watch the first match. Under <Key>Recently watched</Key>, tap the small ✕ on a channel to remove it from the list.
+          Change or turn off the grid in <Key>Settings → Appearance</Key> (On, Large screens only, Off; per device).
+        </Q>
         <Q q="Pause and resume">
           Tap ⏸ on a tile. When you press ▶ again you continue where you left off, up to about a minute back.
         </Q>

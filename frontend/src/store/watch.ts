@@ -36,6 +36,8 @@ interface WatchState {
   /** Open the channel in a new tile; returns false when the grid is full. */
   add: (channel: string) => boolean
   remove: (key: string) => void
+  /** Forget a channel in Recently watched. */
+  removeRecent: (channel: string) => void
   removeAll: () => void
   focus: (key: string) => void
   setSoundOn: (on: boolean) => void
@@ -145,6 +147,8 @@ export const useWatch = create<WatchState>()(
         const audioKey = get().audioKey === key ? tiles[0]?.key ?? null : get().audioKey
         set({ tiles, audioKey })
       },
+
+      removeRecent: (channel) => set({ recent: get().recent.filter((c) => c !== channel) }),
 
       removeAll: () => set({ tiles: [], audioKey: null, hearAll: false }),
 
