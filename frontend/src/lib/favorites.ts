@@ -7,10 +7,11 @@ import { useAuth } from '../store/auth'
 export function useFavorites() {
   const user = useAuth((s) => s.user)
   const setUser = useAuth((s) => s.setUser)
+  const canFavorite = !!user?.permissions.includes('favorites')
   const favorites = useMemo(() => new Set(user?.favorites ?? []), [user])
 
   async function toggle(num: string) {
-    if (!user) return
+    if (!user || !canFavorite) return
     const next = favorites.has(num) ? [...favorites].filter((n) => n !== num) : [...favorites, num]
     setUser({ ...user, favorites: next }) // optimistic
     try {
@@ -18,5 +19,5 @@ export function useFavorites() {
     } catch { /* keep optimistic state; next load corrects it */ }
   }
 
-  return { favorites, toggle }
+  return { favorites, toggle, canFavorite }
 }

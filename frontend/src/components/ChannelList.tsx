@@ -16,7 +16,7 @@ export function ChannelList({ onPicked }: { onPicked?: () => void }) {
   const channels = useTv((s) => s.channels)
   const guideMap = useTv((s) => s.guideMap)
   const { tiles, audioKey, tune, add } = useWatch()
-  const { favorites, toggle: toggleFav } = useFavorites()
+  const { favorites, toggle: toggleFav, canFavorite } = useFavorites()
   const favOnly = useWatch((s) => s.favoritesOnly)
   const setFavOnly = useWatch((s) => s.setFavoritesOnly)
   const [q, setQ] = useState('')
@@ -25,7 +25,7 @@ export function ChannelList({ onPicked }: { onPicked?: () => void }) {
   const full = tiles.length >= MAX_TILES
 
   const list = channels.filter((c) => {
-    if (favOnly && !favorites.has(c.GuideNumber)) return false
+    if (favOnly && canFavorite && !favorites.has(c.GuideNumber)) return false
     const s = q.trim().toLowerCase()
     if (!s) return true
     const prog = currentProgram(guideMap.get(c.GuideNumber))
@@ -40,15 +40,17 @@ export function ChannelList({ onPicked }: { onPicked?: () => void }) {
           <input data-channel-search className="input pl-8" placeholder="Search channels or shows" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         <div className="flex items-center gap-2 text-xs">
+          {canFavorite && (
           <button
-            onClick={() => setFavOnly(!favOnly)}
-            aria-pressed={favOnly}
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border transition-colors ${
-              favOnly ? 'border-warning text-warning bg-warning/10' : 'border-surface-4 text-muted hover:text-gray-200'
-            }`}
-          >
-            <Star className={`w-3.5 h-3.5 ${favOnly ? 'fill-current' : ''}`} /> Favorites
-          </button>
+              onClick={() => setFavOnly(!favOnly)}
+              aria-pressed={favOnly}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border transition-colors ${
+                favOnly ? 'border-warning text-warning bg-warning/10' : 'border-surface-4 text-muted hover:text-gray-200'
+              }`}
+            >
+              <Star className={`w-3.5 h-3.5 ${favOnly ? 'fill-current' : ''}`} /> Favorites
+            </button>
+          )}
           <span className="text-muted ml-auto">{list.length} channels</span>
         </div>
       </div>
@@ -89,9 +91,9 @@ export function ChannelList({ onPicked }: { onPicked?: () => void }) {
                   )}
                 </div>
               </button>
-              <button className="px-2 text-muted hover:text-warning" onClick={() => toggleFav(c.GuideNumber)} aria-label={`${fav ? 'Remove favorite' : 'Add favorite'}: ${c.GuideName}`}>
+              {canFavorite && <button className="px-2 text-muted hover:text-warning" onClick={() => toggleFav(c.GuideNumber)} aria-label={`${fav ? 'Remove favorite' : 'Add favorite'}: ${c.GuideName}`}>
                 <Star className={`w-4 h-4 ${fav ? 'fill-warning text-warning' : ''}`} />
-              </button>
+              </button>}
               <button
                 className="px-3 text-muted hover:text-accent disabled:opacity-30 disabled:hover:text-muted border-l border-surface-4/60"
                 disabled={full || !!c.DRM || isPlaying}

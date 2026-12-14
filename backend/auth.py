@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend import config
 from backend.database import get_db
 from backend.models import User
+from backend.permissions import ADMIN, VIEW_AS_ROLES, Principal, principal_for
 
 JWT_ALGORITHM = "HS256"
 # Cookie name used before per-instance names; still accepted so upgrading doesn't sign anyone out.
@@ -56,12 +57,14 @@ def password_version(hashed_password: str) -> str:
     return hashlib.sha256(hashed_password.encode()).hexdigest()[:16]
 
 
-def create_access_token(user: User) -> str:
+def create_access_token(user: User, view_as: str | None = None) -> str:
     payload: dict[str, Any] = {
         "sub": user.username,
         "pv": password_version(user.hashed_password),
         "exp": datetime.now(UTC) + timedelta(hours=config.JWT_EXPIRE_HOURS),
     }
+    if view_as:
+        payload["view_as"] = view_as
     return jwt.encode(payload, config.JWT_SECRET, algorithm=JWT_ALGORITHM)
 
 
@@ -149,7 +152,8 @@ def reset_login_failures(request: Request, username: str = "") -> None:
 # ── Dependencies ──────────────────────────────────────────────────────────────
 
 
-async def get_current_user(request: Request, db: AsyncSession = Depends(get_db)) -> User:
+async def _resolve(request: Request, db: AsyncSession) -> tuple[User, str | None]:
+    """The signed-in account and the active "view as" role (None when not viewing as)."""
     unauthorized = HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
     token = request.cookies.get(cookie_name()) or request.cookies.get(LEGACY_COOKIE_NAME)
     if not token:
@@ -167,10 +171,36 @@ async def get_current_user(request: Request, db: AsyncSession = Depends(get_db))
     pv = claims.get("pv")  # tokens issued before this claim existed stay valid
     if pv is not None and pv != password_version(user.hashed_password):
         raise unauthorized
-    return user
+    view_as = claims.get("view_as")
+    if view_as is not None and (view_as not in VIEW_AS_ROLES or not user.is_admin):
+        raise unauthorized  # only a current admin can be viewing as someone else
+    return user, view_as
 
 
-async def require_admin(user: User = Depends(get_current_user)) -> User:
-    if not user.is_admin:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin required")
-    return user
+async def get_current_user(request: Request, db: AsyncSession = Depends(get_db)) -> User:
+    """The signed-in account itself, ignoring "view as". Use get_principal / require_permission in routes."""
+    return (await _resolve(request, db))[0]
+
+
+async def get_principal(request: Request, db: AsyncSession = Depends(get_db)) -> Principal:
+    user, view_as = await _resolve(request, db)
+    return principal_for(user, view_as)
+
+
+def require_permission(permission: str | None = None):
+    """Route dependency: the caller must hold `permission` (None = any signed-in principal).
+
+    Every non-public route declares one of these (tests/test_permissions.py enforces it)."""
+
+    async def dependency(principal: Principal = Depends(get_principal)) -> Principal:
+        if permission is not None and not principal.can(permission):
+            detail = "Admin required" if permission == ADMIN else "Not allowed"
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
+        return principal
+
+    dependency.permission = permission  # type: ignore[attr-defined]
+    dependency.is_permission_check = True  # type: ignore[attr-defined]
+    return dependency
+
+
+require_admin = require_permission(ADMIN)

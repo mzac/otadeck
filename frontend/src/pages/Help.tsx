@@ -268,6 +268,11 @@ const TOPICS: Topic[] = [
           <i>Admins</i> can also change device settings, stop anyone's stream and manage users. <Key>Reset password</Key> makes
           that person pick a new one at their next sign-in.
         </Q>
+        <Q q="View as">
+          To see TunerDeck the way others do, open Settings → Admin → <Key>Users</Key> (or Settings → <Key>Account</Key>) and press{' '}
+          <Key>View as viewer</Key> or <Key>View as guest</Key>. An amber bar at the top says who you are viewing as; admin pages
+          are closed until you press <Key>Exit</Key>. You stay signed in, and anything you play is your own stream.
+        </Q>
         <Q q="Stream limit">
           <Key>Tuner limit</Key> is shared by everyone. By default TunerDeck may use every tuner of every
           HDHomeRun it can reach; pick a smaller number to leave some for TVs and other apps. People watching the same channel

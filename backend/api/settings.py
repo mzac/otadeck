@@ -5,11 +5,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend import config
-from backend.auth import get_current_user, require_admin
+from backend.auth import require_admin, require_permission
 from backend.database import get_db
 from backend.deps import get_settings
 from backend.hdhomerun.client import cloud_discover
 from backend.models import User
+from backend.permissions import WATCH, Principal
 from backend.settings_store import MAX_DEVICES, AppSettings, parse_endpoint, save_settings
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
@@ -26,7 +27,9 @@ class SettingsUpdate(BaseModel):
 
 
 @router.get("")
-async def read_settings(settings: AppSettings = Depends(get_settings), user: User = Depends(get_current_user)):
+async def read_settings(
+    settings: AppSettings = Depends(get_settings), user: Principal = Depends(require_permission(WATCH))
+):
     data = settings.as_dict()
     if not user.is_admin:  # device addresses are for admins
         data = {k: v for k, v in data.items() if not k.startswith("hdhomerun_")}
@@ -37,7 +40,7 @@ async def read_settings(settings: AppSettings = Depends(get_settings), user: Use
 async def update_settings(
     body: SettingsUpdate,
     db: AsyncSession = Depends(get_db),
-    _admin: User = Depends(require_admin),
+    _admin: Principal = Depends(require_admin),
 ):
     updates = body.model_dump(exclude_none=True)
     if "hdhomerun_host" in updates:
@@ -53,6 +56,6 @@ async def update_settings(
 
 
 @router.get("/discover")
-async def discover_devices(_admin: User = Depends(require_admin)):
+async def discover_devices(_admin: Principal = Depends(require_admin)):
     """Find HDHomeRun devices on this network via SiliconDust's discovery service."""
     return {"devices": await cloud_discover()}

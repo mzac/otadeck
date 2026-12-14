@@ -34,7 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend import config
 from backend.api.streams import _effective_limit, allocate, find_playable
-from backend.auth import get_current_user
+from backend.auth import require_permission
 from backend.database import get_db
 from backend.deps import get_pool, get_settings, get_streams
 from backend.hdhomerun.client import DeviceError
@@ -49,6 +49,7 @@ from backend.hdhomerun.streams import (
     pump_to_stdin,
 )
 from backend.models import User
+from backend.permissions import PLAYLISTS, Principal
 from backend.settings_store import AppSettings
 
 logger = logging.getLogger(__name__)
@@ -95,11 +96,15 @@ async def user_for_key(key: str, db: AsyncSession = Depends(get_db)) -> User:
     return user
 
 
+user_for_key.key_auth = True  # type: ignore[attr-defined]  # authorised by the secret key, not a session
+
+
 # ── key management (signed-in user) ──────────────────────────────────────────
 
 
 @api_router.get("")
-async def playlist_info(request: Request, user: User = Depends(get_current_user)):
+async def playlist_info(request: Request, principal: Principal = Depends(require_permission(PLAYLISTS))):
+    user = principal.user
     if not user.playlist_key:
         return {"enabled": False}
     return {"enabled": True, "key": user.playlist_key, "links": _links(request, user.playlist_key)}
@@ -109,10 +114,11 @@ async def playlist_info(request: Request, user: User = Depends(get_current_user)
 async def create_key(
     request: Request,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
+    principal: Principal = Depends(require_permission(PLAYLISTS)),
     manager: StreamManager = Depends(get_streams),
 ):
     """Create or regenerate the key. Regenerating revokes every old link."""
+    user = principal.user
     user.playlist_key = secrets.token_urlsafe(32)
     await db.commit()
     await manager.stop_user(user.username, "direct")
@@ -122,9 +128,10 @@ async def create_key(
 @api_router.delete("/key")
 async def delete_key(
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
+    principal: Principal = Depends(require_permission(PLAYLISTS)),
     manager: StreamManager = Depends(get_streams),
 ):
+    user = principal.user
     user.playlist_key = None
     await db.commit()
     await manager.stop_user(user.username, "direct")

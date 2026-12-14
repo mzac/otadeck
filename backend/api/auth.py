@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -11,7 +12,8 @@ from backend.auth import (
     check_login_allowed,
     clear_auth_cookie,
     create_access_token,
-    get_current_user,
+    require_admin,
+    require_permission,
     hash_password,
     record_login_failure,
     reset_login_failures,
@@ -20,6 +22,9 @@ from backend.auth import (
 )
 from backend.database import get_db
 from backend.models import Setting, User
+from backend.permissions import ACCOUNT, FAVORITES, VIEW_AS_ROLES, Principal, principal_for
+
+logger = logging.getLogger("tunerdeck.audit")
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -34,6 +39,10 @@ DEFAULT_PASSWORD = "admin"
 class LoginRequest(BaseModel):
     username: str
     password: str
+
+
+class ViewAsRequest(BaseModel):
+    role: str
 
 
 class ChangePasswordRequest(BaseModel):
@@ -67,15 +76,22 @@ def load_preferences(user: User) -> dict:
     return prefs if isinstance(prefs, dict) else {}
 
 
-def user_out(user: User) -> dict:
+def user_out(user: User, view_as: str | None = None) -> dict:
+    """The signed-in account as the UI sees it. `role`, `is_admin` and `permissions` are the *effective*
+    ones (what the server enforces right now); `real_role` is the account's own role."""
+    p = principal_for(user, view_as)
     prefs = load_preferences(user)
     return {
         "id": user.id,
         "username": user.username,
-        "role": user.role,
-        "is_admin": user.is_admin,
+        "kind": p.kind,
+        "role": p.role,
+        "real_role": user.role,
+        "is_admin": p.is_admin,
+        "view_as": view_as,
+        "permissions": sorted(p.permissions),
         "must_change_password": user.must_change_password,
-        "favorites": prefs.get("favorites", []),
+        "favorites": prefs.get("favorites", []) if p.can(FAVORITES) else [],
     }
 
 
@@ -122,8 +138,28 @@ async def logout(response: Response):
 
 
 @router.get("/me")
-async def me(user: User = Depends(get_current_user)):
-    return user_out(user)
+async def me(principal: Principal = Depends(require_permission())):
+    return user_out(principal.user, principal.view_as)
+
+
+@router.post("/view-as")
+async def start_view_as(body: ViewAsRequest, response: Response, principal: Principal = Depends(require_admin)):
+    """Admins only: from now on the server treats this session as a viewer/guest (admin endpoints answer 403)
+    until /view-as/exit. Streams started meanwhile are real streams of the admin's account."""
+    if body.role not in VIEW_AS_ROLES:
+        raise HTTPException(status_code=422, detail="role must be 'viewer' or 'guest'")
+    set_auth_cookie(response, create_access_token(principal.user, body.role))
+    logger.info("audit: %s started viewing as %s", principal.username, body.role)
+    return user_out(principal.user, body.role)
+
+
+@router.post("/view-as/exit")
+async def exit_view_as(response: Response, principal: Principal = Depends(require_permission())):
+    """Back to the admin's own session, no new sign-in needed."""
+    if principal.view_as:
+        set_auth_cookie(response, create_access_token(principal.user))
+        logger.info("audit: %s stopped viewing as %s", principal.username, principal.view_as)
+    return user_out(principal.user)
 
 
 @router.put("/password")
@@ -131,15 +167,16 @@ async def change_password(
     body: ChangePasswordRequest,
     response: Response,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
+    principal: Principal = Depends(require_permission(ACCOUNT)),
 ):
+    user = principal.user
     if not verify_password(body.current_password, user.hashed_password):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is incorrect")
     user.hashed_password = hash_password(body.new_password)
     user.must_change_password = False
     await clear_default_login(db, user)
     await db.commit()
-    set_auth_cookie(response, create_access_token(user))  # other sessions are signed out
+    set_auth_cookie(response, create_access_token(user, principal.view_as))  # other sessions are signed out
     return {"ok": True}
 
 
@@ -147,10 +184,11 @@ async def change_password(
 async def save_preferences(
     body: PreferencesRequest,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
+    principal: Principal = Depends(require_permission(FAVORITES)),
 ):
+    user = principal.user
     prefs = load_preferences(user)
     prefs.update(body.model_dump(exclude_unset=True))
     user.preferences = json.dumps(prefs)
     await db.commit()
-    return user_out(user)
+    return user_out(user, principal.view_as)

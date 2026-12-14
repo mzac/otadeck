@@ -13,12 +13,13 @@ from starlette.background import BackgroundTask
 from backend import backup as backup_mod
 from backend import config
 from backend.api.streams import _effective_limit
-from backend.auth import get_current_user, require_admin
+from backend.auth import require_admin, require_permission
 from backend.deps import get_pool, get_settings, get_streams
 from backend.hdhomerun.client import DeviceError
 from backend.hdhomerun.pool import DevicePool
 from backend.hdhomerun.streams import StreamManager
 from backend.models import User
+from backend.permissions import WATCH, Principal
 from backend.settings_store import AppSettings
 from backend.updates import UpdateChecker
 
@@ -33,7 +34,9 @@ def get_update_checker(request: Request) -> UpdateChecker:
 
 
 @router.get("/version")
-async def version(checker: UpdateChecker = Depends(get_update_checker), _user: User = Depends(get_current_user)):
+async def version(
+    checker: UpdateChecker = Depends(get_update_checker), _user: Principal = Depends(require_permission(WATCH))
+):
     """Running version, and the latest GitHub release when the check is on."""
     return await checker.status(config.VERSION)
 
@@ -92,7 +95,7 @@ async def diagnostics(
     settings: AppSettings = Depends(get_settings),
     pool: DevicePool = Depends(get_pool),
     manager: StreamManager = Depends(get_streams),
-    _admin: User = Depends(require_admin),
+    _admin: Principal = Depends(require_admin),
 ):
     """Support snapshot for bug reports. No addresses, credentials or user names; never raises."""
     hosts = [c.host for c in pool.clients if c.host]
@@ -146,7 +149,7 @@ async def diagnostics(
 
 
 @router.get("/backup")
-async def download_backup(_admin: User = Depends(require_admin)):
+async def download_backup(_admin: Principal = Depends(require_admin)):
     """Zip with the database and the login secret (admin only)."""
     tmp = Path(tempfile.mkdtemp(prefix="tunerdeck-backup-"))
     name = backup_mod.default_name()

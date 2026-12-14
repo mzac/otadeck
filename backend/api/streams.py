@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
-from backend.auth import get_current_user, require_admin
+from backend.auth import require_admin, require_permission
 from backend.deps import get_pool, get_settings, get_streams
 from backend.hdhomerun.client import DeviceError
 from backend.hdhomerun.pool import DevicePool
@@ -20,6 +20,7 @@ from backend.hdhomerun.streams import (
     is_safe_segment_name,
 )
 from backend.models import User
+from backend.permissions import WATCH, Principal
 from backend.settings_store import AppSettings
 
 router = APIRouter(prefix="/api/streams", tags=["streams"])
@@ -32,7 +33,7 @@ class StartStreamRequest(BaseModel):
     quality: str | None = None
 
 
-def _owned(manager: StreamManager, sid: str, user: User) -> Viewer:
+def _owned(manager: StreamManager, sid: str, user: Principal) -> Viewer:
     viewer = manager.get(sid)
     if viewer is None or (viewer.username != user.username and not user.is_admin):
         raise HTTPException(status_code=404, detail="Stream not found")
@@ -85,7 +86,7 @@ async def list_streams(
     manager: StreamManager = Depends(get_streams),
     settings: AppSettings = Depends(get_settings),
     pool: DevicePool = Depends(get_pool),
-    user: User = Depends(get_current_user),
+    user: Principal = Depends(require_permission(WATCH)),
 ):
     visible = [
         _device_ref(pool, manager.public(v), user.is_admin)
@@ -128,7 +129,7 @@ async def start_stream(
     manager: StreamManager = Depends(get_streams),
     settings: AppSettings = Depends(get_settings),
     pool: DevicePool = Depends(get_pool),
-    user: User = Depends(get_current_user),
+    user: Principal = Depends(require_permission(WATCH)),
 ):
     channel = await find_playable(pool, body.channel)
     try:
@@ -151,21 +152,23 @@ async def start_stream(
 
 @router.post("/channel/{channel}/stop")
 async def stop_channel(
-    channel: str, manager: StreamManager = Depends(get_streams), _admin: User = Depends(require_admin)
+    channel: str, manager: StreamManager = Depends(get_streams), _admin: Principal = Depends(require_admin)
 ):
     """Admin: stop every viewer of a channel (which frees its tuner)."""
     return {"stopped": await manager.stop_channel(channel)}
 
 
 @router.delete("/{sid}", status_code=status.HTTP_204_NO_CONTENT)
-async def stop_stream(sid: str, manager: StreamManager = Depends(get_streams), user: User = Depends(get_current_user)):
+async def stop_stream(
+    sid: str, manager: StreamManager = Depends(get_streams), user: Principal = Depends(require_permission(WATCH))
+):
     _owned(manager, sid, user)
     await manager.stop(sid)
 
 
 @router.post("/{sid}/stop", status_code=status.HTTP_204_NO_CONTENT)
 async def stop_stream_beacon(
-    sid: str, manager: StreamManager = Depends(get_streams), user: User = Depends(get_current_user)
+    sid: str, manager: StreamManager = Depends(get_streams), user: Principal = Depends(require_permission(WATCH))
 ):
     """Same as DELETE — for navigator.sendBeacon() when a tab closes."""
     if manager.get(sid) is not None:
@@ -175,7 +178,7 @@ async def stop_stream_beacon(
 
 @router.post("/{sid}/keepalive", status_code=status.HTTP_204_NO_CONTENT)
 async def keepalive_stream(
-    sid: str, manager: StreamManager = Depends(get_streams), user: User = Depends(get_current_user)
+    sid: str, manager: StreamManager = Depends(get_streams), user: Principal = Depends(require_permission(WATCH))
 ):
     """Keep a paused stream from being reaped (the player pings while paused)."""
     _owned(manager, sid, user).touch()
@@ -183,7 +186,10 @@ async def keepalive_stream(
 
 @router.get("/{sid}/{name}")
 async def stream_file(
-    sid: str, name: str, manager: StreamManager = Depends(get_streams), user: User = Depends(get_current_user)
+    sid: str,
+    name: str,
+    manager: StreamManager = Depends(get_streams),
+    user: Principal = Depends(require_permission(WATCH)),
 ):
     if not is_safe_segment_name(name):
         raise HTTPException(status_code=404, detail="Not found")

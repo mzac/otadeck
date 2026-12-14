@@ -27,7 +27,7 @@ interface Detail { prog: Program; channel: string; channelName: string; logo?: s
 export function GuidePage() {
   const { guide, channels, guideUnavailable, mergeGuide } = useTv()
   const { tune, add, tiles, favoritesOnly, setFavoritesOnly } = useWatch()
-  const { favorites, toggle: toggleFav } = useFavorites()
+  const { favorites, toggle: toggleFav, canFavorite } = useFavorites()
   const navigate = useNavigate()
   const narrow = useNarrow()
   const PX_PER_MIN = narrow ? 4 : 5
@@ -113,7 +113,7 @@ export function GuidePage() {
     navigate('/')
   }
 
-  const rows = favoritesOnly ? guide.filter((g) => favorites.has(g.GuideNumber)) : guide
+  const rows = favoritesOnly && canFavorite ? guide.filter((g) => favorites.has(g.GuideNumber)) : guide
 
   if (!hasData) {
     return (
@@ -128,6 +128,7 @@ export function GuidePage() {
   return (
     <div className="h-full flex flex-col">
       <div className="flex-shrink-0 flex items-center gap-2 px-3 py-2 border-b border-surface-4 bg-surface-1 text-xs">
+        {canFavorite && (
         <button
           onClick={() => setFavoritesOnly(!favoritesOnly)}
           aria-pressed={favoritesOnly}
@@ -137,6 +138,7 @@ export function GuidePage() {
         >
           <Star className={`w-3.5 h-3.5 ${favoritesOnly ? 'fill-current' : ''}`} /> Favorites
         </button>
+        )}
         <button
           onClick={scrollToNow}
           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-surface-4 text-muted hover:text-gray-200 transition-colors"
@@ -204,6 +206,7 @@ export function GuidePage() {
                       <div className="text-xs font-medium truncate">{g.GuideName}</div>
                     </div>
                   </button>
+                  {canFavorite && (
                   <button
                     className={`flex-shrink-0 w-7 flex items-center justify-center hover:text-warning ${fav ? 'text-warning' : 'text-muted/60'}`}
                     onClick={() => toggleFav(g.GuideNumber)}
@@ -212,6 +215,7 @@ export function GuidePage() {
                   >
                     <Star className={`w-3.5 h-3.5 ${fav ? 'fill-current' : ''}`} />
                   </button>
+                  )}
                 </div>
                 <div className="relative flex-1">
                   {g.Guide.filter((p) => p.EndTime > windowStart && p.StartTime < windowEnd).map((p) => {
@@ -257,6 +261,7 @@ export function GuidePage() {
                   {detail.channelName} · {fmtTime(detail.prog.StartTime)}–{fmtTime(detail.prog.EndTime)} · {fmtDuration(detail.prog.StartTime, detail.prog.EndTime)}
                 </div>
               </div>
+              {canFavorite && (
               <button
                 className={`icon-btn -mt-1 ${favorites.has(detail.channel) ? 'text-warning' : ''}`}
                 onClick={() => toggleFav(detail.channel)}
@@ -265,6 +270,7 @@ export function GuidePage() {
               >
                 <Star className={`w-5 h-5 ${favorites.has(detail.channel) ? 'fill-current' : ''}`} />
               </button>
+              )}
               <button className="icon-btn -mt-1 -mr-1" onClick={() => setDetail(null)} aria-label="Close"><X className="w-5 h-5" /></button>
             </div>
             {!!detail.prog.OriginalAirdate && (

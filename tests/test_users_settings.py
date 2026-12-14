@@ -38,8 +38,8 @@ async def test_last_admin_protected(client):
     await login(client)
     me = (await client.get("/api/auth/me")).json()
     r = await client.put(f"/api/users/{me['id']}", json={"role": "viewer"})
-    assert r.status_code == 400
-    assert (await client.delete(f"/api/users/{me['id']}")).status_code == 400
+    assert r.status_code == 409
+    assert (await client.delete(f"/api/users/{me['id']}")).status_code == 409
 
 
 async def test_disabled_user_cannot_login(client):

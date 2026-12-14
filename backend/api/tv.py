@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from backend.auth import get_current_user, require_admin
+from backend.auth import require_admin, require_permission
 from backend.deps import get_device, get_pool  # noqa: F401 (get_device: tests override it)
 from backend.hdhomerun.client import DeviceError, HDHomeRunClient
 from backend.hdhomerun.pool import DevicePool, DeviceState
 from backend.models import User
+from backend.permissions import WATCH, Principal
 
 router = APIRouter(prefix="/api/tv", tags=["tv"])
 
@@ -82,7 +83,7 @@ def viewer_view(status: dict) -> dict:
 
 
 @router.get("/device")
-async def device(pool: DevicePool = Depends(get_pool), user: User = Depends(get_current_user)):
+async def device(pool: DevicePool = Depends(get_pool), user: Principal = Depends(require_permission(WATCH))):
     """Status of the pool: the first reachable device's fields at the top (as with a single device),
     `firmware_update` set when any device has one waiting, and `devices` with every device."""
     states = await pool.snapshot()
@@ -100,12 +101,12 @@ async def device(pool: DevicePool = Depends(get_pool), user: User = Depends(get_
 
 
 @router.get("/devices")
-async def devices(pool: DevicePool = Depends(get_pool), _admin: User = Depends(require_admin)):
+async def devices(pool: DevicePool = Depends(get_pool), _admin: Principal = Depends(require_admin)):
     return {"devices": [device_public(d) for d in await pool.snapshot()]}
 
 
 @router.get("/channels")
-async def channels(pool: DevicePool = Depends(get_pool), user: User = Depends(get_current_user)):
+async def channels(pool: DevicePool = Depends(get_pool), user: Principal = Depends(require_permission(WATCH))):
     try:
         lineup = await pool.lineup()
     except DeviceError as exc:
@@ -123,7 +124,9 @@ async def channels(pool: DevicePool = Depends(get_pool), user: User = Depends(ge
 
 @router.get("/tuners")
 async def tuners(
-    device: str | None = None, pool: DevicePool = Depends(get_pool), user: User = Depends(get_current_user)
+    device: str | None = None,
+    pool: DevicePool = Depends(get_pool),
+    user: Principal = Depends(require_permission(WATCH)),
 ):
     """Tuner status (signal etc.) of every device, each entry tagged with `device` (admins only); ?device=<id> for one."""
     try:
@@ -135,7 +138,9 @@ async def tuners(
 
 @router.get("/guide")
 async def guide(
-    start: int | None = None, pool: DevicePool = Depends(get_pool), _user: User = Depends(get_current_user)
+    start: int | None = None,
+    pool: DevicePool = Depends(get_pool),
+    _user: Principal = Depends(require_permission(WATCH)),
 ):
     return await pool.guide(start)
 
@@ -174,34 +179,36 @@ async def _scan(dev: HDHomeRunClient) -> dict:
 
 
 @router.get("/devices/{did}/lineup_status")
-async def device_lineup_status(did: str, pool: DevicePool = Depends(get_pool), _admin: User = Depends(require_admin)):
+async def device_lineup_status(
+    did: str, pool: DevicePool = Depends(get_pool), _admin: Principal = Depends(require_admin)
+):
     return await _lineup_status(_client(pool, did))
 
 
 @router.post("/devices/{did}/firmware/install")
 async def device_install_firmware(
-    did: str, pool: DevicePool = Depends(get_pool), _admin: User = Depends(require_admin)
+    did: str, pool: DevicePool = Depends(get_pool), _admin: Principal = Depends(require_admin)
 ):
     """Install the waiting firmware update on this device; it reboots."""
     return await _install_firmware(_client(pool, did))
 
 
 @router.post("/devices/{did}/scan")
-async def device_scan(did: str, pool: DevicePool = Depends(get_pool), _admin: User = Depends(require_admin)):
+async def device_scan(did: str, pool: DevicePool = Depends(get_pool), _admin: Principal = Depends(require_admin)):
     return await _scan(_client(pool, did))
 
 
 @router.get("/lineup_status")
-async def lineup_status(pool: DevicePool = Depends(get_pool), _admin: User = Depends(require_admin)):
+async def lineup_status(pool: DevicePool = Depends(get_pool), _admin: Principal = Depends(require_admin)):
     return await _lineup_status(_client(pool, None))
 
 
 @router.post("/firmware/install")
-async def install_firmware(pool: DevicePool = Depends(get_pool), _admin: User = Depends(require_admin)):
+async def install_firmware(pool: DevicePool = Depends(get_pool), _admin: Principal = Depends(require_admin)):
     """Single-device setups: install the waiting firmware update; the tuner reboots."""
     return await _install_firmware(_client(pool, None))
 
 
 @router.post("/scan")
-async def scan(pool: DevicePool = Depends(get_pool), _admin: User = Depends(require_admin)):
+async def scan(pool: DevicePool = Depends(get_pool), _admin: Principal = Depends(require_admin)):
     return await _scan(_client(pool, None))

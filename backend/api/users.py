@@ -11,6 +11,7 @@ from backend.database import get_db
 from backend.deps import get_streams
 from backend.hdhomerun.streams import StreamManager
 from backend.models import User
+from backend.permissions import Principal
 
 router = APIRouter(prefix="/api/users", tags=["users"])
 
@@ -41,14 +42,14 @@ async def _active_admin_count(db: AsyncSession) -> int:
 
 
 @router.get("")
-async def list_users(db: AsyncSession = Depends(get_db), _admin: User = Depends(require_admin)):
+async def list_users(db: AsyncSession = Depends(get_db), _admin: Principal = Depends(require_admin)):
     users = (await db.execute(select(User).order_by(User.id))).scalars().all()
     return {"users": [_out(u) for u in users]}
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_user(
-    body: CreateUserRequest, db: AsyncSession = Depends(get_db), _admin: User = Depends(require_admin)
+    body: CreateUserRequest, db: AsyncSession = Depends(get_db), _admin: Principal = Depends(require_admin)
 ):
     if body.role not in ROLES:
         raise HTTPException(status_code=422, detail="role must be 'admin' or 'viewer'")
@@ -66,27 +67,32 @@ async def update_user(
     body: UpdateUserRequest,
     response: Response,
     db: AsyncSession = Depends(get_db),
-    admin: User = Depends(require_admin),
+    admin: Principal = Depends(require_admin),
     manager: StreamManager = Depends(get_streams),
 ):
     user = await db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
+    if body.role is not None and body.role not in ROLES:
+        raise HTTPException(status_code=422, detail="role must be 'admin' or 'viewer'")
+    me = user.id == admin.user.id
+    if me and body.role is not None and body.role != user.role:
+        raise HTTPException(status_code=409, detail="You can't change your own role")
+    if me and body.is_active is False:
+        raise HTTPException(status_code=409, detail="You can't disable your own account")
     demoting = (body.role is not None and body.role != "admin") or body.is_active is False
-    if user.is_admin and demoting and await _active_admin_count(db) <= 1:
-        raise HTTPException(status_code=400, detail="Can't remove the last admin")
+    if user.is_admin and user.is_active and demoting and await _active_admin_count(db) <= 1:
+        raise HTTPException(status_code=409, detail="Can't remove the last admin")
     if body.role is not None:
-        if body.role not in ROLES:
-            raise HTTPException(status_code=422, detail="role must be 'admin' or 'viewer'")
         user.role = body.role
     if body.is_active is not None:
         user.is_active = body.is_active
     if body.password:
         user.hashed_password = hash_password(body.password)
-        user.must_change_password = user.id != admin.id
+        user.must_change_password = not me
         await clear_default_login(db, user)
     await db.commit()
-    if body.password and user.id == admin.id:
+    if body.password and me:
         set_auth_cookie(response, create_access_token(user))
     if body.is_active is False:
         await manager.stop_user(user.username)
@@ -97,14 +103,16 @@ async def update_user(
 async def delete_user(
     user_id: int,
     db: AsyncSession = Depends(get_db),
-    admin: User = Depends(require_admin),
+    admin: Principal = Depends(require_admin),
     manager: StreamManager = Depends(get_streams),
 ):
     user = await db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
-    if user.id == admin.id:
-        raise HTTPException(status_code=400, detail="You can't delete yourself")
+    if user.id == admin.user.id:
+        raise HTTPException(status_code=409, detail="You can't delete your own account")
+    if user.is_admin and user.is_active and await _active_admin_count(db) <= 1:
+        raise HTTPException(status_code=409, detail="Can't remove the last admin")
     username = user.username
     await db.delete(user)
     await db.commit()

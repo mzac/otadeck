@@ -41,13 +41,21 @@ const json = (method: string, body?: unknown): RequestInit => ({ method, body: b
 // ── Types ────────────────────────────────────────────────────────────────────
 
 export type Role = 'admin' | 'viewer'
+export type ViewAsRole = 'viewer' | 'guest'
+export type Permission = 'watch' | 'favorites' | 'playlists' | 'streams' | 'account' | 'preferences' | 'admin'
 export type Quality = 'low' | 'medium' | 'high'
 
 export interface User {
   id: number
   username: string
-  role: Role
+  kind: 'user' | 'guest'
+  /** effective role (what the server enforces right now) */
+  role: Role | 'guest'
+  real_role: Role
   is_admin: boolean
+  /** set while an admin is viewing as another role */
+  view_as: ViewAsRole | null
+  permissions: Permission[]
   must_change_password: boolean
   favorites: string[]
 }
@@ -222,6 +230,8 @@ export interface Settings {
 
 export const api = {
   login: (username: string, password: string) => request<{ user: User }>('/api/auth/login', json('POST', { username, password })),
+  viewAs: (role: ViewAsRole) => request<User>('/api/auth/view-as', json('POST', { role })),
+  exitViewAs: () => request<User>('/api/auth/view-as/exit', json('POST')),
   logout: () => request('/api/auth/logout', json('POST')),
   /** Public: first-run default credentials, or null once they've been changed. */
   setupHint: () => request<{ default_login: { username: string; password: string } | null }>('/api/auth/setup'),

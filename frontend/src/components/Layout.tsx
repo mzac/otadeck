@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
-import { ArrowUpCircle, CalendarDays, CircleHelp, Moon, MonitorPlay, Settings, Sun } from 'lucide-react'
+import { ArrowUpCircle, Eye, CalendarDays, CircleHelp, Moon, MonitorPlay, Settings, Sun } from 'lucide-react'
 import { useTheme } from '../store/theme'
 import { useTv } from '../store/tv'
 import { useAuth } from '../store/auth'
@@ -19,6 +19,7 @@ export function Layout() {
   const load = useTv((s) => s.load)
   const { activeStreams, streamLimit, tunersFree, viewers, refreshStreams, device, version, loadVersion } = useTv()
   const user = useAuth((s) => s.user)
+  const viewAs = useAuth((s) => s.viewAs)
   const { pathname } = useLocation()
 
   useEffect(() => { load() }, [load])
@@ -57,7 +58,17 @@ export function Layout() {
 
   return (
     <div className="h-[100dvh] flex flex-col">
-      <header className="pt-safe flex-shrink-0 border-b border-surface-4 bg-surface-1">
+      {user?.view_as && (
+        <div className="pt-safe flex-shrink-0 bg-warning text-black" role="status">
+          <div className="min-h-9 px-3 py-1.5 flex items-center justify-center gap-2 text-sm font-medium">
+            <Eye className="w-4 h-4 flex-shrink-0" />
+            <span>Viewing as {user.view_as}</span>
+            <span aria-hidden>·</span>
+            <button className="underline underline-offset-2 font-semibold" onClick={() => viewAs(null)}>Exit</button>
+          </div>
+        </div>
+      )}
+      <header className={`${user?.view_as ? '' : 'pt-safe '}flex-shrink-0 border-b border-surface-4 bg-surface-1`}>
         <div className="h-14 px-3 sm:px-4 flex items-center gap-4">
           <Logo />
           <nav className="hidden sm:flex items-center gap-1 ml-4">

@@ -79,7 +79,7 @@ export function WatchPage() {
   }, [wanted, channels, tune, navigate])
 
   // Keyboard shortcuts owned by the page: 1-4, channel up/down, "/".
-  const { favorites } = useFavorites()
+  const { favorites, canFavorite } = useFavorites()
   const favoritesOnly = useWatch((s) => s.favoritesOnly)
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {})
   keyRef.current = (e) => {
@@ -98,7 +98,7 @@ export function WatchPage() {
       for (let i = 1; i <= channels.length; i++) {
         const c = channels[(((from < 0 ? (step > 0 ? -1 : 0) : from) + step * i) % channels.length + channels.length) % channels.length]
         if (c.DRM || onScreen.has(c.GuideNumber) || c.GuideNumber === sel.channel) continue
-        if (favoritesOnly && !favorites.has(c.GuideNumber)) continue
+        if (favoritesOnly && canFavorite && !favorites.has(c.GuideNumber)) continue
         tune(c.GuideNumber)
         break
       }

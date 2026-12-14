@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { api, ApiError, setUnauthorizedHandler, User } from '../api'
+import { api, ApiError, setUnauthorizedHandler, User, ViewAsRole } from '../api'
 
 interface AuthState {
   user: User | null
@@ -9,6 +9,8 @@ interface AuthState {
   fetchMe: () => Promise<void>
   login: (username: string, password: string) => Promise<void>
   logout: () => Promise<void>
+  /** Admins: start (role) or leave (null) "View as". Reloads so every page starts clean. */
+  viewAs: (role: ViewAsRole | null) => Promise<void>
   setUser: (user: User) => void
 }
 
@@ -41,6 +43,11 @@ export const useAuth = create<AuthState>((set) => ({
   logout: async () => {
     await api.logout().catch(() => {})
     set({ user: null })
+  },
+  viewAs: async (role) => {
+    if (role) await api.viewAs(role)
+    else await api.exitViewAs()
+    window.location.assign(role ? '/' : '/settings/users')
   },
   setUser: (user) => set({ user }),
 }))

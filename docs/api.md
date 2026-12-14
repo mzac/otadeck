@@ -14,9 +14,11 @@ Errors are `{"detail": "message"}` with a meaningful HTTP status.
 | POST | `/api/auth/login` | anyone | `{username, password}` → sets cookie, returns `{user}`. 401 bad credentials, 403 disabled, 429 throttled |
 | GET | `/api/auth/setup` | anyone | `{default_login: {username, password} \| null}`: the first-run default login, until it's changed |
 | POST | `/api/auth/logout` | anyone | Clears the cookie |
-| GET | `/api/auth/me` | user | `{id, username, role, is_admin, must_change_password, favorites}` |
-| PUT | `/api/auth/password` | user | `{current_password, new_password}` (min 6) |
-| PUT | `/api/auth/preferences` | user | `{favorites: ["5.1", …]}` (partial update: only keys sent change; unknown keys → 422; ≤ 500 favorites) |
+| GET | `/api/auth/me` | signed in | `{id, username, kind, role, real_role, is_admin, view_as, permissions, must_change_password, favorites}`. `role`, `is_admin` and `permissions` are the effective ones (see View as) |
+| POST | `/api/auth/view-as` | admin | `{role: "viewer"\|"guest"}`: from now on this session is treated as that role (admin endpoints 403) until exit. Returns the `me` object |
+| POST | `/api/auth/view-as/exit` | signed in | Back to the admin session |
+| PUT | `/api/auth/password` | account | `{current_password, new_password}` (min 6) |
+| PUT | `/api/auth/preferences` | favorites | `{favorites: ["5.1", …]}` (partial update: only keys sent change; unknown keys → 422; ≤ 500 favorites) |
 
 ## TV
 
@@ -96,8 +98,8 @@ Any playlist or segment request keeps the stream alive. After
 |---|---|---|
 | GET | `/api/users` | List |
 | POST | `/api/users` | `{username, password, role}` |
-| PUT | `/api/users/{id}` | `{role?, is_active?, password?}`. The last active admin can't be demoted or disabled |
-| DELETE | `/api/users/{id}` | Can't delete yourself |
+| PUT | `/api/users/{id}` | `{role?, is_active?, password?}`. 409 when changing your own role, disabling yourself, or removing the last active admin |
+| DELETE | `/api/users/{id}` | 409 for yourself or the last active admin |
 
 ## Health
 

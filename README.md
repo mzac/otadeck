@@ -27,7 +27,7 @@
 - **As many channels at once as you have tuners** (up to 4 on one screen) in an automatic grid. Tap a tile to hear it.
 - **Pause live TV** and pick up where you left off (about a minute of buffer), or jump back to live.
 - **Program guide.** What's on now and next, with a scrollable grid you can tap to watch.
-- **Accounts.** Every viewer signs in. *Admins* manage the tuners and users; *viewers* just watch.
+- **Accounts.** Every viewer signs in. *Admins* manage the tuners and users; *viewers* just watch. Admins can use **View as viewer / guest** to see what others see, and can't lock themselves (or the last admin) out.
 - **Favorites, search, dark/light theme**, and "Add to Home Screen" on phones. Star channels in the list or the guide; favorites follow your account, while quality, captions and theme are remembered per device.
 - **Watch away from home.** Connected to your home network over a VPN (Tailscale, WireGuard, your router's VPN), your phone or laptop gets your home TV anywhere, in the browser. See [Watch away from home](#watch-away-from-home).
 - **Use it in other apps.** Personal M3U playlists (all channels or favorites), an XMLTV guide and per-channel links for VLC, Kodi, TiviMate, Jellyfin and other IPTV players. Choose original quality (no CPU) or a smaller transcode.

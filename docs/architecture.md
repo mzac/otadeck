@@ -260,12 +260,32 @@ request waits up to 30 s to cover this.
 - Passwords: bcrypt. Sessions: HS256 JWT in an `httpOnly`, `SameSite=Lax` cookie (`td_session_<8 hex of sha256(JWT_SECRET)>`, so instances on one host don't clash; legacy `td_session` still accepted and cleared on logout), `Secure` when `COOKIE_SECURE=true`.
 - Video requests (playlists and segments) use the same cookie. Because they're same-origin, hls.js (with `withCredentials`) and iOS native playback both send it.
 - A stream is visible only to the user who started it (admins can see and stop all of them).
-- Roles: `admin` (settings, users, scan, stop any stream) and `viewer` (watch, guide, favorites, own password).
+- Roles: `admin` (settings, users, scan, stop any stream) and `viewer` (watch, guide, favorites, own password). See *Principals and permissions* below.
 - First run creates `admin/admin` with **must-change-password**, or uses `ADMIN_PASSWORD`. While the default password is unchanged, the public `GET /api/auth/setup` returns it so the login page can show it. It only ever reveals the documented default, never `ADMIN_PASSWORD`, and stops as soon as the password changes.
 - Login throttling: 10 failures per IP per minute → HTTP 429.
 - The device's `DeviceAuth` token (a credential for the SiliconDust cloud) never leaves the server. The API whitelists which device and channel fields it returns.
 - The client never sends a stream URL. It sends a channel number, which the server resolves against the device's own lineup, so TunerDeck can't be used to proxy or transcode arbitrary URLs.
 - Segment file names are validated against `seg_<digits>.ts` / `index.m3u8`, so there's no path traversal.
+
+## Principals and permissions
+
+Each request resolves a **principal** from the session (`backend/permissions.py`, `backend.auth.get_principal`): `kind` (`user` | `guest`; `display` is reserved for phase 5 kiosk screens: add a role and a resolver, routes need no change), the account (`user`), the effective `role`, `view_as` and a permission set. Routes never test roles; they declare `Depends(require_permission("playlists"))` or `require_admin`. `tests/test_permissions.py` walks every route and fails if a non-public route declares nothing, and checks the matrix below against all routes.
+
+| Permission | admin | viewer | guest | Covers |
+|---|---|---|---|---|
+| `watch` | yes | yes | yes | channels, guide, version, start/stop own streams, device info without addresses |
+| `favorites` | yes | yes | no | account favourites (`PUT /api/auth/preferences`) |
+| `playlists` | yes | yes | no | Other apps (M3U/XMLTV key) |
+| `streams` | yes | yes | no | "My streams" in Settings |
+| `account` | yes | yes | no | password (2FA later) |
+| `preferences` | yes | yes | yes | device preferences (kept on the device) |
+| `admin` | yes | no | no | devices, users, settings, backup, diagnostics, stopping others' streams |
+
+`GET /api/auth/me` returns `kind`, effective `role`, `real_role`, `view_as` and `permissions`; the UI shows menus, Settings sections and buttons from that one list (hiding is cosmetic; the server enforces).
+
+**Self-role protection.** An admin can't change their own role, disable or delete themselves (409). The last active admin can't be demoted, disabled or deleted by anyone (409). The Users UI disables those controls with an explanation.
+
+**View as.** An admin can `POST /api/auth/view-as {role: viewer|guest}`: the session cookie gets a signed `view_as` claim and every request is then evaluated with that role's permissions (admin endpoints answer 403, including starting another view-as). `POST /api/auth/view-as/exit` restores the admin session without signing in again. A claim with an unknown role, or on an account that is no longer admin, is rejected (401). Streams started meanwhile are real streams of the admin's account. Start and exit are logged (`tunerdeck.audit`). The UI shows an amber "Viewing as … · Exit" bar on every page.
 
 ## Configuration precedence
 

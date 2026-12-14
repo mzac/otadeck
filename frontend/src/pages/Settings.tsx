@@ -23,8 +23,9 @@ import {
   UserPlus,
   UserRound,
   Users,
+  Eye,
 } from 'lucide-react'
-import { api, DeviceInfo, LineupStatus, ManagedUser, Program, Quality, Role, Settings, StreamInfo, Tuner } from '../api'
+import { api, DeviceInfo, Permission, ViewAsRole, LineupStatus, ManagedUser, Program, Quality, Role, Settings, StreamInfo, Tuner } from '../api'
 import { useAuth } from '../store/auth'
 import { useTv } from '../store/tv'
 import { CaptionMode, useWatch } from '../store/watch'
@@ -46,19 +47,20 @@ interface MenuItem {
   group: 'general' | 'admin'
   /** Label for admins when it differs (the streams section shows everyone's streams) */
   adminLabel?: string
-  adminOnly?: boolean
+  /** the permission that shows this section (the server still enforces it) */
+  permission: Permission
   render: () => React.ReactNode
 }
 
 const MENU: MenuItem[] = [
-  { id: 'account', group: 'general', label: 'Account', description: 'Password, sign out', icon: UserRound, render: () => <AccountSection /> },
-  { id: 'playback', group: 'general', label: 'Playback', description: 'Quality and captions on this device', icon: MonitorPlay, render: () => <PlaybackSection /> },
-  { id: 'apps', group: 'general', label: 'Other apps', description: 'Links for VLC, Kodi, TiviMate…', icon: ListVideo, render: () => <ExternalAppsSection /> },
-  { id: 'updates', group: 'general', label: 'Updates', description: 'TunerDeck version and tuner firmware', icon: ArrowUpCircle, render: () => <UpdatesSection /> },
-  { id: 'backup', group: 'admin', label: 'Backup', description: 'Download your data, restore', icon: Archive, adminOnly: true, render: () => <BackupSection /> },
-  { id: 'device', group: 'admin', label: 'HDHomeRun', description: 'Tuner, channels, signal', icon: Tv, adminOnly: true, render: () => <DeviceSection /> },
-  { id: 'streams', group: 'admin', label: 'My streams', adminLabel: 'Active streams', description: 'What is playing right now', icon: Activity, render: () => <StreamsSection /> },
-  { id: 'users', group: 'admin', label: 'Users', description: 'Accounts and roles', icon: Users, adminOnly: true, render: () => <UsersSection /> },
+  { id: 'account', group: 'general', label: 'Account', description: 'Password, sign out', icon: UserRound, permission: 'account', render: () => <AccountSection /> },
+  { id: 'playback', group: 'general', label: 'Playback', description: 'Quality and captions on this device', icon: MonitorPlay, permission: 'preferences', render: () => <PlaybackSection /> },
+  { id: 'apps', group: 'general', label: 'Other apps', description: 'Links for VLC, Kodi, TiviMate…', icon: ListVideo, permission: 'playlists', render: () => <ExternalAppsSection /> },
+  { id: 'updates', group: 'general', label: 'Updates', description: 'TunerDeck version and tuner firmware', icon: ArrowUpCircle, permission: 'watch', render: () => <UpdatesSection /> },
+  { id: 'backup', group: 'admin', label: 'Backup', description: 'Download your data, restore', icon: Archive, permission: 'admin', render: () => <BackupSection /> },
+  { id: 'device', group: 'admin', label: 'HDHomeRun', description: 'Tuner, channels, signal', icon: Tv, permission: 'admin', render: () => <DeviceSection /> },
+  { id: 'streams', group: 'admin', label: 'My streams', adminLabel: 'Active streams', description: 'What is playing right now', icon: Activity, permission: 'streams', render: () => <StreamsSection /> },
+  { id: 'users', group: 'admin', label: 'Users', description: 'Accounts and roles', icon: Users, permission: 'admin', render: () => <UsersSection /> },
 ]
 
 /** md+ (768 px): left menu. Below: list → one section per page. */
@@ -82,14 +84,14 @@ export function SettingsPage() {
   const { version, device } = useTv()
   // Alphabetical by the label this user sees (computed, so new sections and
   // role-dependent names like "My streams"/"Active streams" fall into place).
-  const items = MENU.filter((m) => !m.adminOnly || user?.is_admin)
+  const items = MENU.filter((m) => user?.permissions.includes(m.permission))
     .map((m) => (user?.is_admin && m.adminLabel ? { ...m, label: m.adminLabel } : m))
     .sort((a, b) => a.label.localeCompare(b.label))
   const admin = user?.is_admin ? items.filter((m) => m.group === 'admin') : []
   const general = items.filter((m) => !admin.includes(m))
   const current = items.find((m) => m.id === section)
   const desktop = useIsDesktop()
-  if (!current && (section || desktop)) return <Navigate to="/settings/account" replace />
+  if (!current && (section || desktop) && items.length > 0) return <Navigate to={`/settings/${items[0].id}`} replace />
 
   // Dot on the menu entries that have something waiting.
   const attention: Partial<Record<SectionId, boolean>> = {
@@ -192,6 +194,21 @@ function Section({ title, children, action }: { title: string; children: React.R
   )
 }
 
+/** Admins only: look at TunerDeck as a viewer or guest would (the server applies that role to every request). */
+function ViewAsPanel() {
+  const { user, viewAs } = useAuth()
+  const [busy, setBusy] = useState(false)
+  if (!user?.permissions.includes('admin')) return null
+  const go = (role: ViewAsRole) => { setBusy(true); viewAs(role).catch(() => setBusy(false)) }
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      <span className="text-muted flex-1 min-w-[10rem]">See what others see. You stay signed in and can exit any time.</span>
+      <button className="btn-ghost" disabled={busy} onClick={() => go('viewer')}><Eye className="w-4 h-4" /> View as viewer</button>
+      <button className="btn-ghost" disabled={busy} onClick={() => go('guest')}><Eye className="w-4 h-4" /> View as guest</button>
+    </div>
+  )
+}
+
 function AccountSection() {
   const { user, logout } = useAuth()
   const [pw, setPw] = useState(false)
@@ -205,6 +222,7 @@ function AccountSection() {
         <button className="btn-ghost" onClick={() => setPw(true)}><KeyRound className="w-4 h-4" /> Password</button>
         <button className="btn-ghost" onClick={logout}><LogOut className="w-4 h-4" /> Sign out</button>
       </div>
+      <ViewAsPanel />
       {pw && <ChangePasswordModal onClose={() => setPw(false)} />}
     </Section>
   )
@@ -742,20 +760,39 @@ function UsersSection() {
     try { await fn(); await refresh() } catch (e) { setError(e instanceof Error ? e.message : 'Failed') }
   }
 
+  const activeAdmins = users.filter((u) => u.role === 'admin' && u.is_active).length
   return (
     <Section title="Users">
+      <ViewAsPanel />
       <ul className="divide-y divide-surface-4 -my-2">
-        {users.map((u) => (
+        {users.map((u) => {
+          const self = u.id === me?.id
+          const lastAdmin = u.role === 'admin' && u.is_active && activeAdmins <= 1
+          const lock = self ? "You can't do this to your own account" : lastAdmin ? "TunerDeck needs at least one active admin" : undefined
+          return (
           <li key={u.id} className="flex flex-wrap items-center gap-2 py-2.5 text-sm">
             <div className="flex-1 min-w-[8rem]">
               <span className={u.is_active ? '' : 'line-through text-muted'}>{u.username}</span>
-              {u.id === me?.id && <span className="text-xs text-muted"> (you)</span>}
+              {self && <span className="text-xs text-muted"> (you)</span>}
+              {lock && <div className="text-xs text-muted">{self ? "You can't change your own role, disable or delete your own account." : 'The last active admin can\'t be changed.'}</div>}
             </div>
-            <select className="input w-auto py-1" value={u.role} onChange={(e) => run(() => api.updateUser(u.id, { role: e.target.value as Role }))}>
+            <select
+              className="input w-auto py-1"
+              aria-label={`Role of ${u.username}`}
+              value={u.role}
+              disabled={!!lock}
+              title={lock}
+              onChange={(e) => run(() => api.updateUser(u.id, { role: e.target.value as Role }))}
+            >
               <option value="viewer">Viewer</option>
               <option value="admin">Admin</option>
             </select>
-            <button className="btn-ghost px-2 py-1 text-xs" onClick={() => run(() => api.updateUser(u.id, { is_active: !u.is_active }))}>
+            <button
+              className="btn-ghost px-2 py-1 text-xs"
+              disabled={!!lock && u.is_active}
+              title={u.is_active ? lock : undefined}
+              onClick={() => run(() => api.updateUser(u.id, { is_active: !u.is_active }))}
+            >
               {u.is_active ? 'Disable' : 'Enable'}
             </button>
             <button
@@ -767,13 +804,18 @@ function UsersSection() {
             >
               Reset password
             </button>
-            {u.id !== me?.id && (
-              <button className="icon-btn text-danger" aria-label="Delete user" onClick={() => window.confirm(`Delete ${u.username}?`) && run(() => api.deleteUser(u.id))}>
-                <Trash2 className="w-4 h-4" />
-              </button>
-            )}
+            <button
+              className="icon-btn text-danger disabled:opacity-40"
+              aria-label={`Delete ${u.username}`}
+              disabled={!!lock}
+              title={lock}
+              onClick={() => window.confirm(`Delete ${u.username}?`) && run(() => api.deleteUser(u.id))}
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
           </li>
-        ))}
+          )
+        })}
       </ul>
       <form
         className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto_auto] gap-2 border-t border-surface-4 pt-4"
