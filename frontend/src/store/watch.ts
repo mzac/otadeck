@@ -51,6 +51,8 @@ interface WatchState {
   setTileQuality: (key: string, q: Quality | null) => void
   /** Move a tile to a 0-based position. */
   moveTile: (key: string, to: number) => void
+  /** Swap two tiles' positions (drag and drop). */
+  swapTiles: (a: string, b: string) => void
   setFavoritesOnly: (on: boolean) => void
   setCaptions: (c: CaptionMode) => void
   setCaptionStyle: (patch: Partial<CaptionStyle>) => void
@@ -175,6 +177,14 @@ export const useWatch = create<WatchState>()(
         if (from < 0) return
         const [t] = tiles.splice(from, 1)
         tiles.splice(Math.max(0, Math.min(tiles.length, to)), 0, t)
+        set({ tiles })
+      },
+      swapTiles: (a, b) => {
+        const tiles = [...get().tiles]
+        const i = tiles.findIndex((t) => t.key === a)
+        const j = tiles.findIndex((t) => t.key === b)
+        if (i < 0 || j < 0 || i === j) return
+        ;[tiles[i], tiles[j]] = [tiles[j], tiles[i]]
         set({ tiles })
       },
       setFavoritesOnly: (favoritesOnly) => set({ favoritesOnly }),

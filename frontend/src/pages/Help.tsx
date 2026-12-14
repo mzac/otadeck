@@ -77,7 +77,7 @@ const TOPICS: Topic[] = [
     id: 'watch',
     title: 'Watching TV',
     icon: MonitorPlay,
-    keywords: 'play tile multi four 4 grid sound audio mute unmute pause resume live go live stop fullscreen quality data gear settings menu stats nerds move reorder',
+    keywords: 'play tile multi four 4 grid sound audio mute unmute pause resume live go live stop fullscreen theater shift rearrange drag swap quality data gear settings menu stats nerds move reorder',
     body: (
       <div className="space-y-4">
         <Q q="Change channel">Tap another channel in the list. It replaces the highlighted tile.</Q>
@@ -124,7 +124,16 @@ const TOPICS: Topic[] = [
           track show no Audio row. In an external player, add <code>&amp;audio=spa</code> to a transcoded playlist link; the
           original-quality link keeps every track for your player to choose from.
         </Q>
-        <Q q="Fullscreen">Double-click the picture, or tap ⛶.</Q>
+        <Q q="Rearrange tiles">
+          On a computer, drag the grip at the top left of a tile onto another tile to swap them (the target lights up).
+          On a phone, open the tile's ⚙ menu and choose <i>Move</i>. Pictures keep playing while you move them.
+        </Q>
+        <Q q="Fullscreen">
+          Double-click the picture, or tap ⛶, for one tile. To fill the screen with all your tiles press <i>Full screen</i>{' '}
+          above them, or <Key>Shift</Key>+<Key>F</Key>: two tiles sit side by side (stacked on a tall screen), three show one
+          large and two small, four make a 2×2 grid. Esc or <i>Exit</i> goes back. iPhone can't take a whole grid
+          fullscreen, so it opens a full-window view with the same layouts.
+        </Q>
         <Q q="Use less data on mobile">
           <Link className="text-accent hover:underline" to="/settings/playback">Settings → Playback</Link> →{' '}
           <i>Low · 360p</i>.

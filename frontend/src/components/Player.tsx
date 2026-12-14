@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Hls from 'hls.js'
-import { AlertCircle, Loader2, Maximize, Pause, Play, RotateCw, Volume2, VolumeX, X, Captions, Settings } from 'lucide-react'
+import { AlertCircle, Loader2, Maximize, Pause, Play, RotateCw, Volume2, VolumeX, X, Captions, Settings, GripVertical } from 'lucide-react'
 import { api, ApiError, GuideChannel, Quality, SourceInfo } from '../api'
 import { CaptionMode, useWatch } from '../store/watch'
 import { AudioTrackInfo, captionLabels, langName, preferredTrack } from '../lib/lang'
@@ -64,6 +64,15 @@ interface Props {
   count: number
   onQuality: (q: Quality | null) => void
   onMove: (to: number) => void
+  tileKey?: string
+  /** Visual position (CSS order): tiles stay mounted in a fixed DOM order so moving never restarts a video. */
+  order?: number
+  /** Extra classes (multi-view fullscreen layouts). */
+  className?: string
+  /** This tile is being dragged / is the current drop target. */
+  dragging?: boolean
+  dropTarget?: boolean
+  onDragStart?: (e: React.PointerEvent) => void
   captions: CaptionMode
   audible: boolean
   /** This is the selected tile: it answers keyboard shortcuts. */
@@ -81,7 +90,7 @@ interface Props {
 let sessionOwner: object | null = null
 const sessionClaimants = new Set<() => void>()
 
-export function Player({ channel, channelName, guide, quality, qualityOverride, index, count, onQuality, onMove, captions, audible, selected, soundOn, compact, onSelect, onUnmute, onMuteToggle, onClose }: Props) {
+export function Player({ channel, channelName, guide, quality, qualityOverride, index, count, onQuality, onMove, tileKey, order, className, dragging, dropTarget, onDragStart, captions, audible, selected, soundOn, compact, onSelect, onUnmute, onMuteToggle, onClose }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<Status>('starting')
@@ -612,7 +621,7 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
         onSelect()
         if (!soundOn) onUnmute()
       } else onMuteToggle()
-    } else if (k === 'f' || k === 'F') fullscreen()
+    } else if ((k === 'f' || k === 'F') && !e.shiftKey) fullscreen()
     else if (k === 'c' || k === 'C') setCcOverride(!ccOn)
     else if (k === 'i' || k === 'I') setStats((v) => !v)
     else return
@@ -639,8 +648,13 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
       tabIndex={0}
       role="group"
       aria-label={`${channel} ${channelName}, ${tileState}`}
-      className={`relative bg-black overflow-hidden rounded-lg aspect-video ring-2 transition-shadow focus-visible:outline-none focus-visible:ring-accent ${
-        audible && compact ? 'ring-accent' : 'ring-transparent'
+      data-tile-key={tileKey}
+      data-drop-target={dropTarget ? 'true' : undefined}
+      style={order === undefined ? undefined : { order }}
+      className={`relative bg-black overflow-hidden rounded-lg ring-2 transition-shadow focus-visible:outline-none focus-visible:ring-accent ${
+        className ?? 'aspect-video'
+      } ${dropTarget ? 'ring-accent ring-offset-2 ring-offset-surface-1' : audible && compact ? 'ring-accent' : 'ring-transparent'} ${
+        dragging ? 'opacity-60' : ''
       }`}
       onFocus={(e) => setFocusIn((e.target as HTMLElement).matches(":focus-visible"))}
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusIn(false) }}
@@ -687,6 +701,20 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
         }`}
       >
         <div className="flex items-center gap-2 min-w-0">
+          {count > 1 && onDragStart && (
+            <button
+              type="button"
+              data-testid="tile-drag-handle"
+              aria-label={`Drag to rearrange ${channel} ${channelName}`.trim()}
+              title="Drag onto another tile to swap"
+              onPointerDown={onDragStart}
+              onClick={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
+              className="hidden sm:inline-flex shrink-0 -ml-1 p-0.5 rounded cursor-grab active:cursor-grabbing text-white/70 hover:text-white pointer-events-auto touch-none"
+            >
+              <GripVertical className="w-4 h-4" aria-hidden />
+            </button>
+          )}
           <ChannelLogo src={guide?.ImageURL} size="sm" />
           <span className="font-mono text-xs text-white/70">{channel}</span>
           <span className="text-sm font-semibold truncate">{channelName}</span>

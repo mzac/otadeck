@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { ListVideo, Settings as SettingsIcon, Headphones, Square, Tv, X } from 'lucide-react'
+import { ListVideo, Settings as SettingsIcon, Headphones, Square, Tv, X, Maximize, Minimize } from 'lucide-react'
 import { useAuth } from '../store/auth'
 import { useTv } from '../store/tv'
 import { useWatch } from '../store/watch'
@@ -56,11 +56,116 @@ function useIdleGuard(active: boolean, onTimeout: () => void) {
   return deadline === null ? null : left
 }
 
+type FsEl = HTMLElement & { webkitRequestFullscreen?: () => void }
+type FsDoc = Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => void }
+const fsElement = () => (document as FsDoc).fullscreenElement ?? (document as FsDoc).webkitFullscreenElement ?? null
+
+/**
+ * Whole-grid fullscreen. Uses the Fullscreen API on the grid; where an element can't go
+ * fullscreen (iPhone) it falls back to "theater mode", a fixed full-viewport overlay.
+ */
+function useMultiView(gridRef: React.RefObject<HTMLDivElement | null>, active: boolean) {
+  const [fs, setFs] = useState(false)
+  const [theater, setTheater] = useState(false)
+
+  useEffect(() => {
+    const h = () => setFs(!!gridRef.current && fsElement() === gridRef.current)
+    document.addEventListener('fullscreenchange', h)
+    document.addEventListener('webkitfullscreenchange', h)
+    return () => {
+      document.removeEventListener('fullscreenchange', h)
+      document.removeEventListener('webkitfullscreenchange', h)
+    }
+  }, [gridRef])
+
+  const exit = useCallback(() => {
+    setTheater(false)
+    if (gridRef.current && fsElement() === gridRef.current) {
+      const d = document as FsDoc
+      if (document.exitFullscreen) document.exitFullscreen().catch(() => {})
+      else d.webkitExitFullscreen?.()
+    }
+  }, [gridRef])
+
+  const enter = useCallback(() => {
+    const el = gridRef.current as FsEl | null
+    if (!el) return
+    if (el.requestFullscreen) el.requestFullscreen().catch(() => setTheater(true))
+    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen()
+    else setTheater(true)
+  }, [gridRef])
+
+  const on = fs || theater
+  const toggle = useCallback(() => (on ? exit() : enter()), [on, exit, enter])
+
+  useEffect(() => {
+    if (!active && on) exit()
+  }, [active, on, exit])
+
+  useEffect(() => {
+    if (!theater) return
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setTheater(false) }
+    window.addEventListener('keydown', key)
+    document.body.style.overflow = 'hidden'
+    window.scrollTo(0, 1) // nudges Safari to tuck its address bar away
+    return () => {
+      window.removeEventListener('keydown', key)
+      document.body.style.overflow = ''
+    }
+  }, [theater])
+
+  return { on, theater, toggle, exit }
+}
+
 export function WatchPage() {
-  const { tiles, audioKey, soundOn, quality, captions, focus, remove, tune, recent, setTileQuality, moveTile, removeAll, setSoundOn, hearAll: hearAllPref, setHearAll } = useWatch()
+  const { tiles, audioKey, soundOn, quality, captions, focus, remove, tune, recent, setTileQuality, moveTile, swapTiles, removeAll, setSoundOn, hearAll: hearAllPref, setHearAll } = useWatch()
   const { device, channels, guideMap, loading, error, refreshStreams } = useTv()
   const user = useAuth((s) => s.user)
   const [sheet, setSheet] = useState(false)
+  const gridRef = useRef<HTMLDivElement>(null)
+  const mv = useMultiView(gridRef, tiles.length > 1)
+  const mvRef = useRef(mv)
+  mvRef.current = mv
+
+  // Tiles stay in the DOM in the order they were opened and are only moved visually (CSS order):
+  // re-inserting a <video> pauses it, and a moved tile must never restart.
+  const seqRef = useRef(new Map<string, number>())
+  const seq = seqRef.current
+  tiles.forEach((t) => { if (!seq.has(t.key)) seq.set(t.key, seq.size) })
+  const domTiles = [...tiles].sort((a, b) => (seq.get(a.key) ?? 0) - (seq.get(b.key) ?? 0))
+
+  // Drag a tile by its handle onto another to swap (pointer events: mouse, pen and touch).
+  const [drag, setDrag] = useState<{ key: string; over: string | null } | null>(null)
+  const startDrag = (key: string) => (e: React.PointerEvent) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return
+    e.preventDefault()
+    e.stopPropagation()
+    let over: string | null = null
+    setDrag({ key, over })
+    const find = (ev: PointerEvent) => {
+      const el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>('[data-tile-key]')
+      const k = el?.dataset.tileKey ?? null
+      return k && k !== key ? k : null
+    }
+    const move = (ev: PointerEvent) => {
+      const k = find(ev)
+      if (k !== over) { over = k; setDrag({ key, over }) }
+    }
+    const end = (ev: PointerEvent) => {
+      cleanup()
+      const k = ev.type === 'pointerup' ? find(ev) : null
+      setDrag(null)
+      if (k) swapTiles(key, k)
+    }
+    const cleanup = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', end)
+      window.removeEventListener('pointercancel', end)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', end)
+    window.addEventListener('pointercancel', end)
+  }
   const idleLeft = useIdleGuard(tiles.length > 0, removeAll)
   const recentChannels = recent
     .map((num) => channels.find((c) => c.GuideNumber === num))
@@ -104,6 +209,9 @@ export function WatchPage() {
         tune(c.GuideNumber)
         break
       }
+    } else if (k === 'F' && e.shiftKey) {
+      if (tiles.length < 2) return
+      mvRef.current.toggle()
     } else if (k === '/') {
       const find = () =>
         Array.from(document.querySelectorAll<HTMLInputElement>('input[data-channel-search]')).find((el) => el.offsetParent !== null)
@@ -138,6 +246,12 @@ export function WatchPage() {
   // 1 tile: big. 2: side by side. 3–4: 2×2. Phones in portrait stack them.
   const grid = n <= 1 ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'
   const fit = n === 2 ? '' : 'lg:max-w-[calc((100dvh-7rem)*16/9)]'
+  // Multi-view fullscreen / theater: tiles fill the screen. 2 side by side (stacked in portrait), 3 = one large + two small, 4 = 2x2.
+  const mvLayout =
+    n === 2 ? 'mv-2 grid-cols-2 grid-rows-1 portrait:grid-cols-1 portrait:grid-rows-2'
+    : n === 3 ? 'mv-3 grid-cols-[2fr_1fr] grid-rows-2 portrait:grid-cols-2 portrait:grid-rows-[2fr_1fr]'
+    : 'mv-4 grid-cols-2 grid-rows-2'
+  const mvShell = mv.theater ? 'fixed inset-0 z-[70] h-dvh w-screen' : 'h-full w-full'
 
   return (
     <div className="flex h-full min-h-0">
@@ -192,15 +306,41 @@ export function WatchPage() {
               >
                 <Headphones className="w-3.5 h-3.5" /> Hear all
               </button>
+              <button className="btn-ghost py-1 px-2.5 text-xs" onClick={mv.toggle} title="Full screen for all tiles (Shift+F)">
+                <Maximize className="w-3.5 h-3.5" /> Full screen
+              </button>
               <button className="btn-ghost py-1 px-2.5 text-xs" onClick={removeAll} title="Stop every stream on this screen">
                 <Square className="w-3.5 h-3.5" /> Stop all
               </button>
             </div>
           )}
-          <div className={`grid ${grid} gap-2 sm:gap-3`}>
-            {tiles.map((t, i) => (
+          <div
+            ref={gridRef}
+            data-testid="tile-grid"
+            data-multiview={mv.on ? (mv.theater ? 'theater' : 'fullscreen') : undefined}
+            className={mv.on ? `relative grid gap-1 bg-black p-1 ${mvShell} ${mvLayout}` : `grid ${grid} gap-2 sm:gap-3`}
+          >
+            {mv.on && (
+              <button
+                className="absolute left-1/2 top-1 z-20 -translate-x-1/2 inline-flex items-center gap-1.5 rounded-full bg-black/70 px-3 py-1 text-xs text-white hover:bg-black/90"
+                style={{ marginTop: 'env(safe-area-inset-top)' }}
+                onClick={mv.exit}
+                aria-label="Exit full screen"
+              >
+                <Minimize className="w-3.5 h-3.5" /> Exit
+              </button>
+            )}
+            {domTiles.map((t) => {
+              const i = tiles.indexOf(t)
+              return (
               <Player
                 key={t.key}
+                tileKey={t.key}
+                order={i}
+                className={mv.on ? `min-h-0 min-w-0 ${n === 3 && i === 0 ? 'row-span-2 portrait:row-span-1 portrait:col-span-2' : ''}` : undefined}
+                dragging={drag?.key === t.key}
+                dropTarget={drag?.over === t.key}
+                onDragStart={startDrag(t.key)}
                 channel={t.channel}
                 channelName={channels.find((c) => c.GuideNumber === t.channel)?.GuideName ?? ''}
                 guide={guideMap.get(t.channel)}
@@ -221,7 +361,8 @@ export function WatchPage() {
                 onMuteToggle={() => setSoundOn(!soundOn)}
                 onClose={() => remove(t.key)}
               />
-            ))}
+              )
+            })}
           </div>
           </div>
         )}

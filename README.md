@@ -122,7 +122,8 @@ Open http://localhost:8080 (admin / admin).
 | Captions | **CC** on the tile (or press **c**); automatic mode in **Settings → Playback** |
 | Second audio (SAP) | tile **⚙ → Audio** (shown when the channel has 2+ tracks); default language in **Settings → Playback** |
 | Quality, caption track, stats, move a tile | ⚙ at the tile's bottom right (a bottom sheet on phones). Quality applies to that tile only; **Stats for nerds** is also **i** |
-| Fullscreen | Double-click / the ⛶ button |
+| Rearrange tiles | Desktop: drag a tile's grip (top left) onto another tile to swap them. Phone: tile **⚙ → Move**. Videos keep playing while moved; the order is remembered until you close the tab |
+| Fullscreen | Double-click / the ⛶ button for one tile. **Full screen** above the tiles (or **Shift+F**) fills the screen with all 2–4 tiles. On iPhone it opens a full-window "theater" view instead; **Exit** or Esc leaves |
 | See what's on later | **Guide** tab. Tap a show for details or to watch |
 | Save data on mobile | **Settings → Playback → Low · 360p** |
 | Favorites | ☆ next to a channel (list or guide); **★ Favorites** filters both |
