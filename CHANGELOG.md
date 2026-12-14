@@ -7,6 +7,9 @@ All notable changes are documented here. This project follows [Semantic Versioni
 ### Security
 - **Trusted proxies**: the image no longer trusts `X-Forwarded-For` from everyone (it ran uvicorn with `--forwarded-allow-ips "*"`, so any client could fake its IP and dodge the login throttle). New `TRUSTED_PROXIES` (IPs/CIDRs, default empty = ignore proxy headers). **If you run behind a reverse proxy, set it** (e.g. `172.16.0.0/12`), otherwise all users share the proxy's IP for login throttling. Examples and the Kubernetes ConfigMap are updated.
 
+### Changed
+- Help now works like Settings: a topic menu on the left with search (on phones a list of topics, one page each, with a Back button). Topics are in order: Getting started first, then A-Z, admin topics in their own group. Each topic has its own address (`/help/away`); old `/help#away` links still work.
+
 ### Fixed
 - Backup pruning keeps the newest five pre-upgrade backups by time, not by schema number (a restore followed by an upgrade could delete the newest); the copied database in those folders is private (0600).
 - Settings → Backup: the restore command uses the real downloaded file name pattern, wraps on narrow screens, has a Copy button and is readable in light mode; docs say to stop TunerDeck first.

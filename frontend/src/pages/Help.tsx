@@ -1,9 +1,10 @@
 import { ReactNode, useEffect, useMemo, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link, Navigate, NavLink, useLocation, useParams } from 'react-router-dom'
 import {
   AlertTriangle,
   ArrowUpCircle,
   CalendarDays,
+  ChevronRight,
   ExternalLink,
   Eye,
   Globe,
@@ -356,7 +357,7 @@ const TOPICS: Topic[] = [
           address (look in your router's device list) and press <Key>Add device</Key>. Fields greyed out are set by environment variables.
         </Q>
         <Q q="More than one HDHomeRun">
-          See <a className="text-accent hover:underline" href="#devices">Several HDHomeRuns</a>.
+          See <Link className="text-accent hover:underline" to="/help/devices">Several HDHomeRuns</Link>.
         </Q>
         <Q q="Channels missing?">Run <Key>Scan channels</Key> on the same page (once per HDHomeRun). It takes a few minutes.</Q>
         <Q q="Users">
@@ -479,77 +480,171 @@ const TOPICS: Topic[] = [
   },
 ]
 
+/** Order rule: "Getting started" first, then the rest A-Z by title; admin topics in their own group below. */
+function sortTopics(list: Topic[]) {
+  return [...list].sort((a, b) => (a.id === 'start' ? -1 : b.id === 'start' ? 1 : a.title.localeCompare(b.title)))
+}
+
+function AboutBody() {
+  const version = useTv((s) => s.version)
+  return (
+    <div className="space-y-2">
+      <div>
+        <Key>TunerDeck</Key> <span className="font-mono">{version?.version ?? ''}</span>
+        {version?.update_available && version.latest && <span className="ml-2 text-warning">· {version.latest.version} available</span>}
+      </div>
+      <div className="flex flex-wrap gap-x-4 gap-y-1">
+        {[
+          ['Project on GitHub', REPO],
+          ['Release notes', `${REPO}/releases`],
+          ['Report a problem', `${REPO}/issues`],
+          ['Documentation', `${REPO}#readme`],
+        ].map(([label, href]) => (
+          <a key={href} className="inline-flex items-center gap-1 text-accent hover:underline" href={href} target="_blank" rel="noreferrer">
+            {label} <ExternalLink className="w-3 h-3" />
+          </a>
+        ))}
+      </div>
+      <div className="text-xs text-muted">
+        MIT licensed. HDHomeRun is a trademark of SiliconDust USA Inc. TunerDeck is not affiliated with SiliconDust.
+      </div>
+    </div>
+  )
+}
+
+const ABOUT: Topic = { id: 'about', title: 'About', icon: Info, keywords: 'version license github release notes report problem', body: <AboutBody /> }
+
+function useIsDesktop() {
+  const query = '(min-width: 768px)'
+  const [desktop, setDesktop] = useState(() => window.matchMedia(query).matches)
+  useEffect(() => {
+    const mq = window.matchMedia(query)
+    const on = () => setDesktop(mq.matches)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  return desktop
+}
+
+/** Help, one topic at a time: a menu on the left with search (on phones a list of topics that opens each as its own
+ *  page), each topic at its own address, /help/away. Old /help#away links redirect there. */
 export function HelpPage() {
   const user = useAuth((s) => s.user)
-  const version = useTv((s) => s.version)
+  const { topic } = useParams()
   const { hash } = useLocation()
   const [q, setQ] = useState('')
+  const desktop = useIsDesktop()
 
-  const topics = useMemo(() => {
+  const all = useMemo(() => sortTopics([...TOPICS, ABOUT].filter((t) => !t.adminOnly || user?.is_admin)), [user])
+  const visible = useMemo(() => {
     const s = q.trim().toLowerCase()
-    return TOPICS.filter((t) => (!t.adminOnly || user?.is_admin) && (!s || `${t.title} ${t.keywords}`.toLowerCase().includes(s)))
-  }, [q, user])
+    return all.filter((t) => !s || `${t.title} ${t.keywords}`.toLowerCase().includes(s))
+  }, [q, all])
+  const admin = visible.filter((t) => t.adminOnly)
+  const general = visible.filter((t) => !t.adminOnly)
+  const current = all.find((t) => t.id === topic)
 
-  useEffect(() => {
-    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' })
-  }, [hash])
+  if (!topic && hash && all.some((t) => t.id === hash.slice(1))) return <Navigate to={`/help/${hash.slice(1)}`} replace />
+  if (!current && (topic || desktop)) return <Navigate to={`/help/${all[0].id}`} replace />
+
+  const search = (
+    <div className="relative">
+      <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted pointer-events-none" />
+      <input
+        className="input pl-8"
+        type="search"
+        aria-label="Search help"
+        placeholder={desktop ? 'Search help' : 'Search help, e.g. “pause”, “VLC”'}
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+      />
+    </div>
+  )
+  const empty = visible.length === 0 && <div className="text-sm text-muted text-center py-6">Nothing matches “{q}”.</div>
+
+  if (!desktop) {
+    if (!current) {
+      const group = (title: string, list: Topic[]) =>
+        list.length > 0 && (
+          <div>
+            <div className="px-1 pb-2 text-xs font-semibold uppercase tracking-wider text-muted">{title}</div>
+            <div className="card divide-y divide-surface-4 overflow-hidden">
+              {list.map((t) => (
+                <Link key={t.id} to={`/help/${t.id}`} className="flex items-center gap-3 px-4 py-3 min-h-[56px] active:bg-surface-3">
+                  <span className="w-8 h-8 rounded-lg bg-accent/15 text-accent flex items-center justify-center flex-shrink-0">
+                    <t.icon className="w-4 h-4" />
+                  </span>
+                  <span className="flex-1 min-w-0 text-sm font-medium">{t.title}</span>
+                  <ChevronRight className="w-4 h-4 text-muted flex-shrink-0" />
+                </Link>
+              ))}
+            </div>
+          </div>
+        )
+      return (
+        <div className="h-full overflow-y-auto">
+          <div className="p-3 space-y-5 pb-10">
+            {search}
+            {group('Help', general)}
+            {group('Admin', admin)}
+            {empty}
+          </div>
+        </div>
+      )
+    }
+    return (
+      <div className="h-full flex flex-col min-h-0">
+        <div className="flex-shrink-0 flex items-center gap-1 px-1 h-12 border-b border-surface-4 bg-surface-1">
+          <Link to="/help" className="inline-flex items-center gap-0.5 px-2 h-10 text-accent text-sm font-medium">
+            <span aria-hidden className="text-2xl leading-none -mt-0.5">‹</span> Help
+          </Link>
+          <span className="flex-1 text-center text-sm font-semibold pr-16 truncate">{current.title}</span>
+        </div>
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          <div className="p-3 pb-10">
+            <div className="card p-4 text-sm leading-relaxed text-gray-300">{current.body}</div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  const link = (t: Topic) => (
+    <NavLink
+      key={t.id}
+      to={`/help/${t.id}`}
+      className={({ isActive }) =>
+        `flex items-center gap-2.5 px-3 py-2 rounded-md text-sm transition-colors ${
+          isActive ? 'bg-surface-3 text-gray-100 font-medium' : 'text-muted hover:text-gray-100 hover:bg-surface-3/50'
+        }`
+      }
+    >
+      <t.icon className="w-4 h-4 flex-shrink-0" />
+      {t.title}
+    </NavLink>
+  )
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="max-w-3xl mx-auto p-3 sm:p-6 space-y-6 pb-12">
-        <div className="space-y-3">
-          <h1 className="text-xl font-semibold">Help</h1>
-          <div className="relative">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted pointer-events-none" />
-            <input className="input pl-8" placeholder="Search help, e.g. “pause”, “VLC”, “busy”" value={q} onChange={(e) => setQ(e.target.value)} />
-          </div>
-          {!q && (
-            <nav className="flex flex-wrap gap-2" aria-label="Help topics">
-              {topics.map((t) => (
-                <a key={t.id} href={`#${t.id}`} className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border border-surface-4 text-muted hover:text-gray-100">
-                  <t.icon className="w-3.5 h-3.5" /> {t.title}
-                </a>
-              ))}
-            </nav>
-          )}
+    <div className="h-full flex min-h-0">
+      <aside className="flex flex-col w-64 flex-shrink-0 border-r border-surface-4 bg-surface-1 p-3 gap-1 overflow-y-auto" aria-label="Help topics">
+        <div className="px-3 pt-1 pb-2 text-xs font-semibold uppercase tracking-wider text-muted">Help</div>
+        <div className="pb-2">{search}</div>
+        {general.map(link)}
+        {admin.length > 0 && (
+          <>
+            <div className="px-3 pt-4 pb-2 text-xs font-semibold uppercase tracking-wider text-muted">Admin</div>
+            {admin.map(link)}
+          </>
+        )}
+        {empty}
+      </aside>
+      <div className="flex-1 min-h-0 overflow-y-auto">
+        <div className="max-w-3xl p-3 sm:p-6 pb-10">
+          <h1 className="flex items-center gap-2 text-lg font-semibold mb-3">
+            {current && <current.icon className="w-5 h-5 text-accent" />} {current?.title}
+          </h1>
+          <div className="card p-4 text-sm leading-relaxed text-gray-300">{current?.body}</div>
         </div>
-
-        {topics.map((t) => (
-          <section key={t.id} id={t.id} className="scroll-mt-4">
-            <h2 className="flex items-center gap-2 font-semibold mb-2">
-              <t.icon className="w-4 h-4 text-accent" /> {t.title}
-            </h2>
-            <div className="card p-4 text-sm leading-relaxed text-gray-300">{t.body}</div>
-          </section>
-        ))}
-        {topics.length === 0 && <div className="text-sm text-muted text-center py-8">Nothing matches “{q}”.</div>}
-
-        <section id="about" className="scroll-mt-4">
-          <h2 className="flex items-center gap-2 font-semibold mb-2"><Info className="w-4 h-4 text-accent" /> About</h2>
-          <div className="card p-4 text-sm space-y-2 text-gray-300">
-            <div>
-              <Key>TunerDeck</Key> <span className="font-mono">{version?.version ?? ''}</span>
-              {version?.update_available && version.latest && (
-                <span className="ml-2 text-warning">· {version.latest.version} available</span>
-              )}
-            </div>
-            <div className="flex flex-wrap gap-x-4 gap-y-1">
-              {[
-                ['Project on GitHub', REPO],
-                ['Release notes', `${REPO}/releases`],
-                ['Report a problem', `${REPO}/issues`],
-                ['Documentation', `${REPO}#readme`],
-              ].map(([label, href]) => (
-                <a key={href} className="inline-flex items-center gap-1 text-accent hover:underline" href={href} target="_blank" rel="noreferrer">
-                  {label} <ExternalLink className="w-3 h-3" />
-                </a>
-              ))}
-            </div>
-            <div className="text-xs text-muted">
-              MIT licensed. HDHomeRun is a trademark of SiliconDust USA Inc. TunerDeck is not affiliated with SiliconDust.
-            </div>
-          </div>
-        </section>
       </div>
     </div>
   )
