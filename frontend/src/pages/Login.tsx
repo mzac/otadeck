@@ -10,7 +10,8 @@ export function LoginPage() {
   const { user, login, loginCode, guestLogin } = useAuth()
   const { theme, toggle } = useTheme()
   const navigate = useNavigate()
-  const ch = useSearchParams()[0].get('ch')
+  const [params, setParams] = useSearchParams()
+  const ch = params.get('ch')
   const home = ch ? `/?ch=${encodeURIComponent(ch)}` : '/'
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -18,6 +19,7 @@ export function LoginPage() {
   const [busy, setBusy] = useState(false)
   const [defaults, setDefaults] = useState<{ username: string; password: string } | null>(null)
   const [guestAccess, setGuestAccess] = useState(false)
+  const [sso, setSso] = useState<{ label: string; hide_password: boolean } | null>(null)
   // Second step for accounts with two-factor: the ticket from the password step, and the code typed so far.
   const [ticket, setTicket] = useState<string | null>(null)
   const [code, setCode] = useState('')
@@ -26,8 +28,19 @@ export function LoginPage() {
   // Fresh install: show the default login right here instead of making people
   // look it up. Disappears once the admin sets their own password.
   useEffect(() => {
-    api.setupHint().then((r) => { setDefaults(r.default_login); setGuestAccess(!!r.guest_access) }).catch(() => {})
+    api.setupHint().then((r) => { setDefaults(r.default_login); setGuestAccess(!!r.guest_access); setSso(r.sso ?? null) }).catch(() => {})
   }, [])
+
+  // A failed single sign-on comes back as /login?sso_error=...: show it once, then tidy the address.
+  useEffect(() => {
+    const e = params.get('sso_error')
+    if (e) {
+      setError(e)
+      const next = new URLSearchParams(params)
+      next.delete('sso_error')
+      setParams(next, { replace: true })
+    }
+  }, [params, setParams])
 
   if (user) return <Navigate to={home} replace />
 
@@ -112,6 +125,20 @@ export function LoginPage() {
         ) : (
         <form className="card p-6 space-y-4" onSubmit={submit}>
           <h1 className="font-semibold">Sign in</h1>
+          {sso && (
+            <div className="space-y-3">
+              <a
+                className="btn-primary w-full py-2.5 justify-center"
+                data-testid="sso-button"
+                href={`/api/auth/oidc/login${ch ? `?ch=${encodeURIComponent(ch)}` : ''}`}
+              >
+                <KeyRound className="w-4 h-4" /> Sign in with {sso.label}
+              </a>
+              {error && sso.hide_password && <div className="text-sm text-danger bg-danger/10 border border-danger/30 rounded-md px-3 py-2">{error}</div>}
+              {!sso.hide_password && <div className="text-xs text-muted text-center">or use your TunerDeck password</div>}
+            </div>
+          )}
+          {(!sso || !sso.hide_password) && (<>
           {defaults && (
             <div className="rounded-md border border-accent/40 bg-accent/10 p-3 text-sm space-y-2">
               <div className="flex items-center gap-2 font-medium">
@@ -143,6 +170,7 @@ export function LoginPage() {
           </div>
           {error && <div className="text-sm text-danger bg-danger/10 border border-danger/30 rounded-md px-3 py-2">{error}</div>}
           <button className="btn-primary w-full py-2.5" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+          </>)}
         </form>
         )}
         {guestAccess && !ticket && (

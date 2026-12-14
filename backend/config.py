@@ -114,3 +114,22 @@ GUIDE_CACHE_SECONDS = _int("GUIDE_CACHE_SECONDS", 900)
 # to keep the server from contacting GitHub.
 UPDATE_CHECK = _bool("UPDATE_CHECK", True)
 UPDATE_CHECK_REPO = os.getenv("UPDATE_CHECK_REPO", "mzac/tunerdeck")
+
+# ── Single sign-on (OpenID Connect) ───────────────────────────────────────────
+# Env values pin the matching field in Settings → Sign-in (locked in the UI). Unset or empty = the admin decides.
+_OIDC_ENV = {
+    "issuer": "OIDC_ISSUER",
+    "client_id": "OIDC_CLIENT_ID",
+    "client_secret": "OIDC_CLIENT_SECRET",
+    "scopes": "OIDC_SCOPES",
+    "button_label": "OIDC_BUTTON_LABEL",
+    "auto_create": "OIDC_AUTO_CREATE",
+    "default_role": "OIDC_DEFAULT_ROLE",
+    "admin_groups": "OIDC_ADMIN_GROUPS",
+    "allowed_groups": "OIDC_ALLOWED_GROUPS",
+    "username_claim": "OIDC_USERNAME_CLAIM",
+    "groups_claim": "OIDC_GROUPS_CLAIM",
+}
+ENV_OIDC: dict[str, str] = {k: v for k, name in _OIDC_ENV.items() if (v := os.getenv(name, "").strip())}
+# Break-glass: always show the password form on the sign-in page, even if an admin chose to hide it.
+LOCAL_LOGIN = _bool("LOCAL_LOGIN")

@@ -16,6 +16,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from backend import config
 from backend import proxy as proxy_mod
 from backend.api import auth as auth_api
+from backend.api import oidc as oidc_api
 from backend.api import playlists as playlists_api
 from backend.api.auth import DEFAULT_LOGIN_KEY
 from backend.api import settings as settings_api
@@ -109,6 +110,7 @@ proxy_mod.install(app, config.TRUSTED_PROXIES)
 for r in (
     auth_api.router,
     twofactor_api.router,
+    oidc_api.router,
     users_api.router,
     settings_api.router,
     tv_api.router,

@@ -59,9 +59,19 @@ export interface User {
   permissions: Permission[]
   must_change_password: boolean
   two_factor: boolean
+  /** signed in with single sign-on */
+  sso?: boolean
   /** an admin who must set up two-factor before using the app */
   two_factor_setup_required: boolean
   favorites: string[]
+}
+
+export interface OidcSettings {
+  issuer: string; client_id: string; scopes: string; button_label: string
+  auto_create: boolean; default_role: string; admin_groups: string; allowed_groups: string
+  username_claim: string; groups_claim: string; link_users: boolean; hide_password: boolean
+  client_secret_set: boolean; locked: string[]; enabled: boolean
+  redirect_uri: string; can_hide_password: boolean; local_login: boolean
 }
 
 export interface ManagedUser { id: number; username: string; role: Role; is_active: boolean; two_factor: boolean }
@@ -257,7 +267,7 @@ export const api = {
   exitViewAs: () => request<User>('/api/auth/view-as/exit', json('POST')),
   logout: () => request('/api/auth/logout', json('POST')),
   /** Public: first-run default credentials, or null once they've been changed. */
-  setupHint: () => request<{ default_login: { username: string; password: string } | null; guest_access: boolean }>('/api/auth/setup'),
+  setupHint: () => request<{ default_login: { username: string; password: string } | null; guest_access: boolean; sso: { label: string; hide_password: boolean } | null }>('/api/auth/setup'),
   guestLogin: () => request<{ user: User }>('/api/auth/guest', json('POST')),
   me: () => request<User>('/api/auth/me'),
   changePassword: (current_password: string, new_password: string) =>
@@ -291,6 +301,8 @@ export const api = {
 
   settings: () => request<Settings>('/api/settings'),
   saveSettings: (s: Partial<Settings>) => request<Settings>('/api/settings', json('PUT', s)),
+  oidcSettings: () => request<OidcSettings>('/api/settings/oidc'),
+  saveOidcSettings: (s: Record<string, unknown>) => request<OidcSettings>('/api/settings/oidc', json('PUT', s)),
   discoverDevices: () => request<{ devices: { DeviceID: string; LocalIP: string }[] }>('/api/settings/discover'),
 
   playlists: () => request<PlaylistInfo>('/api/playlists'),

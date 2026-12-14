@@ -15,6 +15,7 @@ import {
   Shield,
   ShieldCheck,
   Tv,
+  KeyRound,
 } from 'lucide-react'
 import { useAuth } from '../store/auth'
 import { useTv } from '../store/tv'
@@ -320,6 +321,37 @@ const TOPICS: Topic[] = [
             Settings → <Key>Users</Key> has <Key>Require two-factor for admins</Key>: an admin without it is sent to set it up
             right after signing in and can't use TunerDeck until they do. If the only admin is locked out, run
             {' '}<code className="font-mono text-gray-200">docker compose exec tunerdeck python -m backend.cli reset-2fa admin</code>.
+          </Q>
+        </AdminOnly>
+      </div>
+    ),
+  },
+  {
+    id: 'sso',
+    title: 'Signing in with your provider (SSO)',
+    icon: KeyRound,
+    keywords: 'sso single sign-on oidc openid connect authentik keycloak authelia pocket id google microsoft login provider groups redirect uri',
+    body: (
+      <div className="space-y-4">
+        <Q q="Signing in">
+          If your admin set it up, the sign-in page has a button <Key>Sign in with …</Key> above the password form. Press it, sign in
+          at your provider if asked, and you come back signed in. You don't need a TunerDeck password.
+        </Q>
+        <Q q="It says to ask my admin, or that I'm not in a group">
+          Your provider knows you, but TunerDeck has no account for you yet (or your group isn't allowed). Ask the admin to add you
+          or to give you access.
+        </Q>
+        <AdminOnly>
+          <Q q="Admins: setting it up">
+            <Steps>
+              <li>At your provider (Authentik, Keycloak, Authelia, Pocket ID, Google…) create an OpenID Connect client for TunerDeck.</li>
+              <li>Open Settings → <Key>Sign-in</Key> and copy the <Key>Redirect URI</Key> into that client.</li>
+              <li>Enter the issuer URL, client ID and client secret, then <Key>Save</Key>. The button appears on the sign-in page.</li>
+              <li>Choose who may sign in (<Key>Allowed groups</Key>), who becomes admin (<Key>Admin groups</Key>) and whether new people get an account automatically.</li>
+            </Steps>
+            Fields set by <code className="font-mono text-gray-200">OIDC_…</code> variables on the server are locked here. Keep the password
+            form until you have signed in as an admin through your provider. <Key>Hide password sign-in</Key> only takes effect after that,
+            and <code className="font-mono text-gray-200">LOCAL_LOGIN=true</code> on the server always brings the form back if you get locked out.
           </Q>
         </AdminOnly>
       </div>

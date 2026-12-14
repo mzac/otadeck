@@ -36,10 +36,11 @@ import { TwoFactorPanel } from '../components/TwoFactor'
 import { ExternalAppsSection } from '../components/ExternalApps'
 import { copyText } from '../components/Updates'
 import { UpdatesSection } from '../components/Updates'
+import { SignInSection } from '../components/SignIn'
 
 const QUALITY_LABEL: Record<Quality, string> = { low: 'Low · 360p', medium: 'Medium · 540p', high: 'High · 720p' }
 
-type SectionId = 'account' | 'playback' | 'appearance' | 'apps' | 'updates' | 'backup' | 'device' | 'streams' | 'users'
+type SectionId = 'account' | 'playback' | 'appearance' | 'apps' | 'updates' | 'backup' | 'device' | 'streams' | 'users' | 'signin'
 
 interface MenuItem {
   id: SectionId
@@ -65,6 +66,7 @@ const MENU: MenuItem[] = [
   { id: 'device', group: 'admin', label: 'HDHomeRun', description: 'Tuner, channels, signal', icon: Tv, permission: 'admin', render: () => <DeviceSection /> },
   { id: 'streams', group: 'admin', label: 'My streams', adminLabel: 'Active streams', description: 'What is playing right now', icon: Activity, permission: 'streams', render: () => <StreamsSection /> },
   { id: 'users', group: 'admin', label: 'Users', description: 'Accounts and roles', icon: Users, permission: 'admin', render: () => <UsersSection /> },
+  { id: 'signin', group: 'admin', label: 'Sign-in', description: 'Single sign-on with your provider', icon: KeyRound, permission: 'admin', render: () => <SignInSection /> },
 ]
 
 /** md+ (768 px): left menu. Below: list → one section per page. */

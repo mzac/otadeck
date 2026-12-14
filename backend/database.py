@@ -71,8 +71,22 @@ def _m3_two_factor(conn) -> None:
             conn.exec_driver_sql(f"ALTER TABLE users ADD COLUMN {name} {ddl}")
 
 
+def _m4_oidc_identities(conn) -> None:
+    """oidc_identities (single sign-on: provider account -> user)."""
+    conn.exec_driver_sql(
+        "CREATE TABLE IF NOT EXISTS oidc_identities ("
+        "id INTEGER NOT NULL PRIMARY KEY, "
+        "issuer VARCHAR(512) NOT NULL, "
+        "subject VARCHAR(256) NOT NULL, "
+        "user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE, "
+        "created_at DATETIME NOT NULL DEFAULT (CURRENT_TIMESTAMP), "
+        "CONSTRAINT uq_oidc_issuer_subject UNIQUE (issuer, subject))"
+    )
+    conn.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_oidc_identities_user_id ON oidc_identities (user_id)")
+
+
 # Ordered; migration N is MIGRATIONS[N - 1]. Append only, never reorder. Each must be idempotent.
-MIGRATIONS = [_m1_playlist_key, _m2_device_list, _m3_two_factor]
+MIGRATIONS = [_m1_playlist_key, _m2_device_list, _m3_two_factor, _m4_oidc_identities]
 LATEST_SCHEMA = len(MIGRATIONS)
 KEEP_BACKUPS = 5
 

@@ -42,6 +42,7 @@ class Principal:
     permissions: frozenset[str] = field(default_factory=frozenset)
     guest_id: str | None = None  # a real guest session (no account)
     ip: str = ""  # client address of a guest session (shown to admins)
+    sso: bool = False  # the session was started with single sign-on (the provider did the second factor)
 
     @property
     def is_guest_session(self) -> bool:
@@ -63,11 +64,11 @@ class Principal:
         return permission in self.permissions
 
 
-def principal_for(user: User, view_as: str | None = None) -> Principal:
+def principal_for(user: User, view_as: str | None = None, sso: bool = False) -> Principal:
     role = view_as or user.role
     kind = "guest" if role == "guest" else "user"
     return Principal(
-        kind=kind, role=role, user=user, view_as=view_as, permissions=ROLE_PERMISSIONS.get(role, frozenset())
+        kind=kind, role=role, user=user, view_as=view_as, permissions=ROLE_PERMISSIONS.get(role, frozenset()), sso=sso
     )
 
 

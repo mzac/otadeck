@@ -12,7 +12,10 @@ Errors are `{"detail": "message"}` with a meaningful HTTP status.
 | Method | Path | Who | Description |
 |---|---|---|---|
 | POST | `/api/auth/login` | anyone | `{username, password}` → sets cookie, returns `{user}`. 401 bad credentials, 403 disabled, 429 throttled |
-| GET | `/api/auth/setup` | anyone | `{default_login: {username, password} \| null, guest_access}`: the first-run default login, until it's changed, and whether to show "Watch as guest" |
+| GET | `/api/auth/setup` | anyone | `{default_login: {username, password} \| null, guest_access, sso: {label, hide_password} \| null}`: the first-run default login, until it's changed, whether to show "Watch as guest", and the single sign-on button (null when not set up) |
+| GET | `/api/auth/oidc/login` | anyone | Single sign-on: redirect to the provider (`?ch=` keeps a channel). Failures redirect to `/login?sso_error=...` |
+| GET | `/api/auth/oidc/callback` | anyone | The provider's return address: validates, signs in (session cookie) and redirects to `/` |
+| GET, PUT | `/api/settings/oidc` | admin | Single sign-on settings with `locked` fields and the `redirect_uri`; the client secret is write-only (`client_secret_set`) |
 | POST | `/api/auth/guest` | anyone | Start a guest session (cookie, 12 h, no account); returns `{user}` with `kind: "guest"`, `id: null`. 403 when guest access is off, 429 after 10 per IP per hour |
 | POST | `/api/auth/logout` | anyone | Clears the cookie |
 | GET | `/api/auth/me` | signed in | `{id, username, kind, role, real_role, is_admin, view_as, permissions, must_change_password, favorites}`. `role`, `is_admin` and `permissions` are the effective ones (see View as) |

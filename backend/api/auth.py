@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend import twofactor
+from backend import oidc, twofactor
 from backend.auth import (
     needs_two_factor_setup,
     password_version,
@@ -89,7 +89,9 @@ def load_preferences(user: User) -> dict:
     return prefs if isinstance(prefs, dict) else {}
 
 
-def user_out(user: User, view_as: str | None = None, two_factor_setup_required: bool = False) -> dict:
+def user_out(
+    user: User, view_as: str | None = None, two_factor_setup_required: bool = False, sso: bool = False
+) -> dict:
     """The signed-in account as the UI sees it. `role`, `is_admin` and `permissions` are the *effective*
     ones (what the server enforces right now); `real_role` is the account's own role."""
     p = principal_for(user, view_as)
@@ -105,6 +107,7 @@ def user_out(user: User, view_as: str | None = None, two_factor_setup_required: 
         "permissions": sorted(p.permissions),
         "must_change_password": user.must_change_password,
         "two_factor": user.totp_enabled,
+        "sso": sso,
         # An admin must set up two-factor before using the app (the "Require two-factor for admins" setting).
         "two_factor_setup_required": two_factor_setup_required,
         "favorites": prefs.get("favorites", []) if p.can(FAVORITES) else [],
@@ -114,7 +117,7 @@ def user_out(user: User, view_as: str | None = None, two_factor_setup_required: 
 def principal_out(principal: Principal) -> dict:
     """/me for any principal: a guest session has no account, just a name and its permissions."""
     if principal.user is not None:
-        return user_out(principal.user, principal.view_as)
+        return user_out(principal.user, principal.view_as, sso=principal.sso)
     return {
         "id": None,
         "username": "Guest",
@@ -126,6 +129,7 @@ def principal_out(principal: Principal) -> dict:
         "permissions": sorted(principal.permissions),
         "must_change_password": False,
         "two_factor": False,
+        "sso": False,
         "two_factor_setup_required": False,
         "favorites": [],
     }
@@ -209,13 +213,18 @@ async def setup_hint(db: AsyncSession = Depends(get_db)):
     admin picks a new password. Never reveals ADMIN_PASSWORD.
     """
     guest_access = (await guest_state(db))[0]
+    sso = await oidc.public_info(db)
     row = await db.get(Setting, DEFAULT_LOGIN_KEY)
     if row is None or not row.value:
-        return {"default_login": None, "guest_access": guest_access}
+        return {"default_login": None, "guest_access": guest_access, "sso": sso}
     user = (await db.execute(select(User).where(User.username == row.value))).scalar_one_or_none()
     if user is None or not user.must_change_password:
-        return {"default_login": None, "guest_access": guest_access}
-    return {"default_login": {"username": user.username, "password": DEFAULT_PASSWORD}, "guest_access": guest_access}
+        return {"default_login": None, "guest_access": guest_access, "sso": sso}
+    return {
+        "default_login": {"username": user.username, "password": DEFAULT_PASSWORD},
+        "guest_access": guest_access,
+        "sso": sso,
+    }
 
 
 async def clear_default_login(db: AsyncSession, user: User) -> None:
@@ -243,18 +252,18 @@ async def start_view_as(body: ViewAsRequest, response: Response, principal: Prin
     until /view-as/exit. Streams started meanwhile are real streams of the admin's account."""
     if body.role not in VIEW_AS_ROLES:
         raise HTTPException(status_code=422, detail="role must be 'viewer' or 'guest'")
-    set_auth_cookie(response, create_access_token(principal.user, body.role))
+    set_auth_cookie(response, create_access_token(principal.user, body.role, sso=principal.sso))
     logger.info("audit: %s started viewing as %s", principal.username, body.role)
-    return user_out(principal.user, body.role)
+    return user_out(principal.user, body.role, sso=principal.sso)
 
 
 @router.post("/view-as/exit")
 async def exit_view_as(response: Response, principal: Principal = Depends(require_permission())):
     """Back to the admin's own session, no new sign-in needed."""
     if principal.view_as:
-        set_auth_cookie(response, create_access_token(principal.user))
+        set_auth_cookie(response, create_access_token(principal.user, sso=principal.sso))
         logger.info("audit: %s stopped viewing as %s", principal.username, principal.view_as)
-        return user_out(principal.user)
+        return user_out(principal.user, sso=principal.sso)
     return principal_out(principal)
 
 
@@ -272,7 +281,8 @@ async def change_password(
     user.must_change_password = False
     await clear_default_login(db, user)
     await db.commit()
-    set_auth_cookie(response, create_access_token(user, principal.view_as))  # other sessions are signed out
+    # other sessions are signed out
+    set_auth_cookie(response, create_access_token(user, principal.view_as, sso=principal.sso))
     return {"ok": True}
 
 
@@ -287,4 +297,4 @@ async def save_preferences(
     prefs.update(body.model_dump(exclude_unset=True))
     user.preferences = json.dumps(prefs)
     await db.commit()
-    return user_out(user, principal.view_as)
+    return user_out(user, principal.view_as, sso=principal.sso)

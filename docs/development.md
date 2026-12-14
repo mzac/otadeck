@@ -52,6 +52,21 @@ The backend tests don't need ffmpeg or a tuner: `tests/fake_ffmpeg.sh` stands in
 for ffmpeg (it writes a playlist and sleeps), and the HDHomeRun is mocked with
 `httpx.MockTransport`.
 
+### Single sign-on test provider
+
+`tools/fake-oidc/` is a tiny OpenID Connect issuer for developing and testing sign-in (discovery, a generated RSA key at `/jwks`, an authorize page where you pick the test user and groups, a token endpoint that checks PKCE). Never expose it: anyone can sign in as anybody. Test users: `alice` (groups `tv-admins`, `tv-users`), `bob` (`tv-users`), `carol` (`guests`); the groups box overrides them.
+
+```bash
+cd tools/fake-oidc && uvicorn fake_oidc:app --host 127.0.0.1 --port 5601   # issuer http://127.0.0.1:5601
+# app: OIDC_ISSUER=http://127.0.0.1:5601 OIDC_CLIENT_ID=tunerdeck-test OIDC_CLIENT_SECRET=test-secret \
+#      OIDC_BUTTON_LABEL="Test SSO" OIDC_AUTO_CREATE=true OIDC_ADMIN_GROUPS=tv-admins \
+#      OIDC_ALLOWED_GROUPS=tv-admins,tv-users PUBLIC_URL=http://127.0.0.1:8501 uvicorn backend.main:app --port 8501
+python tools/check_sso.py --url http://127.0.0.1:8501    # Playwright: alice -> admin, bob -> viewer, carol refused
+```
+
+`tests/test_oidc.py` runs the whole flow in process against `fake_oidc.create_app()` (its `app.state.knobs` make it
+send a wrong audience, expired token, bad nonce or a token signed with another key).
+
 ### End-to-end + screenshots
 
 `tools/screenshots.py` drives a real Chromium against a running instance. It

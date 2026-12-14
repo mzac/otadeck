@@ -79,6 +79,43 @@ signing each other out. Changing the key signs everyone out, as before.
 | `LOG_LEVEL` | `INFO` | `DEBUG` also logs ffmpeg's messages per stream |
 | `TZ` | UTC | Container time zone (log timestamps only; the guide uses the browser's time zone) |
 
+## Single sign-on (OpenID Connect)
+
+Optional. Let people sign in with Authentik, Keycloak, Authelia, Pocket ID, Google, Microsoft Entra or any other OpenID Connect provider. Set the variables below, or fill in **Settings → Sign-in** (admins). A field set by a variable is locked in the UI. The client secret is write-only: it is never shown again.
+
+Register this **redirect URI** at your provider (Settings → Sign-in shows the exact value): `PUBLIC_URL` + `/api/auth/oidc/callback`, for example `https://tv.example.com/api/auth/oidc/callback`. Without `PUBLIC_URL` it is built from the address of the request (behind a proxy, set `TRUSTED_PROXIES` so the https address is believed). TunerDeck uses the authorization code flow with PKCE (S256) and checks the ID token's signature (RS256/ES256 and similar, from the provider's published keys), issuer, audience, expiry and nonce.
+
+| Variable | Default | Description |
+|---|---|---|
+| `OIDC_ISSUER` | — | Issuer URL of the provider; `/.well-known/openid-configuration` must be reachable from the TunerDeck server |
+| `OIDC_CLIENT_ID` | — | Client ID registered for TunerDeck |
+| `OIDC_CLIENT_SECRET` | — | Client secret (confidential client) |
+| `OIDC_SCOPES` | `openid profile email groups` | Scopes to request (`openid` is always added). Google has no `groups` scope: use `openid profile email` |
+| `OIDC_BUTTON_LABEL` | `SSO` | The sign-in page shows "Sign in with *label*" |
+| `OIDC_AUTO_CREATE` | `false` | Create an account at a person's first sign-in. Off: they are told to ask an admin |
+| `OIDC_DEFAULT_ROLE` | `viewer` | Role of new accounts, and of everyone not in an admin group |
+| `OIDC_ADMIN_GROUPS` | — | Comma-separated groups whose members are admins. Checked at every sign-in; others get the default role. The last active admin is never demoted. Empty: roles are only changed in Users, and a manually promoted admin stays admin |
+| `OIDC_ALLOWED_GROUPS` | — | Comma-separated groups; only their members may sign in. Empty: everyone the provider lets in |
+| `OIDC_USERNAME_CLAIM` | `preferred_username` | Claim used as the username (made unique if taken). A dotted name reads a nested claim |
+| `OIDC_GROUPS_CLAIM` | `groups` | Claim that lists the groups (a list, or a space/comma separated string; dotted names allowed, e.g. `realm_access.roles`) |
+| `LOCAL_LOGIN` | `false` | `true` always shows the password form on the sign-in page, even if an admin chose to hide it (break-glass) |
+
+Two more switches live only in Settings → Sign-in: **Link existing users by username** (off: a first sign-in never takes over an existing account) and **Hide password sign-in** (takes effect only while at least one active admin has signed in with the provider, so you can't lock yourself out; the password API stays available and `LOCAL_LOGIN=true` shows the form again).
+
+Accounts: each provider account (issuer + subject) is linked to one TunerDeck user. Auto-created users have a random local password nobody knows, so they sign in with the provider only. Disabled users can't sign in. A single-sign-on session skips TunerDeck's own two-factor step and the "Require two-factor for admins" gate: the provider is responsible for that.
+
+### Provider examples
+
+Always: redirect URI as above, confidential client, scopes `openid profile email` plus a groups claim.
+
+- **Authentik**: create an OAuth2/OpenID provider (client type Confidential, redirect URI strict match) and an application. Issuer: `https://authentik.example.com/application/o/<application-slug>/` (the trailing slash matters). Groups arrive in the `groups` claim with the default `profile` scope mapping.
+- **Keycloak**: client with *Client authentication* on and *Standard flow* only; issuer `https://keycloak.example.com/realms/<realm>`. Add a *Group Membership* mapper (token claim name `groups`, full path off, add to ID token), or use `OIDC_GROUPS_CLAIM=realm_access.roles` for realm roles.
+- **Authelia**: add a client under `identity_providers.oidc.clients` with `client_secret` (hashed), `authorization_policy`, `redirect_uris` and scopes `openid profile email groups`; issuer is your Authelia address, e.g. `https://auth.example.com`. Authelia sends `preferred_username` and `groups`.
+- **Pocket ID**: create an OIDC client, copy its ID and secret, issuer is your Pocket ID address. Turn on *Restrict access to user groups* if you want, and use `OIDC_USERNAME_CLAIM=preferred_username` (the default) and `groups`.
+- **Google**: create an OAuth client of type *Web application* in Google Cloud Console; issuer `https://accounts.google.com`; `OIDC_SCOPES=openid profile email`. Google has no groups, so leave the group variables empty and use `OIDC_USERNAME_CLAIM=email` (or `name`); keep **Create accounts automatically** off unless any Google account may join, and add users by hand with *Link existing users by username* (username = their email address).
+
+TunerDeck reads the provider's documents with httpx and caches them for an hour. A wrong issuer, client ID or secret shows a clear message on the sign-in page.
+
 ## Two-factor sign-in
 
 Two-factor (TOTP) is configured in the UI, not by environment variables: users turn it on in Settings → Account; admins can switch on **Require two-factor for admins** in Settings → Users (stored in the database). TOTP secrets are encrypted with a key derived from the instance secret (`JWT_SECRET`, or the generated `DATA_DIR/.jwt_secret`), so **keep that secret with your backups**: if it changes, stored secrets can't be decrypted and users must be reset (`python -m backend.cli reset-2fa <user>`). Lockout recovery: that CLI command, or an admin's **Reset 2FA** in Settings → Users.

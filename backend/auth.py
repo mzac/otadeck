@@ -59,7 +59,7 @@ def password_version(hashed_password: str) -> str:
     return hashlib.sha256(hashed_password.encode()).hexdigest()[:16]
 
 
-def create_access_token(user: User, view_as: str | None = None) -> str:
+def create_access_token(user: User, view_as: str | None = None, sso: bool = False) -> str:
     payload: dict[str, Any] = {
         "sub": user.username,
         "pv": password_version(user.hashed_password),
@@ -67,6 +67,8 @@ def create_access_token(user: User, view_as: str | None = None) -> str:
     }
     if view_as:
         payload["view_as"] = view_as
+    if sso:
+        payload["sso"] = True  # signed in through the single sign-on provider
     return jwt.encode(payload, config.JWT_SECRET, algorithm=JWT_ALGORITHM)
 
 
@@ -256,15 +258,15 @@ async def get_principal(request: Request, db: AsyncSession = Depends(get_db)) ->
     if claims.get("kind") not in (None, "user"):
         raise _unauthorized()
     user, view_as = await _resolve_user(claims, db)
-    return principal_for(user, view_as)
+    return principal_for(user, view_as, sso=claims.get("sso") is True)
 
 
 async def needs_two_factor_setup(db: AsyncSession, principal: Principal) -> bool:
     """True for an admin without two-factor while "Require two-factor for admins" is on (not while viewing as
     someone else; guests never). Such an admin can only reach the pages that set it up."""
     user = principal.user
-    if user is None or principal.view_as or not user.is_admin or user.totp_enabled:
-        return False
+    if user is None or principal.view_as or principal.sso or not user.is_admin or user.totp_enabled:
+        return False  # (an SSO session: the provider is responsible for the second factor)
     return await require_2fa_for_admins(db)
 
 
