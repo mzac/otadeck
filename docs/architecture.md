@@ -132,11 +132,12 @@ picks its own distance from the live edge. Instead every player aims at the same
 - `TARGET_LATENCY_SECONDS = 3 × SEGMENT_SECONDS + 1` (7 s) is decided by the server and the same for everybody; no messages
   between viewers are needed.
 - `frontend/src/lib/liveSync.ts` runs every 500 ms: error = playhead timecode (`hls.playingDate`, or Safari's
-  `getStartDate() + currentTime`) minus (server now − target). Under 40 ms: normal speed. Up to 2 s: `playbackRate`
-  1 ± min(5 %, error / 4), pitch preserved. The first alignment after joining snaps by seeking when over 300 ms off, later only over 2 s.
-  A channel nobody was watching has less video than the shared delay, so hls.js players stay on "tuning" until the
-  oldest segment is due (`startHoldMs`) and then start in sync, instead of starting ahead and jumping back over seconds
-  already seen. It stays idle while paused or time-shifted (a user pause latches until **Go live**, which rejoins the shared position)
+  `getStartDate() + currentTime`) minus (server now − target). Under 40 ms: normal speed. Otherwise `playbackRate`
+  1 ± min(5 %, error / 4), pitch preserved. It seeks only **forward**, when more than 2 s behind (over 300 ms for the first
+  alignment after joining), and **never backward**. A channel nobody was watching has less video than the shared delay, so
+  its first tile starts at once, closer to live than the target, and only slows down (down to 0.95×) until the target
+  catches up: it eases into sync over up to ~2 minutes, with no repeated video or sound. Viewers who join later meet the
+  shared timeline (they start at or behind it and are already in sync). It stays idle while paused or time-shifted (a user pause latches until **Go live**, which rejoins the shared position)
   and when the stream has no timecodes. hls.js's own catch-up is off (`liveSyncDuration` = target, `maxLiveSyncPlaybackRate` 1).
 - Gear → Stats shows a *Sync* row (`±35 ms`, or `off (paused)`). There is no setting.
 

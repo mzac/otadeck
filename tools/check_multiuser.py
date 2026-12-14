@@ -1,7 +1,7 @@
 """Browser check: several people at once (needs Playwright + Chromium or Firefox, fake tuner, guest access on).
 
 An admin, a viewer and a guest (phone size) watch one channel in three browser contexts:
-- a channel nobody was watching starts without jumping back (synced playback holds until the shared delay)
+- a channel nobody was watching starts within 6 s and never jumps back (currentTime never decreases; it eases into sync)
 - one tuner, "3 watching", and the three pictures within 150 ms of each other
 - the guest can't open a second channel (+ disabled, API 429)
 - the viewer gets 403 from admin endpoints and never sees the Users page
@@ -26,11 +26,11 @@ from screenshots import login, wait_playing  # noqa: E402
 VIEWER, VIEWER_PW = "mu-viewer", "mu-viewer-pass-1"
 CHANNEL, NAME = "5.1", "NEWS 5"
 
-# Records any backward jump of a <video> (a seek over what was already shown) in window.__jumps.
+# Records any decrease of a <video>'s currentTime (a seek over what was already shown) in window.__jumps.
 JUMPS = """
 window.__jumps = [];
 setInterval(() => document.querySelectorAll('video').forEach(v => {
-  if (v.__lt != null && v.__src === v.currentSrc && !v.seeking && v.currentTime < v.__lt - 0.5)
+  if (v.__lt != null && v.__src === v.currentSrc && !v.seeking && v.currentTime < v.__lt - 0.05)
     window.__jumps.push([+v.__lt.toFixed(2), +v.currentTime.toFixed(2)]);
   v.__lt = v.currentTime; v.__src = v.currentSrc;
 }), 250);
@@ -91,7 +91,11 @@ def main() -> None:
 
         # 1. Fresh start, then the others join the same channel.
         a.locator(f"[data-testid=channel-card][data-channel='{CHANNEL}'] button").first.click()
+        t0 = time.time()
         wait_playing(a, 1)
+        ttff = time.time() - t0
+        assert ttff < 6, f"first picture of a fresh channel took {ttff:.1f}s"
+        print(f"time to first frame (fresh channel): {ttff:.1f}s")
         for pg in (v, g):
             pg.locator(f"[data-testid=channel-card][data-channel='{CHANNEL}'] button").first.click()
         wait_playing(v, 1)
@@ -101,8 +105,15 @@ def main() -> None:
         wait_for(a, "[...document.querySelectorAll('[data-testid=live-badge]')].some(b => b.textContent.includes('3'))", "3 watching")
         print("same channel: 1 tuner, 3 watching")
 
-        # 2. Synced: the three pictures within 150 ms.
-        time.sleep(12)
+        # 2. Synced: a fresh channel starts ahead of the shared delay and eases in (up to ~2 min), then the three
+        # pictures are within 150 ms. Never a seek back on the way.
+        t1 = time.time()
+        wait_for(a, "(() => { const e = (window.__tdSync[0] || {}).errorMs; return e != null && Math.abs(e) < 150 })()",
+                 "the first tile to ease into sync", timeout=150)
+        print(f"eased into sync after {time.time() - t1:.0f}s")
+        wait_for(v, "(() => { const e = (window.__tdSync[0] || {}).errorMs; return e != null && Math.abs(e) < 150 })()", "viewer in sync", 30)
+        wait_for(g, "(() => { const e = (window.__tdSync[0] || {}).errorMs; return e != null && Math.abs(e) < 150 })()", "guest in sync", 30)
+        time.sleep(2)
         spreads = []
         for _ in range(5):
             lags = [pg.evaluate("window.__tdSyncLive(0)")["lagMs"] for pg in (a, v, g)]
@@ -112,7 +123,7 @@ def main() -> None:
         print("sync spread ms:", [round(x) for x in spreads])
         jumps = [pg.evaluate("window.__jumps") for pg in (a, v, g)]
         assert not any(jumps), f"picture jumped back: {jumps}"
-        print("no backward jumps (fresh start held until in sync)")
+        print("currentTime never decreased (no backward jumps)")
 
         # 3. Guest: one channel at a time.
         g.get_by_role("button", name="Channels").first.click()

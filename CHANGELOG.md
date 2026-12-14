@@ -97,7 +97,7 @@ All notable changes are documented here. This project follows [Semantic Versioni
 - Transcoded M3U streams retry once without audio if ffmpeg fails on the audio of a channel with no codec hint.
 - `TRUSTED_PROXIES` is the only thing deciding whether `X-Forwarded-For` is believed, also under bare `uvicorn` (which used to trust 127.0.0.1).
 - Stopping a stream no longer logs "Task was destroyed but it is pending!".
-- Synced playback: starting a channel nobody was watching no longer plays a few seconds and then jumps back and repeats them. The tile stays on "tuning" until the stream is old enough for the shared delay, then starts in sync.
+- Synced playback: a channel nobody was watching starts at once and eases into sync over up to ~2 minutes (slowing down to 0.95× while it is ahead of the shared delay) instead of waiting or jumping back and repeating video and sound. The sync never seeks backward; viewers who join later meet the shared timeline.
 - When an admin stops someone's stream (Active streams → Stop, or Stop channel), that viewer's tile now says "An admin stopped this stream." within about 2 seconds, instead of freezing for ~10 s on "playing" and then showing "Stream stopped", and it no longer restarts by itself when a hidden tab comes back. Any tile whose stream is gone stops at once, and the buffered seconds no longer keep playing behind the error.
 
 - Joining a channel while its source was closing could fail with "This channel is no longer streaming".

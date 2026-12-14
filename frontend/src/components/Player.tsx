@@ -9,7 +9,7 @@ import { ChannelLogo } from './ChannelLogo'
 import { CaptionOverlay } from './CaptionOverlay'
 import { ignoreKey } from '../lib/keys'
 import { canHover, toGain, VOLUME_STEP, volumeSupported } from '../lib/volume'
-import { startHoldMs, targetLatency, useLiveSync } from '../lib/liveSync'
+import { targetLatency, useLiveSync } from '../lib/liveSync'
 import { FragSample, StatsOverlay } from './StatsOverlay'
 import { withBase } from '../base'
 import { useAuth } from '../store/auth'
@@ -206,7 +206,6 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
     let sid: string | null = null
     let hls: Hls | null = null
     let sourceTimer: number | undefined
-    let holdTimer: number | undefined
 
     setSource(null)
     setStreamId(undefined)
@@ -299,7 +298,8 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
           // Start near the live edge, but never auto-skip forward: after a
           // pause we resume where the viewer left off (the server keeps ~60 s).
           hls = new Hls({
-            // Every viewer plays the same distance behind the server clock (lib/liveSync.ts nudges the speed).
+            // Every viewer aims at the same distance behind the server clock (lib/liveSync.ts nudges the speed and
+            // never seeks back). hls.js itself must not chase the live edge: no catch-up speed-up, no latency seeks.
             liveSyncDuration: targetLatency(),
             maxLiveSyncPlaybackRate: 1,
             manifestLoadingTimeOut: 35_000, // server waits up to 30 s (tuner retries)
@@ -342,15 +342,6 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
             list.push({ t: now, bytes: data.frag.stats.total })
             while (list.length && now - list[0].t > 30_000) list.shift()
           })
-          // A channel nobody was watching has less video than the shared delay. Stay on "tuning" until its oldest
-          // frame is due, so the picture starts in sync instead of jumping back (and repeating) a few seconds later.
-          video.autoplay = false // play() below starts it, after the hold
-          hls.once(Hls.Events.LEVEL_LOADED, (_e, data) => {
-            const wait = startHoldMs(data.details.fragments[0]?.programDateTime ?? null)
-            const go = () => { if (!cancelled) video.play().catch(() => { /* autoplay blocked: the play overlay handles it */ }) }
-            if (wait > 0) holdTimer = window.setTimeout(go, wait)
-            else go()
-          })
           setUsingHls(true)
           hls.loadSource(withBase(s.playlist))
           hls.attachMedia(video)
@@ -373,7 +364,6 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
     return () => {
       cancelled = true
       window.clearInterval(sourceTimer)
-      window.clearTimeout(holdTimer)
       video.removeEventListener('playing', onPlaying)
       hls?.destroy()
       hlsRef.current = null

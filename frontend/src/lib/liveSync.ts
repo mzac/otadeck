@@ -5,8 +5,11 @@ import { api } from '../api'
 /**
  * Synced playback: every viewer of a channel aims at the same wall-clock moment, "server now minus the shared
  * target latency". Segments carry EXT-X-PROGRAM-DATE-TIME from the server clock; this controller measures
- * (playhead PDT - target) twice a second and nudges playbackRate (max ±5%) to close the gap, or seeks if it is
- * more than 2 s off. No messages between viewers: the shared clock does the work.
+ * (playhead PDT - target) twice a second and nudges playbackRate (max ±5%) to close the gap. It seeks FORWARD when
+ * more than 2 s behind, but never backward: a viewer ahead of the target (a channel nobody was watching has less
+ * video than the shared delay, so it starts closer to live) only slows down until the target catches up, which
+ * takes up to ~2 minutes. Seeking back would repeat video and sound already seen. No messages between viewers: the
+ * shared clock does the work.
  */
 
 const DEFAULT_TARGET_S = 7 // = 3 × SEGMENT_SECONDS + 1 on the server; /api/time overrides it
@@ -59,17 +62,6 @@ export function startClock(): void {
   clockStarted = true
   void measureClock()
   window.setInterval(() => void measureClock(), RECHECK_MS)
-}
-
-/**
- * How long to wait before starting playback whose oldest frame was stamped `oldestPdtMs` (server clock). A channel
- * that just started has less video than the shared delay; starting at once would put this viewer ahead of the shared
- * position, and the controller could only fix that later by jumping back over seconds already seen. 0 = start now.
- */
-export function startHoldMs(oldestPdtMs: number | null): number {
-  if (oldestPdtMs == null || !Number.isFinite(oldestPdtMs) || !clockOk) return 0
-  const wait = oldestPdtMs - (Date.now() + offsetMs - targetS * 1000)
-  return wait > JOIN_SNAP_MS ? Math.min(wait, targetS * 1000) : 0
 }
 
 /** Seconds behind the server clock every viewer plays at. The server decides it; the default matches. */
@@ -164,7 +156,7 @@ export function useLiveSync({ videoRef, hlsRef, userPaused, index }: Opts): Live
       const abs = Math.abs(err)
       const limit = joined ? SEEK_OVER_MS : JOIN_SNAP_MS
       joined = true
-      if (abs > limit) {
+      if (err < 0 && abs > limit) {
         if (Date.now() - lastSeek.current > SEEK_COOLDOWN_MS) {
           lastSeek.current = Date.now()
           const to = v.currentTime - err / 1000
@@ -173,7 +165,7 @@ export function useLiveSync({ videoRef, hlsRef, userPaused, index }: Opts): Live
         }
         setRate(1)
       } else if (abs < DEAD_ZONE_MS) setRate(1)
-      else setRate(1 - Math.sign(err) * Math.min(MAX_NUDGE, abs / 1000 / 4))
+      else setRate(1 - Math.sign(err) * Math.min(MAX_NUDGE, abs / 1000 / 4)) // ahead: slow down; behind: speed up
       info.current = { errorMs: err, rate: info.current.rate, offsetMs, idle: null }
     }
     if (testHooks) {
@@ -206,6 +198,7 @@ export function useLiveSync({ videoRef, hlsRef, userPaused, index }: Opts): Live
         const v = videoRef.current
         const err = measure.current()
         if (!v || err == null) return false
+        if (err >= 0) return true // already at or ahead of the shared position: the controller eases back, never seeks back
         lastSeek.current = Date.now()
         const s = v.seekable
         const to = v.currentTime - err / 1000
