@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { ArrowUpCircle, Eye, CalendarDays, CircleHelp, Moon, MonitorPlay, Settings, Sun } from 'lucide-react'
 import { useTheme } from '../store/theme'
+import { startEvents } from '../lib/events'
 import { useTv } from '../store/tv'
 import { useAuth } from '../store/auth'
 import { ChangePasswordModal } from './ChangePasswordModal'
@@ -54,10 +55,14 @@ export function Layout() {
 
   // Leaving Watch stops its players (frees tuners); re-count once they've stopped.
   useEffect(() => {
+    // The event stream normally does this; the poll is only the fallback while it is down.
     const once = window.setTimeout(refreshStreams, 1500)
-    const every = window.setInterval(refreshStreams, 15_000)
+    const every = window.setInterval(() => { if (!useTv.getState().sseConnected) refreshStreams() }, 15_000)
     return () => { window.clearTimeout(once); window.clearInterval(every) }
   }, [pathname, refreshStreams])
+
+  // Live updates: tuner counter, LIVE badges and dimming follow other people's streams without polling.
+  useEffect(() => startEvents(), [])
 
   return (
     <div className="h-[100dvh] flex flex-col">

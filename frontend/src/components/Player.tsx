@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Hls from 'hls.js'
-import { AlertCircle, Loader2, Maximize, Pause, Play, RotateCw, Volume2, VolumeX, X, Captions, Info } from 'lucide-react'
+import { AlertCircle, Loader2, Maximize, Pause, Play, RotateCw, Volume2, VolumeX, X, Captions, Settings, GripVertical } from 'lucide-react'
 import { api, ApiError, GuideChannel, Quality, SourceInfo } from '../api'
-import { CaptionMode } from '../store/watch'
+import { CaptionMode, useWatch } from '../store/watch'
+import { AudioTrackInfo, captionLabels, langName, preferredTrack } from '../lib/lang'
 import { currentProgram, fmtTime, nextProgram, isAppleMobile, progress } from '../lib/time'
 import { ChannelLogo } from './ChannelLogo'
 import { CaptionOverlay } from './CaptionOverlay'
@@ -10,6 +11,11 @@ import { ignoreKey } from '../lib/keys'
 import { FragSample, StatsOverlay } from './StatsOverlay'
 import { useRetro, useRetroFx } from '../store/theme'
 import { RetroEffect, retroFilter, retroVars } from './RetroEffect'
+import { CaptionTrackInfo, TileMenu } from './TileMenu'
+
+// Safari's AudioTrackList (not in the DOM typings).
+type NativeAudioList = EventTarget & { length: number; [i: number]: { label: string; language: string; enabled: boolean } }
+type NativeAudioVideo = HTMLVideoElement & { audioTracks?: NativeAudioList }
 
 // Streams this tab owns — stopped with sendBeacon if the tab is closed so
 // tuners are freed immediately instead of after the idle timeout.
@@ -51,7 +57,24 @@ interface Props {
   channel: string
   channelName: string
   guide?: GuideChannel
+  /** Quality this tile streams at (its own choice, else the device preference). */
   quality?: Quality
+  /** The tile's own choice, if any. */
+  qualityOverride?: Quality
+  defaultQuality?: Quality
+  index: number
+  count: number
+  onQuality: (q: Quality | null) => void
+  onMove: (to: number) => void
+  tileKey?: string
+  /** Visual position (CSS order): tiles stay mounted in a fixed DOM order so moving never restarts a video. */
+  order?: number
+  /** Extra classes (multi-view fullscreen layouts). */
+  className?: string
+  /** This tile is being dragged / is the current drop target. */
+  dragging?: boolean
+  dropTarget?: boolean
+  onDragStart?: (e: React.PointerEvent) => void
   captions: CaptionMode
   audible: boolean
   /** This is the selected tile: it answers keyboard shortcuts. */
@@ -69,7 +92,7 @@ interface Props {
 let sessionOwner: object | null = null
 const sessionClaimants = new Set<() => void>()
 
-export function Player({ channel, channelName, guide, quality, captions, audible, selected, soundOn, compact, onSelect, onUnmute, onMuteToggle, onClose }: Props) {
+export function Player({ channel, channelName, guide, quality, qualityOverride, index, count, onQuality, onMove, tileKey, order, className, dragging, dropTarget, onDragStart, captions, audible, selected, soundOn, compact, onSelect, onUnmute, onMuteToggle, onClose }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const retro = useRetro((s) => s.retro)
   const fx = useRetroFx((s) => s.values)
@@ -86,11 +109,17 @@ export function Player({ channel, channelName, guide, quality, captions, audible
   const [paused, setPaused] = useState(false)
   const [behind, setBehind] = useState(0)
   const [source, setSource] = useState<SourceInfo | null>(null)
-  const [deviceId, setDeviceId] = useState<string | undefined>()
+  const [streamId, setStreamId] = useState<string | undefined>()
   // Codec the server can't decode (ATSC 3.0 AC-4): the picture plays, without sound.
   const [noAudio, setNoAudio] = useState<string | null>(null)
   // Quality actually served when the server's transcoders were full and it joined another one.
   const [servedQuality, setServedQuality] = useState<string | null>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
+  // Second audio (SAP): the tracks the stream offers and the one playing; only shown with 2 or more.
+  const [audioTracks, setAudioTracks] = useState<AudioTrackInfo[]>([])
+  const [audioTrack, setAudioTrack] = useState<string | null>(null)
+  const gearRef = useRef<HTMLButtonElement>(null)
+  const [streamQuality, setStreamQuality] = useState<string | null>(null)
   const [stats, setStats] = useState(false) // per tile, off by default, not persisted
   const frags = useRef<FragSample[]>([])
   const [usingHls, setUsingHls] = useState(false)
@@ -143,11 +172,14 @@ export function Player({ channel, channelName, guide, quality, captions, audible
     let sid: string | null = null
     let hls: Hls | null = null
     let sourceTimer: number | undefined
-
+    
     setSource(null)
-    setDeviceId(undefined)
+    setStreamId(undefined)
+    setAudioTracks([])
+    setAudioTrack(null)
     setNoAudio(null)
     setServedQuality(null)
+    setStreamQuality(null)
     setUsingHls(false)
     frags.current = []
     setStatus('starting')
@@ -202,7 +234,8 @@ export function Player({ channel, channelName, guide, quality, captions, audible
         // Learn the source format (480i/1080i/…); poll only until it is known.
         if (s.audio_unsupported) setNoAudio(s.audio_unsupported)
         if (s.requested_quality) setServedQuality(s.quality)
-        setDeviceId(s.device?.id)
+        setStreamQuality(s.quality)
+        setStreamId(s.id)
         if (s.source) setSource(s.source)
         else {
           let tries = 0
@@ -241,6 +274,22 @@ export function Player({ channel, channelName, guide, quality, captions, audible
             if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls?.recoverMediaError()
             else fail('Stream stopped')
           })
+          // Audio renditions (SAP): list them, start on the preferred language, follow switches.
+          const syncAudio = () => {
+            if (!hls) return
+            setAudioTracks(hls.audioTracks.map((t) => ({ id: String(t.id), label: t.name, lang: t.lang ?? '' })))
+            setAudioTrack(hls.audioTrack >= 0 ? String(hls.audioTrack) : null)
+          }
+          let pickedAudio = false
+          hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => {
+            if (hls && !pickedAudio && hls.audioTracks.length > 1) {
+              pickedAudio = true
+              const want = preferredTrack(hls.audioTracks.map((t) => ({ lang: t.lang ?? '' })), useWatch.getState().audioLang)
+              if (want >= 0) hls.audioTrack = hls.audioTracks[want].id
+            }
+            syncAudio()
+          })
+          hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, syncAudio)
           hls.on(Hls.Events.FRAG_LOADED, (_e, data) => {
             const now = performance.now()
             const list = frags.current
@@ -280,10 +329,51 @@ export function Player({ channel, channelName, guide, quality, captions, audible
     }
   }, [channel, quality, attempt])
 
+  // Safari/iOS (native HLS): the same list and switch, through video.audioTracks.
+  useEffect(() => {
+    const v = videoRef.current as NativeAudioVideo | null
+    const list = v?.audioTracks
+    if (!v || !list || usingHls) return
+    let picked = false
+    const scan = () => {
+      if (list.length < 2) { setAudioTracks([]); return }
+      const tracks = Array.from({ length: list.length }, (_, i) => ({ id: String(i), label: list[i].label || langName(list[i].language) || `Audio ${i + 1}`, lang: list[i].language }))
+      if (!picked) {
+        picked = true
+        const want = preferredTrack(tracks, useWatch.getState().audioLang)
+        if (want >= 0) for (let i = 0; i < list.length; i++) list[i].enabled = i === want
+      }
+      setAudioTracks((old) => (JSON.stringify(old) === JSON.stringify(tracks) ? old : tracks))
+      const on = Array.from({ length: list.length }, (_, i) => i).find((i) => list[i].enabled)
+      setAudioTrack(on === undefined ? null : String(on))
+    }
+    scan()
+    list.addEventListener('addtrack', scan)
+    list.addEventListener('removetrack', scan)
+    list.addEventListener('change', scan)
+    return () => {
+      list.removeEventListener('addtrack', scan)
+      list.removeEventListener('removetrack', scan)
+      list.removeEventListener('change', scan)
+    }
+  }, [attempt, channel, usingHls])
+
+  const pickAudio = (id: string) => {
+    const hls = hlsRef.current
+    if (hls) {
+      hls.audioTrack = Number(id) // instant: only the audio rendition changes, the video keeps playing
+      return
+    }
+    const list = (videoRef.current as NativeAudioVideo | null)?.audioTracks
+    if (list) for (let i = 0; i < list.length; i++) list[i].enabled = String(i) === id
+  }
+
   // ── Closed captions ───────────────────────────────────────────────────────
   // null = follow the Settings preference; true/false = this tile's CC button.
   const [ccOverride, setCcOverride] = useState<boolean | null>(null)
   const [ccHint, setCcHint] = useState(false)
+  const [ccTracks, setCcTracks] = useState<CaptionTrackInfo[]>([])
+  const [ccTrack, setCcTrack] = useState<string | null>(null)
   const isMuted = !(audible && soundOn)
   const ccOn = ccOverride ?? (captions === 'on' || (captions === 'muted' && isMuted))
 
@@ -304,6 +394,25 @@ export function Player({ channel, channelName, guide, quality, captions, audible
     v.textTracks.addEventListener('addtrack', apply)
     return () => v.textTracks.removeEventListener('addtrack', apply)
   }, [ccOn, nativeFullscreen, attempt, channel])
+
+  // The caption tracks the stream offers (CC1, CC3…), for the gear menu.
+  useEffect(() => {
+    const v = videoRef.current
+    if (!v) return
+    const scan = () => {
+      const caps = Array.from(v.textTracks).filter((t) => t.kind === 'captions' || t.kind === 'subtitles')
+      const names = captionLabels(caps)
+      const list = caps.map((t, i) => ({ id: t.id || t.label || String(i), label: names[i] }))
+      setCcTracks((old) => (JSON.stringify(old) === JSON.stringify(list) ? old : list))
+    }
+    scan()
+    v.textTracks.addEventListener('addtrack', scan)
+    v.textTracks.addEventListener('removetrack', scan)
+    return () => {
+      v.textTracks.removeEventListener('addtrack', scan)
+      v.textTracks.removeEventListener('removetrack', scan)
+    }
+  }, [attempt, channel])
 
   useEffect(() => {
     const v = videoRef.current
@@ -372,6 +481,27 @@ export function Player({ channel, channelName, guide, quality, captions, audible
       window.clearInterval(id)
     }
   }, [])
+
+  // Moving a tile re-inserts its <video> in the page, which pauses it: carry on unless the viewer paused.
+  const lastIndex = useRef(index)
+  useEffect(() => {
+    if (lastIndex.current === index) return
+    lastIndex.current = index
+    const v = videoRef.current
+    const id = window.setTimeout(() => { if (v && v.paused && !userPaused.current) v.play().catch(() => {}) }, 50)
+    return () => window.clearTimeout(id)
+  }, [index])
+
+  // After the gear menu closes, focus returns to the gear (also after a mouse click, where the browser gave it nowhere).
+  const wasOpen = useRef(false)
+  useEffect(() => {
+    if (menuOpen) wasOpen.current = true
+    else if (wasOpen.current) {
+      wasOpen.current = false
+      const a = document.activeElement
+      if (!a || a === document.body) gearRef.current?.focus()
+    }
+  }, [menuOpen])
 
   // While paused, ping the server so the idle reaper keeps the session. Skipped
   // when the page is hidden, so a locked phone is still reaped.
@@ -495,7 +625,7 @@ export function Player({ channel, channelName, guide, quality, captions, audible
         onSelect()
         if (!soundOn) onUnmute()
       } else onMuteToggle()
-    } else if (k === 'f' || k === 'F') fullscreen()
+    } else if ((k === 'f' || k === 'F') && !e.shiftKey) fullscreen()
     else if (k === 'c' || k === 'C') setCcOverride(!ccOn)
     else if (k === 'i' || k === 'I') setStats((v) => !v)
     else return
@@ -512,7 +642,7 @@ export function Player({ channel, channelName, guide, quality, captions, audible
   const prog = currentProgram(guide)
   const next = compact ? undefined : nextProgram(guide)
   const muted = isMuted
-  const show = controls || focusIn || status !== 'playing' || paused
+  const show = controls || focusIn || menuOpen || status !== 'playing' || paused
   const tileState = status === 'starting' ? 'tuning' : status === 'error' ? 'error' : paused ? 'paused' : 'playing'
   const isBehind = paused || behind > BEHIND_THRESHOLD
 
@@ -522,8 +652,13 @@ export function Player({ channel, channelName, guide, quality, captions, audible
       tabIndex={0}
       role="group"
       aria-label={`${channel} ${channelName}, ${tileState}`}
-      className={`relative bg-black overflow-hidden rounded-lg aspect-video ring-2 transition-shadow focus-visible:outline-none focus-visible:ring-accent ${
-        audible && compact ? 'ring-accent' : 'ring-transparent'
+      data-tile-key={tileKey}
+      data-drop-target={dropTarget ? 'true' : undefined}
+      style={order === undefined ? undefined : { order }}
+      className={`relative bg-black overflow-hidden rounded-lg ring-2 transition-shadow focus-visible:outline-none focus-visible:ring-accent ${
+        className ?? 'aspect-video'
+      } ${dropTarget ? 'ring-accent ring-offset-2 ring-offset-surface-1' : audible && compact ? 'ring-accent' : 'ring-transparent'} ${
+        dragging ? 'opacity-60' : ''
       }`}
       onFocus={(e) => setFocusIn((e.target as HTMLElement).matches(":focus-visible"))}
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusIn(false) }}
@@ -550,7 +685,7 @@ export function Player({ channel, channelName, guide, quality, captions, audible
         </div>
         {retro && <RetroEffect channel={channel} fx={fx} compact={compact} muted={muted} />}
       </div>
-      <CaptionOverlay videoRef={videoRef} boxRef={boxRef} enabled={ccOn && status === 'playing'} lifted={show} />
+      <CaptionOverlay videoRef={videoRef} boxRef={boxRef} enabled={ccOn && status === 'playing'} lifted={show} track={ccTrack} />
 
       {status === 'starting' && (
         <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-white/80 text-sm">
@@ -582,11 +717,25 @@ export function Player({ channel, channelName, guide, quality, captions, audible
 
       {/* Top bar: channel + now playing */}
       <div
-        className={`absolute inset-x-0 top-0 p-2 sm:p-3 bg-gradient-to-b from-black/80 to-transparent text-white transition-opacity duration-300 pointer-events-none ${
+        className={`absolute inset-x-0 top-0 p-2 pr-14 sm:p-3 sm:pr-14 bg-gradient-to-b from-black/80 to-transparent text-white transition-opacity duration-300 pointer-events-none ${
           show ? 'opacity-100' : 'opacity-0'
         }`}
       >
         <div className="flex items-center gap-2 min-w-0">
+          {count > 1 && onDragStart && (
+            <button
+              type="button"
+              data-testid="tile-drag-handle"
+              aria-label={`Drag to rearrange ${channel} ${channelName}`.trim()}
+              title="Drag onto another tile to swap"
+              onPointerDown={onDragStart}
+              onClick={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
+              className="hidden sm:inline-flex shrink-0 -ml-1 p-0.5 rounded cursor-grab active:cursor-grabbing text-white/70 hover:text-white pointer-events-auto touch-none"
+            >
+              <GripVertical className="w-4 h-4" aria-hidden />
+            </button>
+          )}
           <ChannelLogo src={guide?.ImageURL} size="sm" />
           <span className="font-mono text-xs text-white/70">{channel}</span>
           <span className="text-sm font-semibold truncate">{channelName}</span>
@@ -641,6 +790,19 @@ export function Player({ channel, channelName, guide, quality, captions, audible
         )}
       </div>
 
+      {/* Stop: top-right, with the other controls (always shown on touch screens) */}
+      <button
+        title={`Stop ${channelName || channel}`}
+        aria-label={`Stop ${channelName || channel}`}
+        data-testid="stop-tile"
+        className={`absolute right-2 top-2 z-10 w-10 h-10 inline-flex items-center justify-center rounded-full bg-black/50 text-white hover:bg-black/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent transition-opacity duration-300 ${
+          show ? 'opacity-100' : 'opacity-0 pointer-events-none [@media(pointer:coarse)]:opacity-100 [@media(pointer:coarse)]:pointer-events-auto'
+        }`}
+        onClick={(e) => { e.stopPropagation(); onClose() }}
+      >
+        <X className="w-5 h-5" />
+      </button>
+
       {/* Big unmute prompt — autoplay rules start everything muted */}
       {/* Paused: big play button */}
       {status === 'playing' && paused && (
@@ -663,13 +825,38 @@ export function Player({ channel, channelName, guide, quality, captions, audible
       )}
 
       {stats && status === 'playing' && (
-        <StatsOverlay channel={channel} device={deviceId} videoRef={videoRef} frags={frags} hasHls={usingHls} source={source} quality={quality} behind={behind} />
+        <StatsOverlay channel={channel} streamId={streamId} videoRef={videoRef} frags={frags} hasHls={usingHls} source={source} quality={quality} behind={behind} />
       )}
 
       {ccHint && (
         <div className="absolute left-1/2 bottom-14 -translate-x-1/2 px-3 py-1.5 rounded-full bg-black/80 text-white text-xs pointer-events-none" role="status">
           No captions on this channel
         </div>
+      )}
+
+      {menuOpen && (
+        <TileMenu
+          label={`${channel} ${channelName}`.trim()}
+          anchorRef={gearRef}
+          container={boxRef.current}
+          onClose={() => setMenuOpen(false)}
+          quality={qualityOverride}
+          actualQuality={streamQuality}
+          onQuality={(q) => onQuality(q ?? null)}
+          ccOn={ccOn}
+          onCc={(on) => setCcOverride(on)}
+          ccTracks={ccTracks}
+          ccTrack={ccTrack}
+          onCcTrack={setCcTrack}
+          audioTracks={audioTracks}
+          audioTrack={audioTrack}
+          onAudioTrack={pickAudio}
+          stats={stats}
+          onStats={setStats}
+          index={index}
+          count={count}
+          onMove={onMove}
+        />
       )}
 
       {/* Bottom controls */}
@@ -703,9 +890,6 @@ export function Player({ channel, channelName, guide, quality, captions, audible
         {compact && audible && soundOn && !noAudio && (
           <span className="hidden sm:inline mr-1 text-[10px] uppercase tracking-wide font-semibold text-accent">Audio</span>
         )}
-        <CtrlButton label="Stats" pressed={stats} onClick={() => setStats(!stats)}>
-          <Info className="w-5 h-5" />
-        </CtrlButton>
         <CtrlButton label="Captions" pressed={ccOn} onClick={() => setCcOverride(!ccOn)}>
           <Captions className="w-5 h-5" />
         </CtrlButton>
@@ -726,7 +910,17 @@ export function Player({ channel, channelName, guide, quality, captions, audible
           </CtrlButton>
         )}
         <CtrlButton label="Fullscreen" onClick={fullscreen}><Maximize className="w-5 h-5" /></CtrlButton>
-        <CtrlButton label="Stop" onClick={onClose}><X className="w-5 h-5" /></CtrlButton>
+        <button
+          ref={gearRef}
+          title="Settings"
+          aria-label="Settings"
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          className={`w-10 h-10 inline-flex items-center justify-center rounded-full text-white hover:bg-white/15 active:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${menuOpen ? 'bg-white/25' : ''}`}
+          onClick={(e) => { e.stopPropagation(); setMenuOpen((o) => !o) }}
+        >
+          <Settings className="w-5 h-5" />
+        </button>
       </div>
     </div>
   )

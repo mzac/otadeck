@@ -8,6 +8,7 @@ Emulates the parts of the HDHomeRun HTTP API TunerDeck uses:
     GET  /status.json          tuner status (reflects active streams)
     POST /lineup.post          pretend channel scan
     GET  /auto/v<channel>      live MPEG-TS (MPEG-2 video + AC-3 audio, like ATSC 1.0)
+                               4.1: a second audio program (English + French) to try the Audio menu
                                8.1 / 8.2: like ATSC 3.0 — HEVC video + an AC-4 audio stream that ffmpeg
                                can identify but not decode (both 1080p; 8.2 is 10-bit)
     GET  /api/guide            SiliconDust-style guide JSON (point GUIDE_URL here)
@@ -223,6 +224,7 @@ def _ffmpeg_cmd(number: str, name: str, source: str, tone: int) -> list[str]:
         vf.append(
             f"drawtext=fontfile={FONT}:text='%{{pts\\:hms}}':x=(w-tw)/2:y=(h/2)+70:fontsize=40:fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=12"
         )
+    sap = number == "4.1"  # second audio program: English + French, like a broadcast with SAP
     return [
         ffmpeg,
         "-hide_banner",
@@ -239,6 +241,23 @@ def _ffmpeg_cmd(number: str, name: str, source: str, tone: int) -> list[str]:
         "lavfi",
         "-i",
         f"sine=frequency={tone}:sample_rate=48000",
+        *(["-re", "-f", "lavfi", "-i", f"sine=frequency={tone * 2}:sample_rate=48000"] if sap else []),
+        *(
+            [
+                "-map",
+                "0:v",
+                "-map",
+                "1:a",
+                "-map",
+                "2:a",
+                "-metadata:s:a:0",
+                "language=eng",
+                "-metadata:s:a:1",
+                "language=fre",
+            ]
+            if sap
+            else []
+        ),
         "-vf",
         ",".join(vf + ["format=yuv420p"]) if vf else "format=yuv420p",
         "-c:v",
@@ -334,7 +353,13 @@ def _ac4_packet(pts: int, counter: int) -> bytes:
     payload = b"\xac\x40\x00\x60" + bytes(range(96))
     p = pts & 0x1FFFFFFFF
     pts_bytes = bytes(
-        [0x21 | ((p >> 29) & 0x0E), (p >> 22) & 0xFF, 0x01 | ((p >> 14) & 0xFE), (p >> 7) & 0xFF, 0x01 | ((p << 1) & 0xFE)]
+        [
+            0x21 | ((p >> 29) & 0x0E),
+            (p >> 22) & 0xFF,
+            0x01 | ((p >> 14) & 0xFE),
+            (p >> 7) & 0xFF,
+            0x01 | ((p << 1) & 0xFE),
+        ]
     )
     pes = b"\x00\x00\x01\xbd" + (3 + 5 + len(payload)).to_bytes(2, "big") + b"\x84\x80\x05" + pts_bytes + payload
     stuffing = 184 - len(pes) - 1
@@ -393,7 +418,9 @@ async def stream(number: str):
     _active[free] = number
     atsc3 = number in ATSC3
     proc = await asyncio.create_subprocess_exec(
-        *(_atsc3_cmd(*ch) if atsc3 else _ffmpeg_cmd(*ch)), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL
+        *(_atsc3_cmd(*ch) if atsc3 else _ffmpeg_cmd(*ch)),
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL,
     )
     rewriter = _Atsc3Rewriter() if atsc3 else None
 

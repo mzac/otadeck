@@ -78,7 +78,7 @@ const TOPICS: Topic[] = [
     id: 'watch',
     title: 'Watching TV',
     icon: MonitorPlay,
-    keywords: 'play tile multi four 4 grid sound audio mute unmute pause resume live go live stop fullscreen quality data theme dark light retro crt tv appearance',
+    keywords: 'watching viewers live badge dimmed busy play tile multi four 4 grid sound audio mute unmute pause resume live go live stop fullscreen theater shift rearrange drag swap quality data gear settings menu stats nerds move reorder theme dark light retro crt tv appearance',
     body: (
       <div className="space-y-4">
         <Q q="Change channel">Tap another channel in the list. It replaces the highlighted tile.</Q>
@@ -99,19 +99,54 @@ const TOPICS: Topic[] = [
           A red <Key>● LIVE</Key> means you're watching live. When you're behind, it turns into <Key>Go live · -20s</Key>; tap
           it to jump to the live picture.
         </Q>
+        <Q q="See what others are watching">
+          Channels someone is watching show a red <Key>● 2 watching</Key> in the channel list and the guide, and the tuner counter in the
+          header updates by itself, no reload needed. Anyone can join a channel that is already playing without using another tuner.
+          When every tuner is busy, the other channels fade out: only channels already playing can be watched until someone stops.
+          You only ever see how many are watching, never who.
+        </Q>
         <Q q="Stop">
-          Tap ✕ on a tile to stop it and free the tuner for someone else. With several tiles open, <Key>Stop all</Key> closes
+          Tap the ✕ in the top-right corner of a tile to stop it and free the tuner for someone else. With several tiles open, <Key>Stop all</Key> closes
           them all. Leaving the Watch page also stops your streams; they start again when you come back.
           Reloading the page brings your tiles back, while opening TunerDeck in a new tab or another day starts with an empty
           screen, so nothing grabs a tuner until you pick a channel.
+        </Q>
+        <Q q="Quality, captions, stats and moving tiles (the gear)">
+          Tap <Key>⚙</Key> at the bottom right of a tile to open its menu: <i>Quality</i> (for this tile only; its stream
+          restarts, the other tiles keep playing), <i>Captions</i> (off, on, or a specific caption track when the channel
+          has several), <i>Stats for nerds</i> (a small overlay with the stream details; press <Key>i</Key>) and, with two or
+          more tiles, <i>Move</i> to put the tile left, right or at a position. On a phone the menu opens from the bottom of
+          the screen. Press <Key>Esc</Key> or tap outside it to close it.
         </Q>
         <Q q="Captions (subtitles)">
           Tap the <Key>CC</Key> button on a tile (or press <Key>c</Key>) to show the channel's captions, big and at the bottom
           of the picture. To choose when they appear automatically, use{' '}
           <Link className="text-accent hover:underline" to="/settings/playback">Settings → Playback</Link> → <i>Closed captions</i>.
+          To change how they look (size, colour, edge, background and font, with a live preview), use{' '}
+          <Link className="text-accent hover:underline" to="/settings/playback">Settings → Playback</Link> → <i>Caption style</i>.
+          It is remembered on this device only. When an iPhone plays a tile in its own full-screen player, iOS draws the
+          captions itself with your system style: change it in iOS <i>Settings → Accessibility → Subtitles &amp; Captioning</i>.
           If you turn captions on and the channel has none, TunerDeck tells you. Not every show has captions.
         </Q>
-        <Q q="Fullscreen">Double-click the picture, or tap ⛶.</Q>
+        <Q q="Second audio (SAP)">
+          Some channels broadcast a second audio program, such as Spanish or French, or a narrated "audio description". When a
+          channel has one, the tile's <Key>⚙</Key> menu shows an <i>Audio</i> row; pick a track and it switches at once without
+          restarting the picture. To start on your language automatically, set{' '}
+          <Link className="text-accent hover:underline" to="/settings/playback">Settings → Playback</Link> →{' '}
+          <i>Preferred audio language</i> (it only applies to channels that have that language). Channels with a single audio
+          track show no Audio row. In an external player, add <code>&amp;audio=spa</code> to a transcoded playlist link; the
+          original-quality link keeps every track for your player to choose from.
+        </Q>
+        <Q q="Rearrange tiles">
+          On a computer, drag the grip at the top left of a tile onto another tile to swap them (the target lights up).
+          On a phone, open the tile's ⚙ menu and choose <i>Move</i>. Pictures keep playing while you move them.
+        </Q>
+        <Q q="Fullscreen">
+          Double-click the picture, or tap ⛶, for one tile. To fill the screen with all your tiles press <i>Full screen</i>{' '}
+          above them, or <Key>Shift</Key>+<Key>F</Key>: two tiles sit side by side (stacked on a tall screen), three show one
+          large and two small, four make a 2×2 grid. Esc or <i>Exit</i> goes back. iPhone can't take a whole grid
+          fullscreen, so it opens a full-window view with the same layouts.
+        </Q>
         <Q q="Dark, light or match my device">
           <Link className="text-accent hover:underline" to="/settings/appearance">Settings → Appearance</Link> → <i>Theme</i>.
           <Key>Match device</Key> switches between light and dark by itself when your phone or computer does (for example at
@@ -449,6 +484,10 @@ const TOPICS: Topic[] = [
         <Q q="“All tuners are in use”">
           Every tuner is busy, maybe with a TV, the HDHomeRun app or another program. Stop a stream (✕) and try again. Admins
           can see what each tuner is doing in Settings → HDHomeRun.
+        </Q>
+        <Q q="“…is only on … and all its tuners are in use”">
+          That channel is only on an HDHomeRun whose tuners TunerDeck is already using for other channels. Stop one of those
+          streams (✕) and try again.
         </Q>
         <Q q="“…can't be reached right now”">
           That channel is only on an HDHomeRun that is switched off or off the network. Other channels still work. It comes back

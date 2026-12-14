@@ -10,30 +10,34 @@ import { useNow } from '../lib/useNow'
 import { currentProgram, fmtTime, nextProgram, progress } from '../lib/time'
 import { channelStyle } from '../lib/channelColor'
 import { ChannelLogo } from './ChannelLogo'
+import { LiveBadge } from './LiveBadge'
+import { dimProps, LiveInfo, useLive } from '../lib/live'
 import { RecentChips } from './RecentChips'
 
 interface CardProps {
   c: Channel
   g: GuideChannel | undefined
   now: number
+  info: LiveInfo
   fav: boolean
   canFavorite: boolean
   onTune: (num: string) => void
   onToggleFav: (num: string) => void
 }
 
-const Card = memo(function Card({ c, g, now, fav, canFavorite, onTune, onToggleFav }: CardProps) {
+const Card = memo(function Card({ c, g, now, info, fav, canFavorite, onTune, onToggleFav }: CardProps) {
+  const dim = dimProps(info)
   const prog = currentProgram(g, now)
   const next = prog ? nextProgram(g, now) : undefined
   return (
-    <li data-testid="channel-card" data-channel={c.GuideNumber} className="relative ch-tint" style={{ ...channelStyle(c.GuideNumber), contentVisibility: 'auto', containIntrinsicSize: 'auto 96px' }}>
+    <li data-testid="channel-card" data-channel={c.GuideNumber} data-live-dimmed={info.dimmed || undefined} title={dim.title} aria-description={dim['aria-description']} className={`relative ch-tint ${dim.className}`} style={{ ...channelStyle(c.GuideNumber), contentVisibility: 'auto', containIntrinsicSize: 'auto 96px' }}>
       <button
         className="ch-card w-full h-24 flex items-center gap-3 p-3 pr-10 text-left rounded-lg border border-surface-4 bg-surface-2 hover:bg-surface-3 hover:border-accent/50 disabled:opacity-50 disabled:hover:bg-surface-2 disabled:hover:border-surface-4 transition-colors"
         onClick={() => onTune(c.GuideNumber)}
         disabled={!!c.DRM}
         title={c.DRM ? 'Copy-protected channel' : `Watch ${c.GuideName}`}
       >
-        {/* Top-left corner is reserved for the LIVE badge (lane 3). */}
+        <LiveBadge info={info} className="absolute top-1.5 left-3" />
         <ChannelLogo src={g?.ImageURL} size="lg" name={c.GuideName} />
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-1.5">
@@ -68,13 +72,17 @@ const Card = memo(function Card({ c, g, now, fav, canFavorite, onTune, onToggleF
       )}
     </li>
   )
-})
+}, (a, b) =>
+  a.c === b.c && a.g === b.g && a.now === b.now && a.fav === b.fav && a.canFavorite === b.canFavorite &&
+  a.onTune === b.onTune && a.onToggleFav === b.onToggleFav &&
+  a.info.watching === b.info.watching && a.info.dimmed === b.info.dimmed)
 
 /** "What's on now": one box per channel, shown by Watch when nothing is playing. */
 export function ChannelGrid({ hideToolbar = false }: { hideToolbar?: boolean }) {
   const now = useNow(30_000)
   const { q, setQ, list, favOnly, setFavOnly, favorites, toggleFav, canFavorite, guideMap, total } = useChannelFilter(now)
   const tune = useWatch((s) => s.tune)
+  const live = useLive()
   const loading = useTv((s) => s.loading)
   const guideUnavailable = useTv((s) => s.guideUnavailable)
   const isAdmin = useAuth((s) => !!s.user?.is_admin)
@@ -119,7 +127,7 @@ export function ChannelGrid({ hideToolbar = false }: { hideToolbar?: boolean }) 
     body = (
       <ul className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(260px,1fr))]">
         {list.map((c) => (
-          <Card key={c.GuideNumber} c={c} g={guideMap.get(c.GuideNumber)} now={now} fav={favorites.has(c.GuideNumber)} canFavorite={canFavorite} onTune={tune} onToggleFav={onToggle} />
+          <Card key={c.GuideNumber} c={c} g={guideMap.get(c.GuideNumber)} now={now} info={live(c.GuideNumber)} fav={favorites.has(c.GuideNumber)} canFavorite={canFavorite} onTune={tune} onToggleFav={onToggle} />
         ))}
       </ul>
     )

@@ -1051,3 +1051,113 @@ async def test_cancelled_watch_loop_leaves_no_pending_cut_task(tmp_path):
     ]
     assert leftover == []
     await m.shutdown()
+
+
+# ── second audio (SAP) ───────────────────────────────────────────────────────
+
+from backend.hdhomerun.streams import audio_track_label, label_master, plan_audio  # noqa: E402
+
+TWO_AUDIO = [
+    "Stream #0:0[0x31]: Video: mpeg2video (Main), yuv420p(tv, top first), 1920x1080 [SAR 1:1 DAR 16:9], 29.97 fps",
+    "Stream #0:1[0x34](eng): Audio: ac3, 48000 Hz, 5.1(side), fltp, 384 kb/s",
+    "Stream #0:2[0x35](fre): Audio: ac3, 48000 Hz, stereo, fltp, 192 kb/s",
+    "Stream #0:3[0x36](spa): Audio: ac4, 48000 Hz, stereo, fltp (visual impaired)",
+]
+
+
+def _parse_lines(lines):
+    info = None
+    for ln in lines:
+        info = parse_source_line(ln, info) or info
+    return info
+
+
+def test_parse_collects_audio_tracks_with_language():
+    info = _parse_lines(TWO_AUDIO)
+    assert info["audio_codec"] == "ac3" and info["height"] == 1080
+    assert [(t["index"], t["codec"], t["lang"], t["descriptive"]) for t in info["audio_tracks"]] == [
+        (0, "ac3", "eng", False),
+        (1, "ac3", "fre", False),
+        (2, "ac4", "spa", True),
+    ]
+    assert [t["index"] for t in plan_audio(info)] == [0, 1]  # AC-4 is skipped
+
+
+def test_hls_cmd_maps_every_audio_track_as_renditions(tmp_path: Path):
+    plan = plan_audio(_parse_lines(TWO_AUDIO))
+    cmd = build_ffmpeg_cmd("ffmpeg", tmp_path, "low", audio_plan=plan)
+    maps = [cmd[i + 1] for i, a in enumerate(cmd) if a == "-map"]
+    assert maps == ["0:v:0", "0:a:0?", "0:a:1?"]
+    vmap = cmd[cmd.index("-var_stream_map") + 1]
+    assert (
+        vmap
+        == "v:0,agroup:aud,ccgroup:cc,name:index a:0,agroup:aud,name:a0,language:eng,default:yes a:1,agroup:aud,name:a1,language:fre"
+    )
+    assert cmd[cmd.index("-hls_segment_filename") + 1].endswith("seg_%v_%05d.ts")
+    # one track keeps today's muxed layout
+    one = build_ffmpeg_cmd("ffmpeg", tmp_path, "low", audio_plan=plan[:1])
+    assert one[one.index("-var_stream_map") + 1].startswith("v:0,a:0,")
+    assert one[one.index("-hls_segment_filename") + 1].endswith("seg_%05d.ts")
+    # video-only (AC-4) still wins over any plan
+    assert "agroup" not in " ".join(build_ffmpeg_cmd("ffmpeg", tmp_path, "low", audio=False, audio_plan=plan))
+
+
+def test_direct_cmd_picks_audio_language():
+    cmd = build_ffmpeg_cmd("ffmpeg", None, "low", output="mpegts", audio_lang="fre")
+    maps = [cmd[i + 1] for i, a in enumerate(cmd) if a == "-map"]
+    assert maps[:3] == ["0:v:0", "0:a:m:language:fre?", "0:a:m:language:fra?"] and maps[-1] == "0:a:0?"
+    assert [cmd[i + 1] for i, a in enumerate(cmd) if a == "-map"] == maps
+    plain = build_ffmpeg_cmd("ffmpeg", None, "low", output="mpegts")
+    assert [plain[i + 1] for i, a in enumerate(plain) if a == "-map"] == ["0:v:0", "0:a:0?"]
+
+
+def test_label_master_names_tracks():
+    master = (
+        '#EXTM3U\n#EXT-X-MEDIA:TYPE=CLOSED-CAPTIONS,GROUP-ID="cc",NAME="CC1",LANGUAGE="en",INSTREAM-ID="CC1"\n'
+        '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="group_aud",NAME="audio_1",DEFAULT=YES,LANGUAGE="eng",URI="a0.m3u8"\n'
+        '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="group_aud",NAME="audio_2",DEFAULT=NO,LANGUAGE="fre",URI="a1.m3u8"\n'
+        '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="group_aud",NAME="audio_3",DEFAULT=NO,LANGUAGE="spa",URI="a2.m3u8"\n'
+    )
+    plan = [
+        {"index": 0, "lang": "eng", "descriptive": False},
+        {"index": 1, "lang": "fre", "descriptive": False},
+        {"index": 2, "lang": "spa", "descriptive": True},
+    ]
+    out = label_master(master, plan)
+    assert 'NAME="English",DEFAULT=YES,LANGUAGE="en"' in out
+    assert 'NAME="Français",DEFAULT=NO,LANGUAGE="fr"' in out
+    assert (
+        'NAME="Audio description",DEFAULT=NO,LANGUAGE="es",CHARACTERISTICS="public.accessibility.describes-video"'
+        in out
+    )
+    assert 'NAME="English",LANGUAGE="en",INSTREAM-ID="CC1"' in out
+    assert label_master(master).count("audio_") == 3  # no plan: untouched
+    assert audio_track_label({"lang": ""}, 1) == "Audio 2" and audio_track_label({"lang": "xyz"}, 0) == "XYZ"
+
+
+@pytest.mark.parametrize("name", ["a0.m3u8", "a1.m3u8", "seg_index_00004.ts", "seg_a1_00004.ts", "seg_00004.ts"])
+def test_audio_rendition_files_are_served(name):
+    assert is_safe_segment_name(name)
+
+
+@pytest.mark.asyncio
+async def test_encoder_restarts_to_map_all_audio_tracks(tmp_path, monkeypatch):
+    monkeypatch.setenv("FAKE_TWO_AUDIO", "1")
+    m = make_manager(tmp_path, FakeUpstream())
+    v = await m.start(**join_kw("1", "low"))
+    assert await m.wait_for_playlist(v, timeout=8)
+    enc = v.encoder
+    assert [t["lang"] for t in enc.audio_plan] == ["eng", "fre"]
+    master = enc.master_path.read_text()
+    assert master.count("TYPE=AUDIO") == 2
+    await m.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_one_track_channel_is_unchanged(tmp_path):
+    m = make_manager(tmp_path, FakeUpstream())
+    v = await m.start(**join_kw("1", "low"))
+    assert await m.wait_for_playlist(v, timeout=5)
+    assert v.encoder.audio_plan == [] and "TYPE=AUDIO" not in v.encoder.master_path.read_text()
+    assert v.encoder.attempts == 1
+    await m.shutdown()

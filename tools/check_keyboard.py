@@ -72,8 +72,9 @@ def main() -> None:
         page.keyboard.press("c")
         assert page.get_by_role("button", name="Captions").get_attribute("aria-pressed") == "false"
         page.keyboard.press("i")
-        assert page.get_by_role("button", name="Stats").get_attribute("aria-pressed") == "true"
+        wait_for(page, "!!document.querySelector('[data-testid=stats-overlay]')", "i shows stats")
         page.keyboard.press("i")
+        wait_for(page, "!document.querySelector('[data-testid=stats-overlay]')", "i hides stats")
 
         # Channel change with PageDown / PageUp.
         def chan():

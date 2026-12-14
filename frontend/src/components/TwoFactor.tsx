@@ -1,8 +1,9 @@
-import { FormEvent, useEffect, useState } from 'react'
+import { FormEvent, useEffect, useRef, useState } from 'react'
 import { Check, Copy, Download, ShieldCheck } from 'lucide-react'
 import { api, TwoFactorSetup } from '../api'
 import { useAuth } from '../store/auth'
 import { copyText } from './Updates'
+import { useDialog } from '../lib/dialog'
 
 /** Shows the 10 recovery codes once, with copy and download. */
 function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
@@ -155,12 +156,14 @@ export function TwoFactorPanel() {
 /** Blocks the app for an admin who must set up two-factor (the "Require two-factor for admins" setting). */
 export function ForcedTwoFactorSetup() {
   const { user, setUser, logout } = useAuth()
+  const box = useRef<HTMLDivElement>(null)
+  useDialog(box, { lockScroll: true, trap: true })
   return (
     <div className="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-4 overflow-y-auto">
-      <div className="card p-5 w-full max-w-sm space-y-4 max-h-full overflow-y-auto" data-testid="forced-2fa">
+      <div ref={box} role="dialog" aria-modal="true" aria-labelledby="forced-2fa-title" className="card p-5 w-full max-w-sm space-y-4 max-h-full overflow-y-auto" data-testid="forced-2fa">
         <div className="flex items-center gap-2">
           <ShieldCheck className="w-5 h-5 text-accent" />
-          <h2 className="font-semibold">Set up two-factor sign-in</h2>
+          <h2 id="forced-2fa-title" className="font-semibold">Set up two-factor sign-in</h2>
         </div>
         <p className="text-sm text-muted">This server requires admins to use two-factor sign-in. Set it up to continue.</p>
         <TwoFactorSetupFlow onDone={() => user && setUser({ ...user, two_factor: true, two_factor_setup_required: false })} />

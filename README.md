@@ -30,7 +30,7 @@
 - **Guest access.** Optional (admins switch it on in Settings → Users): the sign-in page gets a *Watch as guest* button for visitors who need no account. Guests can watch and set device preferences, but get no playlists, settings or device info, use a limited number of tuners and always leave one free for the family; if a family member needs a tuner, a guest's channel yields.
 - **Two-factor sign-in.** Optional authenticator-app codes (TOTP) for password accounts, with recovery codes; admins can require it for admins and reset it for users. Lost everything? `python -m backend.cli reset-2fa <user>`.
 - **Accounts.** Every viewer signs in. *Admins* manage the tuners and users; *viewers* just watch. Admins can use **View as viewer / guest** to see what others see, and can't lock themselves (or the last admin) out.
-- **Favorites, search, dark/light/match-device theme**, and "Add to Home Screen" on phones. Star channels in the list or the guide; favorites follow your account, while quality, captions and theme are remembered per device.
+- **Favorites, search, dark/light/match-device theme**, and "Add to Home Screen" on phones. Star channels in the list or the guide; favorites follow your account, while quality, captions and theme are remembered per device. Caption size, colour, edge, background and font are adjustable in **Settings → Playback → Caption style** (iPhone full screen uses the system style: iOS Settings → Accessibility → Subtitles & Captioning).
 - **Retro TV mode.** Optional, per device (Settings → Appearance): pictures on an old 4:3 tube screen with scanlines, grain and a green channel number in the corner, like old Sony TVs. Four presets plus per-effect sliders (scanlines, phosphor mask, glow, tube curve, snow, flicker, VHS tracking, vertical and horizontal hold, colour). Pure CSS, no extra CPU.
 
   <img src="docs/images/retro.png" alt="Retro TV mode: 4:3 picture with scanlines and a green channel number" width="600">
@@ -39,6 +39,7 @@
 - **Use it in other apps.** Personal M3U playlists (all channels or favorites), an XMLTV guide and per-channel links for VLC, Kodi, TiviMate, Jellyfin and other IPTV players. Choose original quality (no CPU) or a smaller transcode.
 - **Update notices.** Admins see when a new TunerDeck release or HDHomeRun firmware is out, and can install the firmware from TunerDeck.
 - **Built-in help.** A searchable Help page, laid out like Settings (topic menu on the left, a list of topics on phones), covers everything from first steps to error messages.
+- **Live updates.** Channels someone is watching show a red *N watching* badge in the list and guide, the header tuner counter updates by itself, and when all tuners are busy the other channels fade out. Counts only, never who.
 - **Shares the tuners fairly.** A tuner limit across all devices (by default every tuner you have), and streams nobody is watching stop automatically.
 - **Several HDHomeRuns, one pool.** List more than one device and TunerDeck merges their channels and uses all their tuners, picking the device with the most free tuners and falling back to another when one is busy or switched off.
 - **One small container** for Docker or Kubernetes. Runs as non-root, stores its data in SQLite, and needs no external database.
@@ -75,7 +76,7 @@ your own password, and you're watching. The hint disappears once the password is
 
 ### More than one HDHomeRun?
 
-Add each one under **Settings → HDHomeRun** (**Find devices**, or type its address, then **Add device**), or list them in `HDHOMERUN_HOST`. TunerDeck then treats all their tuners as one pool: one channel list, and each channel you open plays from the device with the most free tuners. The header shows the total (for example `5/8 tuners`), admins see which device each stream uses under **Active streams**, and if one device is unplugged only its channels go away until it is back. Viewers never see device addresses.
+Add each one under **Settings → HDHomeRun** (**Find devices**, or type its address, then **Add device**), or list them in `HDHOMERUN_HOST`. TunerDeck then treats all their tuners as one pool: one channel list, and each channel you open plays from the device with the most free tuners (on a tie, the one with fewer channels, so channels only the other device has stay playable). If every device that carries a channel is fully used by TunerDeck, you get a clear "only on … all its tuners are in use" message right away. The header shows the total (for example `5/8 tuners`), admins see which device each stream uses under **Active streams**, and if one device is unplugged only its channels go away until it is back. Viewers never see device addresses.
 
 <details>
 <summary><b>Docker Compose</b></summary>
@@ -122,9 +123,12 @@ Open http://localhost:8080 (admin / admin).
 | Choose which one you hear | Tap that tile. The highlighted tile has the sound |
 | Pause / resume | ⏸ on the tile. You resume where you paused (up to ~60 s back) |
 | Catch up to live | **Go live** (shown when you're behind; otherwise you'll see a red **LIVE**) |
-| Stop a stream | ✕ on the tile (frees the tuner). **Stop all** when several are open |
+| Stop a stream | ✕ in the tile's top-right corner (frees the tuner). **Stop all** when several are open |
 | Captions | **CC** on the tile (or press **c**); automatic mode in **Settings → Playback** |
-| Fullscreen | Double-click / the ⛶ button |
+| Second audio (SAP) | tile **⚙ → Audio** (shown when the channel has 2+ tracks); default language in **Settings → Playback** |
+| Quality, caption track, stats, move a tile | ⚙ at the tile's bottom right (a bottom sheet on phones). Quality applies to that tile only; **Stats for nerds** is also **i** |
+| Rearrange tiles | Desktop: drag a tile's grip (top left) onto another tile to swap them. Phone: tile **⚙ → Move**. Videos keep playing while moved; the order is remembered until you close the tab |
+| Fullscreen | Double-click / the ⛶ button for one tile. **Full screen** above the tiles (or **Shift+F**) fills the screen with all 2–4 tiles. On iPhone it opens a full-window "theater" view instead; **Exit** or Esc leaves |
 | See what's on later | **Guide** tab. Tap a show for details or to watch |
 | Save data on mobile | **Settings → Playback → Low · 360p** |
 | Favorites | ☆ next to a channel (list or guide); **★ Favorites** filters both |

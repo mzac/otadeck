@@ -15,6 +15,10 @@ interface TvState {
   /** idle tuners according to the device itself (TVs and other apps count as busy); null = unknown */
   tunersFree: number | null
   viewers: number
+  /** channel number -> viewers (all users), kept live by the event stream */
+  channelViewers: Record<string, number>
+  /** true while the live-update stream is connected (polling is then unnecessary) */
+  sseConnected: boolean
   version: VersionInfo | null
   loadVersion: () => Promise<void>
   guideLoadedAt: number
@@ -43,6 +47,8 @@ export const useTv = create<TvState>((set, get) => ({
   activeStreams: 0,
   tunersFree: null,
   viewers: 0,
+  channelViewers: {},
+  sseConnected: false,
   version: null,
 
   guideLoadedAt: 0,
@@ -135,6 +141,7 @@ export const useTv = create<TvState>((set, get) => ({
     try {
       const s = await api.streams()
       set({ streamLimit: s.limit, activeStreams: s.tuners_in_use, tunersFree: s.tuners_free ?? null, viewers: s.viewers })
+      // Per-channel counts only come from the event stream.
     } catch { /* ignore */ }
   },
 }))

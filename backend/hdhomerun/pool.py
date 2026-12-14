@@ -190,7 +190,8 @@ class DevicePool:
         """Devices to try for a new stream of `channel`, best first: [(device id, URL)].
 
         Most free tuners first (as the device itself reports them, minus streams we just started that aren't
-        counted yet), ties by device order. Devices that are down are left out."""
+        counted yet). On a tie the device carrying fewer channels goes first (so channels only the other device
+        has stay playable), then device order. Devices that are down are left out."""
         reserved = reserved or {}
         live = [(did, url) for did, url, ok in channel.get("_sources", []) if ok and url]
 
@@ -203,7 +204,8 @@ class DevicePool:
             return (1 if n is None else n) - reserved.get(did, 0)  # unknown: assume something is free
 
         frees = await asyncio.gather(*(free(did) for did, _ in live))
-        order = sorted((i for i in range(len(live)) if frees[i] is not None), key=lambda i: (-frees[i], i))
+        carried = [len(self._last_lineup.get(did, [])) for did, _ in live]
+        order = sorted((i for i in range(len(live)) if frees[i] is not None), key=lambda i: (-frees[i], carried[i], i))
         return [(live[i][0], str(live[i][1])) for i in order]
 
     # ── tuners, guide ─────────────────────────────────────────────────────────

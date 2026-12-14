@@ -88,6 +88,38 @@ TRANSCODES_BUSY = "The server is busy — try a lower quality or a channel that'
 UNDECODABLE_AUDIO = {"ac4": "AC-4"}
 
 
+_LANG_CODE = re.compile(r"^[a-z]{2,3}$")
+
+
+def _audio_maps(audio: bool, plan: list[dict] | None, lang: str | None) -> list[str]:
+    maps: list[str] = []
+    if not audio:
+        return maps + ["-an"]
+    if plan:
+        for track in plan:
+            maps += ["-map", f"0:a:{track['index']}?"]
+        return maps
+    code = (lang or "").strip().lower()
+    if _LANG_CODE.match(code):
+        for alias in language_aliases(code):
+            maps += ["-map", f"0:a:m:language:{alias}?"]
+    return maps + ["-map", "0:a:0?"]  # also the fallback when the wanted language isn't there
+
+
+def _var_stream_map(audio: bool, plan: list[dict] | None) -> str:
+    if not audio:
+        return "v:0,ccgroup:cc,name:index"
+    if not plan or len(plan) < 2:
+        return "v:0,a:0,ccgroup:cc,name:index"  # one track: muxed with the video, as always
+    parts = ["v:0,agroup:aud,ccgroup:cc,name:index"]
+    for n, track in enumerate(plan):
+        lang = track.get("lang") or ""
+        parts.append(
+            f"a:{n},agroup:aud,name:a{n}" + (f",language:{lang}" if lang else "") + (",default:yes" if n == 0 else "")
+        )
+    return " ".join(parts)
+
+
 def build_ffmpeg_cmd(
     ffmpeg: str,
     out_dir: Path | None,
@@ -96,6 +128,8 @@ def build_ffmpeg_cmd(
     output: str = "hls",
     audio: bool = True,
     threads: int = 2,
+    audio_plan: list[dict] | None = None,
+    audio_lang: str | None = None,
 ) -> list[str]:
     """Build the ffmpeg argv for one encoder. Pure function — unit tested.
 
@@ -103,6 +137,10 @@ def build_ffmpeg_cmd(
 
     output="hls"    → HLS playlist + segments in out_dir (browser player)
     output="mpegts" → one continuous MPEG-TS on stdout (external players)
+
+    audio_plan: the decodable source audio tracks to encode, as {"index": n-th audio stream of the source, "lang": ...};
+    two or more become separate HLS audio renditions. Empty/None = the first audio stream, muxed into the video.
+    audio_lang: (mpegts output) pick the track with this language instead of the first one.
     """
     q = QUALITY_PROFILES.get(quality, QUALITY_PROFILES["medium"])
     bitrate_k = int(q.video_bitrate.rstrip("k"))
@@ -136,7 +174,7 @@ def build_ffmpeg_cmd(
         "pipe:0",
         "-map",
         "0:v:0",
-        *(["-map", "0:a:0?"] if audio else ["-an"]),
+        *_audio_maps(audio, audio_plan, audio_lang),
         "-vf",
         vf,
         "-c:v",
@@ -168,6 +206,7 @@ def build_ffmpeg_cmd(
     if output == "mpegts":
         return encode + ["-f", "mpegts", "-muxdelay", "0", "pipe:1"]
     assert out_dir is not None
+    multi_audio = audio and len(audio_plan or []) > 1
     return encode + [
         "-f",
         "hls",
@@ -180,14 +219,14 @@ def build_ffmpeg_cmd(
         "-hls_segment_type",
         "mpegts",
         "-hls_segment_filename",
-        str(out_dir / "seg_%05d.ts"),
+        str(out_dir / ("seg_%v_%05d.ts" if multi_audio else "seg_%05d.ts")),
         # Master playlist declaring CEA-608 (CC1) so Safari/iOS native HLS offers captions.
         # name:index makes %v expand to "index" → the variant stays index.m3u8.
         "-master_pl_name",
         MASTER_NAME,
         "-var_stream_map",
         # a:0 only when the source has audio; _watch_loop retries with audio=False.
-        "v:0,a:0,ccgroup:cc,name:index" if audio else "v:0,ccgroup:cc,name:index",
+        _var_stream_map(audio, audio_plan),
         "-cc_stream_map",
         "ccgroup:cc,instreamid:CC1,language:en",
         str(out_dir / "%v.m3u8"),
@@ -212,6 +251,7 @@ _LEVEL_TAG = re.compile(r"\[(info|verbose|debug|trace|warning|error|fatal|panic)
 _QUIET_LEVELS = {"info", "verbose", "debug", "trace", "warning"}
 _VIDEO_RE = re.compile(r"Stream #0:\d+.*?: Video: (\w+)(.*)")
 _AUDIO_RE = re.compile(r"Stream #0:\d+.*?: Audio: (\w+)(.*)")
+_STREAM_LANG_RE = re.compile(r"Stream #0:\d+(?:\[[^\]]*\])?\((\w+)\)")
 _SIZE_RE = re.compile(r"[\s,](\d{2,5})x(\d{2,5})[\s,\[]")
 _FPS_RE = re.compile(r"([\d.]+) fps")
 _CHANNELS = {"mono": 1, "stereo": 2, "quad": 4}
@@ -260,6 +300,18 @@ def parse_source_line(line: str, info: dict | None = None) -> dict | None:
         )
         return info
     m = _AUDIO_RE.search(line)
+    if m:
+        lang = _STREAM_LANG_RE.search(line)
+        tracks = list(info.get("audio_tracks", []))
+        tracks.append(
+            {
+                "index": len(tracks),
+                "codec": m.group(1),
+                "lang": lang.group(1).lower() if lang and lang.group(1).lower() != "und" else "",
+                "descriptive": "visual impaired" in m.group(2) or "descriptions" in m.group(2),
+            }
+        )
+        info["audio_tracks"] = tracks
     if m and "audio_codec" not in info:
         layout = re.search(r"Hz,\s*([^,]+)", m.group(2))
         name = layout.group(1).strip() if layout else ""
@@ -273,7 +325,52 @@ def parse_source_line(line: str, info: dict | None = None) -> dict | None:
                 count = int(ch.group(1)) if ch else None
         info.update(audio_codec=m.group(1), audio_channels=count)
         return info
+    if m:
+        return info
     return None
+
+
+# ISO 639-2 (b and t) → ISO 639-1, and the name the player shows. Unknown codes are shown as-is.
+_LANGUAGES = {
+    "en": ("English", ("eng",)),
+    "fr": ("Français", ("fre", "fra")),
+    "es": ("Español", ("spa",)),
+    "de": ("Deutsch", ("ger", "deu")),
+    "it": ("Italiano", ("ita",)),
+    "pt": ("Português", ("por",)),
+    "zh": ("中文", ("chi", "zho")),
+    "ja": ("日本語", ("jpn",)),
+    "ko": ("한국어", ("kor",)),
+    "ru": ("Русский", ("rus",)),
+    "vi": ("Tiếng Việt", ("vie",)),
+    "tl": ("Tagalog", ("tgl", "fil")),
+    "ar": ("العربية", ("ara",)),
+    "pl": ("Polski", ("pol",)),
+    "nl": ("Nederlands", ("dut", "nld")),
+}
+_LANG_BY_CODE = {code: two for two, (_, codes) in _LANGUAGES.items() for code in (*codes, two)}
+
+
+def language_aliases(code: str) -> list[str]:
+    """All ISO 639 spellings a broadcast may use for this language ("fr" → fre, fra, fr)."""
+    two = _LANG_BY_CODE.get(code)
+    return [*_LANGUAGES[two][1], two] if two else [code]
+
+
+def language_name(code: str) -> str:
+    two = _LANG_BY_CODE.get(code.lower())
+    return _LANGUAGES[two][0] if two else code.upper()
+
+
+def audio_track_label(track: dict, n: int) -> str:
+    if track.get("descriptive"):
+        return "Audio description"
+    return language_name(track["lang"]) if track.get("lang") else f"Audio {n + 1}"
+
+
+def plan_audio(source: dict | None) -> list[dict]:
+    """The decodable audio tracks of the source, in source order (AC-4 and other undecodable ones are skipped)."""
+    return [t for t in (source or {}).get("audio_tracks", []) if t["codec"] not in UNDECODABLE_AUDIO]
 
 
 def source_label(source: dict | None) -> str | None:
@@ -638,6 +735,9 @@ class HlsEncoder:
         if known:  # the lineup says so: skip the failed first attempt
             self.has_audio = False
             self.audio_unsupported = known
+        # Audio tracks encoded as HLS renditions (2+ only); [] = the first track, muxed into the video.
+        self.audio_plan: list[dict] = []
+        self._replan = False  # set when the source turned out to carry other tracks than the command maps
         self.attempts = 0
         self.stderr_tail: deque[str] = deque(maxlen=20)
         self.source_info: dict | None = None  # source format learned from ffmpeg's input description
@@ -727,8 +827,16 @@ class HlsEncoder:
         self.attempts += 1
         self.stderr_tail.clear()
         cmd = build_ffmpeg_cmd(
-            self.ffmpeg, self.out_dir, self.quality, self.preset, audio=self.has_audio, threads=self.threads
+            self.ffmpeg,
+            self.out_dir,
+            self.quality,
+            self.preset,
+            audio=self.has_audio,
+            threads=self.threads,
+            audio_plan=self.audio_plan,
         )
+        if self.source_info:
+            self.source_info.pop("audio_tracks", None)  # read again from this run's input description
         # Subscribe BEFORE the awaited spawn: the source can't linger-close under us while ffmpeg starts.
         sub = self.source.subscribe(slow_error=SLOW_TRANSCODE)
         try:
@@ -762,6 +870,9 @@ class HlsEncoder:
                 continue
             if level == "info" and reading_input and is_output_boundary(text):
                 reading_input = False
+                if self._wants_other_tracks():
+                    self._replan = True
+                    proc.kill()  # restart with every audio track mapped (not terminate: ffmpeg would flush playlists first)
             if level == "info" and reading_input:
                 found = parse_source_line(text, self.source_info)
                 if found is not None:
@@ -769,6 +880,20 @@ class HlsEncoder:
             if level not in _QUIET_LEVELS:
                 self.stderr_tail.append(text)
             logger.debug("ffmpeg[%s/%s]: %s", self.channel, self.quality, text)
+
+    def _wants_other_tracks(self) -> bool:
+        """The source has two or more decodable audio tracks (or its only usable one isn't the first): remap."""
+        if not self.has_audio:
+            return False
+        wanted = plan_audio(self.source_info)
+        current = [t["index"] for t in self.audio_plan] or [0]
+        return bool(wanted) and [t["index"] for t in wanted] != current and (len(wanted) > 1 or wanted[0]["index"] != 0)
+
+    def _apply_plan(self) -> None:
+        wanted = plan_audio(self.source_info)
+        self.audio_plan = wanted if len(wanted) > 1 else [{**wanted[0]}] if wanted else []
+        for f in self.out_dir.glob("*.m3u8"):  # the aborted run's playlists must not look ready
+            f.unlink(missing_ok=True)
 
     async def _watch_loop(self) -> None:
         while True:
@@ -800,7 +925,21 @@ class HlsEncoder:
                 return
             lines = list(self.stderr_tail)
             retry_reason = None
-            if self.has_audio:
+            if self._replan:
+                self._replan = False
+                self._apply_plan()
+                logger.info(
+                    "Encoder %s/%s: %d audio tracks, restarting", self.channel, self.quality, len(self.audio_plan)
+                )
+                try:
+                    await self._spawn()
+                except OSError as exc:
+                    sub.close()
+                    self.error = f"Could not start ffmpeg: {exc}"
+                    return
+                sub.close()
+                continue
+            if self.has_audio and not self.audio_plan:
                 codec = (self.source_info or {}).get("audio_codec")
                 if "Unable to map stream at a:0" in " ".join(lines):
                     retry_reason = "no audio stream"  # video-only source: the HLS variant map can't include audio
@@ -906,6 +1045,20 @@ class StreamManager:
         self._reaper: asyncio.Task | None = None
         # Viewers ended on purpose for their owner to be told why: id -> (owner, reason, when). Short-lived.
         self.ended: dict[str, tuple[str, str, float]] = {}
+        # Open live-update (SSE) connections: each waits on its own event, set whenever viewers start/stop/join/leave.
+        self.watchers: set[asyncio.Event] = set()
+        self.watcher_counts: dict[str, int] = {}
+
+    def notify(self) -> None:
+        for ev in self.watchers:
+            ev.set()
+
+    def channel_viewers(self) -> dict[str, int]:
+        """Channel number -> how many viewers it has right now (counts only, no names)."""
+        counts: dict[str, int] = {}
+        for v in self.viewers.values():
+            counts[v.channel] = counts.get(v.channel, 0) + 1
+        return counts
 
     # ── lifecycle ─────────────────────────────────────────────────────────────
 
@@ -1031,23 +1184,38 @@ class StreamManager:
     def _on_source_closed(self, source: ChannelSource) -> None:
         if self.sources.get(source.channel) is source:
             del self.sources[source.channel]
+        self.notify()
 
     def _on_encoder_closed(self, enc: HlsEncoder) -> None:
         key = (enc.channel, enc.quality)
         if self.encoders.get(key) is enc:
             del self.encoders[key]
+        self.notify()
+
+    def _source_idle(self, source: ChannelSource) -> bool:
+        """True when nobody uses the source any more (only lingering encoders/subscribers keep it open)."""
+        encoders = [e for e in self.encoders.values() if e.source is source]
+        if any(e.viewers for e in encoders):
+            return False
+        consumers = {e._sub for e in encoders if e._sub}
+        return not (set(source.subscribers) - consumers)  # else a direct viewer still uses it
+
+    def busy_by_device(self) -> dict[str, int]:
+        """Tuners per device held by sources somebody is using (idle lingering ones can be given up on demand)."""
+        out: dict[str, int] = {}
+        for s in self.sources.values():
+            if s.live and not self._source_idle(s):
+                out[s.device_id] = out.get(s.device_id, 0) + 1
+        return out
 
     def _evict_idle(self) -> bool:
         """Free a tuner held only by lingering (unused) encoders/sources. True if one was freed."""
         for source in self.sources.values():
             if not source.live:
                 continue
-            encoders = [e for e in self.encoders.values() if e.source is source]
-            if any(e.viewers for e in encoders):
+            if not self._source_idle(source):
                 continue
-            consumers = {e._sub for e in encoders if e._sub}
-            if set(source.subscribers) - consumers:
-                continue  # a direct viewer still uses it
+            encoders = [e for e in self.encoders.values() if e.source is source]
             for enc in encoders:
                 asyncio.create_task(enc.close())
             source.close()
@@ -1251,6 +1419,7 @@ class StreamManager:
             )
             enc.add_viewer(viewer.id)
             self.viewers[viewer.id] = viewer
+            self.notify()
             logger.info("Viewer %s: %s joined ch %s (%s)", viewer.id[:8], username, channel, quality)
             return viewer
 
@@ -1290,6 +1459,7 @@ class StreamManager:
                 audio_unsupported=UNDECODABLE_AUDIO.get(audio_codec.lower().replace("-", "")) if transcoded else None,
             )
             self.viewers[viewer.id] = viewer
+            self.notify()
             logger.info("Direct viewer %s: %s joined ch %s (%s)", viewer.id[:8], username, channel, quality)
             return viewer
 
@@ -1300,6 +1470,7 @@ class StreamManager:
         viewer = self.viewers.pop(vid, None)
         if viewer is None:
             return False
+        self.notify()
         viewer.cancel.set()
         if viewer.sub is not None:
             viewer.sub.close()
@@ -1357,17 +1528,39 @@ class StreamManager:
         return enc.ready
 
 
-def label_captions(master: str) -> str:
-    """Give the CC entry a friendly name ("English"), keeping LANGUAGE and INSTREAM-ID.
+def label_master(master: str, audio_plan: list[dict] | None = None) -> str:
+    """Give the master playlist friendly names: CC1 "English", audio renditions "English"/"Français"/"Audio description".
 
-    ffmpeg writes NAME from the instream id ("CC1"), and has no option to change it,
-    so the master playlist is adjusted when it is served.
-    """
-    return master.replace('NAME="CC1"', 'NAME="English"')
+    ffmpeg writes NAME from the instream id ("CC1") / "audio_1", and has no option to change it,
+    so the master playlist is adjusted when it is served."""
+    master = master.replace('NAME="CC1"', 'NAME="English"')
+    if not audio_plan:
+        return master
+
+    def fix(m: re.Match) -> str:
+        line = m.group(0)
+        uri = re.search(r'URI="a(\d+)\.m3u8"', line)
+        if not uri or int(uri.group(1)) >= len(audio_plan):
+            return line
+        n = int(uri.group(1))
+        track = audio_plan[n]
+        line = re.sub(r'NAME="[^"]*"', f'NAME="{audio_track_label(track, n)}"', line)
+        two = _LANG_BY_CODE.get(track.get("lang") or "")
+        if two:
+            line = re.sub(r'LANGUAGE="[^"]*"', f'LANGUAGE="{two}"', line)
+        if track.get("descriptive"):
+            line = line.replace(",URI=", ',CHARACTERISTICS="public.accessibility.describes-video",URI=')
+        return line
+
+    return re.sub(r"^#EXT-X-MEDIA:TYPE=AUDIO.*$", fix, master, flags=re.M)
+
+
+label_captions = label_master  # old name
 
 
 def is_safe_segment_name(name: str) -> bool:
     """Only serve files ffmpeg wrote: seg_00001.ts, master.m3u8 or index.m3u8."""
-    if name in (MASTER_NAME, PLAYLIST_NAME):
+    if name in (MASTER_NAME, PLAYLIST_NAME) or re.fullmatch(r"a\d{1,2}\.m3u8", name):
         return True
-    return name.startswith("seg_") and name.endswith(".ts") and name[4:-3].isdigit() and os.sep not in name
+    # seg_00001.ts (one track) or seg_index_00001.ts / seg_a1_00001.ts (audio renditions)
+    return re.fullmatch(r"seg_(?:(?:index|a\d{1,2})_)?\d+\.ts", name) is not None
