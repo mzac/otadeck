@@ -104,9 +104,10 @@ def _audio_maps(audio: bool, plan: list[dict] | None, lang: str | None) -> list[
         return maps
     code = (lang or "").strip().lower()
     if _LANG_CODE.match(code):
-        for alias in language_aliases(code):
-            maps += ["-map", f"0:a:m:language:{alias}?"]
-    return maps + ["-map", "0:a:0?"]  # also the fallback when the wanted language isn't there
+        # No trailing "?": ffmpeg reads it as part of the language value. When the language is absent ffmpeg
+        # exits ("matches no streams") and the caller retries with the next spelling, then with no language.
+        return ["-map", f"0:a:m:language:{code}"]
+    return maps + ["-map", "0:a:0?"]
 
 
 def _var_stream_map(audio: bool, plan: list[dict] | None) -> str:

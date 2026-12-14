@@ -308,7 +308,7 @@ export function WatchPage() {
             ref={gridRef}
             data-testid="tile-grid"
             data-multiview={mv.on ? (mv.theater ? 'theater' : 'fullscreen') : undefined}
-            className={mv.on ? `relative grid gap-1 bg-black p-1 ${mvShell} ${mvLayout}` : `grid ${grid} gap-2 sm:gap-3`}
+            className={mv.on ? `${mv.theater ? '' : 'relative '}grid gap-1 bg-black p-1 ${mvShell} ${mvLayout}` : `grid ${grid} gap-2 sm:gap-3`}
           >
             {mv.on && (
               <button

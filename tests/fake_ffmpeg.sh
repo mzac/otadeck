@@ -6,6 +6,13 @@
 for last; do :; done
 [ -n "$FAKE_ARGS_FILE" ] && echo "$*" >> "$FAKE_ARGS_FILE"
 if [ "$last" = "pipe:1" ]; then
+  # Like ffmpeg: a -map by language the source doesn't carry is fatal (FAKE_LANGS = languages it has).
+  for a; do
+    case "$a" in 0:a:m:language:*)
+      case " $FAKE_LANGS " in *" ${a#0:a:m:language:} "*) ;; *)
+        echo "Stream map '' matches no streams." >&2; echo "Error opening output files: Invalid argument" >&2; exit 1;; esac;;
+    esac
+  done
   if [ -n "$FAKE_AC4" ]; then
     case " $* " in *" 0:a:0? "*) echo "[error] Decoding requested, but no decoder found for: ac4" >&2; exit 1;; esac
   fi

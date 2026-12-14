@@ -31,7 +31,9 @@ def main() -> None:
     args = ap.parse_args()
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path=args.chromium, args=["--autoplay-policy=no-user-gesture-required"])
-        page = b.new_context(viewport={"width": 1280, "height": 800}).new_page()
+        ctx = b.new_context(viewport={"width": 1280, "height": 800})
+        ctx.add_init_script("if (!localStorage.getItem('td-grid')) localStorage.setItem('td-grid', 'off')")  # the What's-on grid hides the channel list
+        page = ctx.new_page()
         login(page, args.url, args.user, args.password, "x-pass-12345")
         page.locator("aside li button").first.click()
         wait_playing(page, 1)
@@ -68,9 +70,9 @@ def main() -> None:
 
         # Captions toggle.
         page.keyboard.press("c")
-        assert page.get_by_role("button", name="Captions").get_attribute("aria-pressed") == "true"
+        assert page.get_by_role("button", name="Captions", exact=True).get_attribute("aria-pressed") == "true"
         page.keyboard.press("c")
-        assert page.get_by_role("button", name="Captions").get_attribute("aria-pressed") == "false"
+        assert page.get_by_role("button", name="Captions", exact=True).get_attribute("aria-pressed") == "false"
         page.keyboard.press("i")
         wait_for(page, "!!document.querySelector('[data-testid=stats-overlay]')", "i shows stats")
         page.keyboard.press("i")

@@ -190,6 +190,20 @@ async def start_stream(
     return _device_ref(pool, manager.public(viewer), user.is_admin)
 
 
+# Viewer-safe tuner fields: no TargetIP (another LAN client's address) or device ids.
+_SIGNAL_FIELDS = frozenset(
+    {
+        "number",
+        "VctNumber",
+        "VctName",
+        "SignalStrengthPercent",
+        "SignalQualityPercent",
+        "SymbolQualityPercent",
+        "NetworkRate",
+    }
+)
+
+
 @router.get("/{sid}/signal")
 async def stream_signal(
     sid: str,
@@ -206,7 +220,7 @@ async def stream_signal(
     except DeviceError as exc:
         raise HTTPException(status_code=502, detail=str(exc) if user.is_admin else DEVICE_UNREACHABLE)
     tuner = next((t for t in found if t.get("VctNumber") == viewer.channel), None)
-    return {"tuner": None if tuner is None else {k: v for k, v in tuner.items() if k != "device"}}
+    return {"tuner": None if tuner is None else {k: v for k, v in tuner.items() if k in _SIGNAL_FIELDS}}
 
 
 @router.post("/channel/{channel}/stop")

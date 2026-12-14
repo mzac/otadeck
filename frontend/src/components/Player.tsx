@@ -126,6 +126,8 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
   const userPaused = useRef(false)
   const [paused, setPaused] = useState(false)
   const [behind, setBehind] = useState(0)
+  // Time-shifted by a user pause (even a short one): still not in step with the other viewers.
+  const [shifted, setShifted] = useState(false)
   const [source, setSource] = useState<SourceInfo | null>(null)
   const [streamId, setStreamId] = useState<string | undefined>()
   // Codec the server can't decode (ATSC 3.0 AC-4): the picture plays, without sound.
@@ -549,12 +551,13 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
     const v = videoRef.current
     if (!v) return
     const onPause = () => setPaused(true)
-    const onPlay = () => setPaused(false)
+    const onPlay = () => { setPaused(false); setShifted(sync.read().idle === 'shifted') }
     v.addEventListener('pause', onPause)
     v.addEventListener('play', onPlay)
     const id = window.setInterval(() => {
       const edge = liveEdge(v)
       setBehind(edge == null ? 0 : Math.max(0, edge - v.currentTime))
+      setShifted(sync.read().idle === 'shifted')
     }, 1000)
     return () => {
       v.removeEventListener('pause', onPause)
@@ -620,6 +623,7 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
       const edge = liveEdge(v)
       if (edge != null) v.currentTime = edge
     }
+    setShifted(false)
     v.play().catch(() => {})
   }
 
@@ -774,7 +778,7 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
   const muted = isMuted
   const show = controls || focusIn || menuOpen || status !== 'playing' || paused
   const tileState = status === 'starting' ? 'tuning' : status === 'error' ? 'error' : paused ? 'paused' : 'playing'
-  const isBehind = paused || behind > BEHIND_THRESHOLD
+  const isBehind = paused || shifted || behind > BEHIND_THRESHOLD
 
   return (
     <div

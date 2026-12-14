@@ -1105,8 +1105,8 @@ def test_hls_cmd_maps_every_audio_track_as_renditions(tmp_path: Path):
 def test_direct_cmd_picks_audio_language():
     cmd = build_ffmpeg_cmd("ffmpeg", None, "low", output="mpegts", audio_lang="fre")
     maps = [cmd[i + 1] for i, a in enumerate(cmd) if a == "-map"]
-    assert maps[:3] == ["0:v:0", "0:a:m:language:fre?", "0:a:m:language:fra?"] and maps[-1] == "0:a:0?"
-    assert [cmd[i + 1] for i, a in enumerate(cmd) if a == "-map"] == maps
+    # exactly one language map, no "?" (ffmpeg takes it as part of the value) and no second default track
+    assert maps == ["0:v:0", "0:a:m:language:fre"]
     plain = build_ffmpeg_cmd("ffmpeg", None, "low", output="mpegts")
     assert [plain[i + 1] for i, a in enumerate(plain) if a == "-map"] == ["0:v:0", "0:a:0?"]
 

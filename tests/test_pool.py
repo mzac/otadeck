@@ -671,7 +671,15 @@ async def test_viewer_signal_is_from_the_serving_device_without_ids(client, asym
         def handle(req, orig=orig, strength=strength):
             if req.url.path == "/status.json":
                 return httpx.Response(
-                    200, json=[{"Resource": "tuner0", "VctNumber": "9.1", "SignalStrengthPercent": strength}]
+                    200,
+                    json=[
+                        {
+                            "Resource": "tuner0",
+                            "VctNumber": "9.1",
+                            "SignalStrengthPercent": strength,
+                            "TargetIP": "192.0.2.77",
+                        }
+                    ],
                 )
             return orig(req)
 
@@ -688,6 +696,7 @@ async def test_viewer_signal_is_from_the_serving_device_without_ids(client, asym
     r = await client.get(f"/api/streams/{sid}/signal")
     assert r.status_code == 200
     assert r.json()["tuner"]["SignalStrengthPercent"] == want
-    assert "device" not in r.json()["tuner"]
+    assert "device" not in r.json()["tuner"] and "TargetIP" not in r.json()["tuner"]
+    assert "192.0.2.77" not in r.text
     for leak in ('"a"', '"b"', "alpha", "beta", "SECRET"):
         assert leak not in r.text

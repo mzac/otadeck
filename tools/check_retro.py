@@ -120,6 +120,7 @@ def check_settings(ctx, url: str) -> None:
 
     # 8: phone layout
     ph = ctx.browser.new_context(viewport={"width": 390, "height": 844}, color_scheme="dark")
+    ph.add_init_script("if (!localStorage.getItem('td-grid')) localStorage.setItem('td-grid', 'off')")
     page = ph.new_page()
     login(page, url, "admin", ARGS.password, None)
     page.goto(f"{url}/settings/appearance")
@@ -413,6 +414,7 @@ def trail_samples(page) -> int:
 def check_camera_settings(b, url: str) -> None:
     """Checks 24 (colour select, preset, preview filter), 25 (preview pixels), 26, 27, 28, 30, and 31 (preview)."""
     ctx = b.new_context(viewport={"width": 1440, "height": 900}, color_scheme="dark", reduced_motion="no-preference")
+    ctx.add_init_script("if (!localStorage.getItem('td-grid')) localStorage.setItem('td-grid', 'off')")  # the What's-on grid hides the channel list
     login(ctx.new_page(), url, ARGS.user, ARGS.password, None)
     page = ctx.new_page()
     logs: list[str] = []
@@ -487,6 +489,7 @@ def check_camera_settings(b, url: str) -> None:
 
     # 28: no WebGL: no canvas, CSS look stays, note shown
     ctx = b.new_context(viewport={"width": 1440, "height": 900}, color_scheme="dark")
+    ctx.add_init_script("if (!localStorage.getItem('td-grid')) localStorage.setItem('td-grid', 'off')")  # the What's-on grid hides the channel list
     ctx.add_init_script(
         "const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t, ...a) { return /webgl/.test(t) ? null : g.call(this, t, ...a) }"
     )
@@ -517,6 +520,7 @@ def check_camera_tiles(b, url: str) -> None:
 
     def make(coarse: bool, **values):
         ctx = b.new_context(viewport={"width": 1440, "height": 900}, color_scheme="dark")
+        ctx.add_init_script("if (!localStorage.getItem('td-grid')) localStorage.setItem('td-grid', 'off')")  # the What's-on grid hides the channel list
         if coarse:
             ctx.add_init_script(
                 "const m = window.matchMedia.bind(window); window.matchMedia = q => /pointer: coarse/.test(q) ? Object.assign(m('(min-width:0px)'), {matches: true, media: q}) : m(q)"
@@ -586,6 +590,7 @@ def main() -> None:
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path=args.chromium, args=["--autoplay-policy=no-user-gesture-required"])
         ctx = b.new_context(viewport={"width": 1440, "height": 900}, color_scheme="dark")
+        ctx.add_init_script("if (!localStorage.getItem('td-grid')) localStorage.setItem('td-grid', 'off')")  # the What's-on grid hides the channel list
         page = ctx.new_page()
         login(page, args.url, args.user, args.password, "x-pass-12345")
 
@@ -664,6 +669,7 @@ def main() -> None:
         page.reload()
         page.get_by_test_id("retro-screen").first.wait_for()
         other = b.new_context(viewport={"width": 1440, "height": 900})
+        other.add_init_script("if (!localStorage.getItem('td-grid')) localStorage.setItem('td-grid', 'off')")  # the What's-on grid hides the channel list
         op = other.new_page()
         login(op, args.url, args.user, args.password, None)
         op.locator("aside li", has_text="NEWS 5").first.wait_for()

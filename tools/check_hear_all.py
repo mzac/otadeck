@@ -28,6 +28,7 @@ def main() -> None:
         b = p.chromium.launch(executable_path=args.chromium, args=["--autoplay-policy=no-user-gesture-required"])
         for label, vp in (("desktop", {"width": 1280, "height": 800}), ("phone", {"width": 412, "height": 915})):
             ctx = b.new_context(viewport=vp)
+            ctx.add_init_script("if (!localStorage.getItem('td-grid')) localStorage.setItem('td-grid', 'off')")  # the What's-on grid hides the channel list
             page = ctx.new_page()
             login(page, args.url, args.user, args.password, "x-pass-12345")
             if label == "desktop":

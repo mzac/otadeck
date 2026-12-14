@@ -46,6 +46,7 @@ from backend.hdhomerun.streams import (
     Viewer,
     build_ffmpeg_cmd,
     explain_ffmpeg_error,
+    language_aliases,
     pump_to_stdin,
 )
 from backend.models import User
@@ -300,7 +301,11 @@ async def _transcoded(
     If ffmpeg dies before sending anything because of the audio (and the lineup gave no AudioCodec hint),
     it is retried once without audio, like the HLS path."""
     assert viewer.sub is not None
-    for attempt in range(2):
+    # Each ISO spelling of the wanted language in turn, then the default track.
+    langs: list[str | None] = [*language_aliases(audio_lang.lower())] if audio_lang else []
+    langs.append(None)
+    while True:
+        lang = langs[0]
         cmd = build_ffmpeg_cmd(
             ffmpeg,
             None,
@@ -309,7 +314,7 @@ async def _transcoded(
             output="mpegts",
             threads=threads,
             audio=not viewer.audio_unsupported,
-            audio_lang=audio_lang,
+            audio_lang=lang,
         )
         proc = await asyncio.create_subprocess_exec(
             *cmd, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
@@ -340,8 +345,12 @@ async def _transcoded(
             if not viewer.cancel.is_set() and not viewer.sub.error:
                 rc = await proc.wait()
                 await asyncio.gather(drain, return_exceptions=True)
+                if rc not in (0, -15) and not sent and lang and any("matches no streams" in t for t in tail):
+                    langs.pop(0)  # that language isn't on this channel: try the next spelling / the default track
+                    retry = True
+                    continue
                 failed_audio = _audio_failure(tail) if rc not in (0, -15) and not sent else None
-                if failed_audio and attempt == 0 and not viewer.audio_unsupported:
+                if failed_audio and not viewer.audio_unsupported:
                     viewer.audio_unsupported = failed_audio
                     logger.info("Direct %s: audio %s failed, retrying video-only", viewer.channel, failed_audio)
                     retry = True

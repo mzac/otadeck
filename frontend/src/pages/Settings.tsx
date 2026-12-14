@@ -928,7 +928,7 @@ function StreamsSection() {
                   <div className="text-xs text-muted">
                     {many && viewers[0].device && <>on {viewers[0].device.name} · </>}1 tuner · {viewers.length} {viewers.length === 1 ? 'viewer' : 'viewers'}</div>
                 </div>
-                <button className="btn-danger px-2 py-1 text-xs" onClick={() => stopChannel(channel)}>
+                <button className="btn-danger px-2 py-1 text-xs" onClick={() => stopChannel(channel)} aria-label={`Stop channel ${channel} ${viewers[0].channel_name}`}>
                   <Square className="w-3 h-3" /> Stop channel
                 </button>
               </div>
@@ -940,7 +940,7 @@ function StreamsSection() {
                       <span className="font-medium">{s.username}</span> · {s.kind === 'direct' ? 'external app · ' : ''}{quality(s)} · since {since(s)}
                       {s.error && <span className="text-danger"> · {s.error}</span>}
                     </div>
-                    <button className="btn-danger px-2 py-1 text-xs" onClick={() => stop(s)}>
+                    <button className="btn-danger px-2 py-1 text-xs" onClick={() => stop(s)} aria-label={`Stop ${s.username}'s stream of ${s.channel} ${s.channel_name}`}>
                       <Square className="w-3 h-3" /> Stop
                     </button>
                   </li>
@@ -958,7 +958,7 @@ function StreamsSection() {
                 <div className="truncate"><span className="font-mono text-muted">{s.channel}</span> {s.channel_name}</div>
                 <div className="text-xs text-muted">{s.kind === 'direct' ? 'external app · ' : ''}{quality(s)} · since {since(s)}{s.shared_with > 0 ? ' · shared tuner' : ''}</div>
               </div>
-              <button className="btn-danger px-2 py-1 text-xs" onClick={() => stop(s)}>
+              <button className="btn-danger px-2 py-1 text-xs" onClick={() => stop(s)} aria-label={`Stop ${s.channel} ${s.channel_name}`}>
                 <Square className="w-3 h-3" /> Stop
               </button>
             </li>

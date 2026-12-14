@@ -26,6 +26,7 @@
 - **Live TV in the browser.** Chrome, Edge, Firefox, Opera and Safari on desktop, plus **iPhone, iPad and Android**. Nothing to install, no plugins.
 - **As many channels at once as you have tuners** (up to 4 on one screen) in an automatic grid. Tap a tile to hear it.
 - **Pause live TV** and pick up where you left off (about a minute of buffer), or jump back to live.
+- **Synced playback.** Everyone watching the same channel sees the same moment (within about a second), so you can follow a game in separate rooms or devices without spoilers. Pausing steps you out of sync; **Go live** brings you back.
 - **Program guide.** What's on now and next, with a scrollable grid you can tap to watch.
 - **Guest access.** Optional (admins switch it on in Settings → Users): the sign-in page gets a *Watch as guest* button for visitors who need no account. Guests can watch and set device preferences, but get no playlists, settings or device info, use a limited number of tuners (the + buttons grey out at that many open tiles; tapping a channel switches the tile) and always leave one free for the family; if a family member needs a tuner, a guest's channel yields.
 - **Single sign-on.** Optional sign-in with your own OpenID Connect provider (Authentik, Keycloak, Authelia, Pocket ID, Google, Microsoft…): group-based admin and access rules, accounts created on first sign-in if you want. See [Configuration](docs/configuration.md#single-sign-on-openid-connect).

@@ -32,6 +32,7 @@ def tile_box(page, i):
 def check_viewport(p, args, width: int, height: int, phone: bool) -> None:
     b = p.chromium.launch(executable_path=args.chromium, args=["--autoplay-policy=no-user-gesture-required"])
     ctx = b.new_context(viewport={"width": width, "height": height}, has_touch=phone, is_mobile=phone)
+    ctx.add_init_script("if (!localStorage.getItem('td-grid')) localStorage.setItem('td-grid', 'off')")  # the What's-on grid hides the channel list
     page = ctx.new_page()
     login(page, args.url, "admin", args.password, "x-pass-12345")
     deadline = time.time() + 45

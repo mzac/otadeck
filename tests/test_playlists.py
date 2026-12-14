@@ -182,13 +182,25 @@ async def test_transcoded_stream(client, device):
 async def test_transcoded_audio_language_picks_the_track(client, device, monkeypatch, tmp_path):
     args = tmp_path / "args.txt"
     monkeypatch.setenv("FAKE_ARGS_FILE", str(args))
+    monkeypatch.setenv("FAKE_LANGS", "fre")
     key = await _key(client)
     r = await client.get(f"/m3u/{key}/stream/2.1.ts?quality=low&audio=fre")
     assert r.status_code == 200
-    assert "-map 0:a:m:language:fre?" in args.read_text()
+    assert "-map 0:a:m:language:fre " in args.read_text() + " "
     assert (await client.get(f"/m3u/{key}/stream/2.1.ts?quality=low&audio=../x")).status_code == 422
     m3u = (await client.get(f"/m3u/{key}/channels.m3u?quality=low&audio=fre")).text
     assert "/stream/2.1.ts?quality=low&audio=fre" in m3u
+
+
+async def test_transcoded_audio_language_missing_falls_back(client, device, monkeypatch, tmp_path):
+    args = tmp_path / "args.txt"
+    monkeypatch.setenv("FAKE_ARGS_FILE", str(args))
+    monkeypatch.setenv("FAKE_LANGS", "")  # the channel has no French at all
+    key = await _key(client)
+    r = await client.get(f"/m3u/{key}/stream/2.1.ts?quality=low&audio=fr")
+    assert r.status_code == 200 and r.content
+    tried = args.read_text().splitlines()
+    assert any("language:fre" in t for t in tried) and "language:" not in tried[-1]
 
 
 async def test_transcoded_retries_without_audio_when_ffmpeg_fails_on_it(client, device, monkeypatch):
