@@ -11,6 +11,7 @@ from backend.deps import get_pool, get_settings, get_streams
 from backend.hdhomerun.client import DeviceError
 from backend.hdhomerun.pool import DevicePool
 from backend.hdhomerun.streams import (
+    ADMIN_STOPPED,
     MASTER_NAME,
     label_master,
     PLAYLIST_NAME,
@@ -225,17 +226,19 @@ async def stream_signal(
 
 @router.post("/channel/{channel}/stop")
 async def stop_channel(
-    channel: str, manager: StreamManager = Depends(get_streams), _admin: Principal = Depends(require_admin)
+    channel: str, manager: StreamManager = Depends(get_streams), admin: Principal = Depends(require_admin)
 ):
     """Admin: stop every viewer of a channel (which frees its tuner)."""
-    return {"stopped": await manager.stop_channel(channel)}
+    return {"stopped": await manager.stop_channel(channel, by=admin.username)}
 
 
 @router.delete("/{sid}", status_code=status.HTTP_204_NO_CONTENT)
 async def stop_stream(
     sid: str, manager: StreamManager = Depends(get_streams), user: Principal = Depends(require_permission(WATCH))
 ):
-    _owned(manager, sid, user)
+    viewer = _owned(manager, sid, user)
+    if viewer.username != user.username:  # an admin stopping someone else's stream: tell them, so it doesn't restart
+        manager.remember_ended(viewer, ADMIN_STOPPED)
     await manager.stop(sid)
 
 

@@ -9,7 +9,7 @@ import { ChannelLogo } from './ChannelLogo'
 import { CaptionOverlay } from './CaptionOverlay'
 import { ignoreKey } from '../lib/keys'
 import { canHover, toGain, VOLUME_STEP, volumeSupported } from '../lib/volume'
-import { targetLatency, useLiveSync } from '../lib/liveSync'
+import { startHoldMs, targetLatency, useLiveSync } from '../lib/liveSync'
 import { FragSample, StatsOverlay } from './StatsOverlay'
 import { withBase } from '../base'
 import { useAuth } from '../store/auth'
@@ -206,7 +206,8 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
     let sid: string | null = null
     let hls: Hls | null = null
     let sourceTimer: number | undefined
-    
+    let holdTimer: number | undefined
+
     setSource(null)
     setStreamId(undefined)
     setAudioTracks([])
@@ -224,8 +225,10 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
     pendingRetry.current = false
     sidRef.current = null
 
+    let failed = false
     const fail = async (fallback: string) => {
-      if (cancelled) return
+      if (cancelled || failed) return
+      failed = true // once per start: the playlist and audio rendition can both report the same end
       let msg = fallback
       let ended = false
       try {
@@ -239,6 +242,8 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
       if (cancelled) return
       const retry = !ended && tryAutoRetry.current()
       if (!retry) {
+        hls?.stopLoad()
+        video.pause() // the buffered seconds must not keep playing (and sounding) behind the error
         setError(msg)
         setStatus('error')
       } else setStatus('starting')
@@ -306,6 +311,11 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
             xhrSetup: (xhr) => { xhr.withCredentials = true },
           })
           hls.on(Hls.Events.ERROR, (_e, data) => {
+            // The server says this stream is gone (an admin stopped it, it was reaped): stop now instead of
+            // retrying the playlist and freezing on the last frame for many seconds.
+            const gone = data.response?.code === 404 || data.response?.code === 410
+            const playlist = [Hls.ErrorDetails.MANIFEST_LOAD_ERROR, Hls.ErrorDetails.LEVEL_LOAD_ERROR, Hls.ErrorDetails.AUDIO_TRACK_LOAD_ERROR].includes(data.details)
+            if (gone && playlist) return fail('Stream stopped')
             if (!data.fatal) return
             if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls?.recoverMediaError()
             else fail('Stream stopped')
@@ -332,10 +342,20 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
             list.push({ t: now, bytes: data.frag.stats.total })
             while (list.length && now - list[0].t > 30_000) list.shift()
           })
+          // A channel nobody was watching has less video than the shared delay. Stay on "tuning" until its oldest
+          // frame is due, so the picture starts in sync instead of jumping back (and repeating) a few seconds later.
+          video.autoplay = false // play() below starts it, after the hold
+          hls.once(Hls.Events.LEVEL_LOADED, (_e, data) => {
+            const wait = startHoldMs(data.details.fragments[0]?.programDateTime ?? null)
+            const go = () => { if (!cancelled) video.play().catch(() => { /* autoplay blocked: the play overlay handles it */ }) }
+            if (wait > 0) holdTimer = window.setTimeout(go, wait)
+            else go()
+          })
           setUsingHls(true)
           hls.loadSource(withBase(s.playlist))
           hls.attachMedia(video)
           hlsRef.current = hls
+          return
         } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
           video.src = withBase(s.playlist) // desktop Safari without MSE
         } else {
@@ -353,6 +373,7 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
     return () => {
       cancelled = true
       window.clearInterval(sourceTimer)
+      window.clearTimeout(holdTimer)
       video.removeEventListener('playing', onPlaying)
       hls?.destroy()
       hlsRef.current = null
@@ -595,7 +616,7 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
       const sid = sidRef.current
       if (!sid || document.hidden) return
       api.keepalive(sid).catch((e: unknown) => {
-        if (e instanceof ApiError && e.status === 404 && sidRef.current === sid) failRef.current('Stream stopped')
+        if (e instanceof ApiError && (e.status === 404 || e.status === 410) && sidRef.current === sid) failRef.current('Stream stopped')
       })
     }
     ping()

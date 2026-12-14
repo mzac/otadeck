@@ -124,7 +124,9 @@ picks its own distance from the live edge. Instead every player aims at the same
 - `frontend/src/lib/liveSync.ts` runs every 500 ms: error = playhead timecode (`hls.playingDate`, or Safari's
   `getStartDate() + currentTime`) minus (server now − target). Under 40 ms: normal speed. Up to 2 s: `playbackRate`
   1 ± min(5 %, error / 4), pitch preserved. The first alignment after joining snaps by seeking when over 300 ms off, later only over 2 s.
-  It stays idle while paused or time-shifted (a user pause latches until **Go live**, which rejoins the shared position)
+  A channel nobody was watching has less video than the shared delay, so hls.js players stay on "tuning" until the
+  oldest segment is due (`startHoldMs`) and then start in sync, instead of starting ahead and jumping back over seconds
+  already seen. It stays idle while paused or time-shifted (a user pause latches until **Go live**, which rejoins the shared position)
   and when the stream has no timecodes. hls.js's own catch-up is off (`liveSyncDuration` = target, `maxLiveSyncPlaybackRate` 1).
 - Gear → Stats shows a *Sync* row (`±35 ms`, or `off (paused)`). There is no setting.
 

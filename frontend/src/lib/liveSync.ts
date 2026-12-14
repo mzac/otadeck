@@ -61,6 +61,17 @@ export function startClock(): void {
   window.setInterval(() => void measureClock(), RECHECK_MS)
 }
 
+/**
+ * How long to wait before starting playback whose oldest frame was stamped `oldestPdtMs` (server clock). A channel
+ * that just started has less video than the shared delay; starting at once would put this viewer ahead of the shared
+ * position, and the controller could only fix that later by jumping back over seconds already seen. 0 = start now.
+ */
+export function startHoldMs(oldestPdtMs: number | null): number {
+  if (oldestPdtMs == null || !Number.isFinite(oldestPdtMs) || !clockOk) return 0
+  const wait = oldestPdtMs - (Date.now() + offsetMs - targetS * 1000)
+  return wait > JOIN_SNAP_MS ? Math.min(wait, targetS * 1000) : 0
+}
+
 /** Seconds behind the server clock every viewer plays at. The server decides it; the default matches. */
 export const targetLatency = () => targetS
 export const clockOffsetMs = () => offsetMs

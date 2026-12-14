@@ -587,6 +587,31 @@ async def test_admin_stop_channel(client, stub_device, upstream):
 
 
 @pytest.mark.asyncio
+async def test_admin_stop_tells_the_viewer_why(client, stub_device):
+    """A stream an admin stopped reports why (410 + ended), so the viewer's player shows it and doesn't restart."""
+    await login(client)
+    await client.post("/api/users", json={"username": "kid", "password": "cartoons", "role": "viewer"})
+    own = (await client.post("/api/streams", json={"channel": "5.1"})).json()
+    client.cookies.clear()
+    await login(client, "kid", "cartoons")
+    a = (await client.post("/api/streams", json={"channel": "2.1"})).json()
+    b = (await client.post("/api/streams", json={"channel": "4.1"})).json()
+    client.cookies.clear()
+    await login(client)
+    assert (await client.delete(f"/api/streams/{a['id']}")).status_code == 204  # one stream, from Active streams
+    assert (await client.post("/api/streams/channel/4.1/stop")).status_code == 200  # a whole channel
+    assert (await client.delete(f"/api/streams/{own['id']}")).status_code == 204  # the admin's own: no note
+    assert (await client.get("/api/streams")).json()["ended"] == []
+    client.cookies.clear()
+    await login(client, "kid", "cartoons")
+    ended = (await client.get("/api/streams")).json()["ended"]
+    assert sorted(e["id"] for e in ended) == sorted([a["id"], b["id"]])
+    assert all(e["reason"] == "An admin stopped this stream." for e in ended)
+    r = await client.get(a["playlist"])
+    assert r.status_code == 410 and "admin stopped" in r.json()["detail"]
+
+
+@pytest.mark.asyncio
 async def test_stop_beacon_removes_only_that_viewer(client, stub_device):
     await login(client)
     a = (await client.post("/api/streams", json={"channel": "2.1"})).json()

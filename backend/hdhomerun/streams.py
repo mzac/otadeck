@@ -81,6 +81,7 @@ SLOW_VIEWER = "Your connection was too slow to keep up with the stream."
 SLOW_TRANSCODE = "The server is too busy to transcode this channel right now."
 GUEST_PREEMPTED = "A family member needed this tuner."
 GUEST_ENDED = "Guest access was turned off."
+ADMIN_STOPPED = "An admin stopped this stream."
 GUEST_NO_TUNER = (
     "No tuner is free for guests right now: one is kept free for signed-in users. Try a channel that's already playing."
 )
@@ -1502,9 +1503,13 @@ class StreamManager:
             self.remember_ended(self.viewers[vid], reason)
         return sum([await self.stop(vid, immediate=True) for vid in ids])
 
-    async def stop_channel(self, channel: str) -> int:
-        """Stop every viewer of a channel (admin)."""
+    async def stop_channel(self, channel: str, by: str | None = None) -> int:
+        """Stop every viewer of a channel (admin). Viewers other than `by` are told why, so they don't restart."""
         ids = [v.id for v in self.viewers.values() if v.channel == channel]
+        if by is not None:
+            for vid in ids:
+                if self.viewers[vid].username != by:
+                    self.remember_ended(self.viewers[vid], ADMIN_STOPPED)
         stopped = sum([await self.stop(vid, immediate=True) for vid in ids])
         # Encoders still lingering for this channel would hold the tuner: release it now.
         for (ch, _q), enc in list(self.encoders.items()):
