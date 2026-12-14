@@ -31,7 +31,7 @@ import { useAuth } from '../store/auth'
 import { useTv } from '../store/tv'
 import { CaptionMode, useWatch } from '../store/watch'
 import { CAPTION_OPTIONS, CaptionStyle, captionFontSize, captionTextStyle } from '../lib/captionStyle'
-import { GridMode, RetroSlider, RetroValues, FX_PRESETS, ThemeMode, useGridMode, useRetro, useRetroFx, useTheme } from '../store/theme'
+import { GridMode, RetroSlider, RetroValues, FX_PRESETS, ThemeMode, TroubleLevel, useGridMode, useRetro, useRetroFx, useTheme, useTvToys } from '../store/theme'
 import { RetroPreview } from '../components/RetroPreview'
 import { useReducedMotion } from '../components/RetroEffect'
 import { ChangePasswordModal } from '../components/ChangePasswordModal'
@@ -348,7 +348,35 @@ function AppearanceSection() {
         </p>
       </div>
       {retro && <RetroFxControls />}
+      {retro && <RetroToys />}
     </Section>
+  )
+}
+
+function RetroToys() {
+  const { knobs, setKnobs, trouble, setTrouble, sounds, setSounds, fixed } = useTvToys()
+  return (
+    <div className="space-y-3" data-testid="retro-toys">
+      <label className="flex items-center gap-2 text-sm cursor-pointer">
+        <input id="retro-knobs" type="checkbox" className="w-4 h-4 accent-accent" checked={knobs} onChange={(e) => setKnobs(e.target.checked)} />
+        Show TV knobs in fullscreen
+      </label>
+      <div>
+        <label className="label" htmlFor="retro-trouble">TV trouble</label>
+        <select id="retro-trouble" className="input" value={trouble} onChange={(e) => setTrouble(e.target.value as TroubleLevel)}>
+          <option value="off">Off</option>
+          <option value="sometimes">Now and then</option>
+          <option value="often">Often</option>
+        </select>
+        <p className="text-xs text-muted mt-1">
+          Once in a while the picture goes wonky, like an old set: it rolls, tears, fills with snow or shrinks. Fix it with the knobs, the rabbit ears or a whack. Only changes how it looks; the stream is never affected. TVs fixed so far: {fixed}.
+        </p>
+      </div>
+      <label className="flex items-center gap-2 text-sm cursor-pointer">
+        <input id="retro-sounds" type="checkbox" className="w-4 h-4 accent-accent" checked={sounds} onChange={(e) => setSounds(e.target.checked)} />
+        Knob and TV sounds
+      </label>
+    </div>
   )
 }
 

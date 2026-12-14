@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../store/auth'
 import { useTv } from '../store/tv'
+import { useTvToys } from '../store/theme'
 
 const REPO = 'https://github.com/mzac/tunerdeck'
 
@@ -30,6 +31,11 @@ interface Topic {
   keywords: string
   adminOnly?: boolean
   body: ReactNode
+}
+
+function FixedTvs() {
+  const n = useTvToys((s) => s.fixed)
+  return <span data-testid="tvs-fixed">{n}</span>
 }
 
 function Steps({ children }: { children: ReactNode }) {
@@ -78,7 +84,7 @@ const TOPICS: Topic[] = [
     id: 'watch',
     title: 'Watching TV',
     icon: MonitorPlay,
-    keywords: 'watching viewers live badge dimmed busy play tile multi four 4 grid sound audio mute unmute pause resume live go live stop fullscreen theater shift rearrange drag swap quality data gear settings menu stats nerds move reorder theme dark light retro crt tv appearance',
+    keywords: 'knobs whack rabbit ears antenna trouble hold watching viewers live badge dimmed busy play tile multi four 4 grid sound audio mute unmute pause resume live go live stop fullscreen theater shift rearrange drag swap quality data gear settings menu stats nerds move reorder theme dark light retro crt tv appearance',
     body: (
       <div className="space-y-4">
         <Q q="Change channel">Tap another channel in the list. It replaces the highlighted tile.</Q>
@@ -168,6 +174,22 @@ const TOPICS: Topic[] = [
           <br />
           If your device asks for reduced motion, the moving effects (hold, flicker, grain, tracking, static, warm-up) stay off.
           On iPhone, fullscreen uses the system player, so the effects only show in the page, not in fullscreen.
+        </Q>
+        <Q q="Retro TV: knobs and TV trouble">
+          With Retro TV mode on, two extra options appear in <Link className="text-accent hover:underline" to="/settings/appearance">Settings → Appearance</Link>.{' '}
+          <i>Show TV knobs in fullscreen</i> puts an 80s-style panel along the bottom of a fullscreen picture (it hides after a few seconds;
+          move the mouse or tap to bring it back). <b>Channel</b> clicks to the previous or next channel, <b>Volume</b> turns the sound up
+          and down, and <b>V-Hold</b> and <b>H-Hold</b> are for fixing the picture (below). Each knob works with the arrow keys, the mouse wheel,
+          dragging round in a circle, or tapping its left or right half. <i>TV trouble</i> (Off, Now and then, Often) makes the picture go wonky now and
+          then, like old sets did. It only affects how the picture looks, never the stream or your tuner, and never in the first minute of a channel.
+          <ul className="list-disc pl-5 mt-2 space-y-1">
+            <li><b>Rolling picture</b>: turn <b>V-Hold</b> until the roll slows and locks. Or give the TV a whack (it works half the time).</li>
+            <li><b>Picture tearing sideways</b>: turn <b>H-Hold</b> to the sweet spot, or whack it.</li>
+            <li><b>Bad reception</b> (snow): press <b>Adjust antenna</b> and drag the rabbit ears left and right. The snow clears near the right angle.</li>
+            <li><b>Shrunken, dim picture</b>: press <b>Give it a whack</b>. It usually works, and the third whack always does.</li>
+          </ul>
+          Outside fullscreen a small <b>Fix TV</b> button appears on the tile with the same fixes. With reduced motion on, only snow and the shrunken
+          picture happen. <i>Knob and TV sounds</i> adds a click, a thump and a hiss (never on a muted tile). TVs fixed on this device: <FixedTvs />.
         </Q>
         <Q q="Use less data on mobile">
           <Link className="text-accent hover:underline" to="/settings/playback">Settings → Playback</Link> →{' '}

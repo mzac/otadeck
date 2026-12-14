@@ -167,3 +167,38 @@ window.addEventListener('storage', (e) => {
   if (e.key === 'td-retro') useRetro.setState({ retro: e.newValue === '1' })
   if (e.key === 'td-retro-fx') useRetroFx.setState(readFx())
 })
+
+/** TV knobs in fullscreen and "TV trouble" (Settings → Appearance → Retro TV). Per device, off by default. */
+export type TroubleLevel = 'off' | 'sometimes' | 'often'
+const lsGet = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
+const lsSet = (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* ignore */ } }
+interface TvToysState {
+  knobs: boolean
+  trouble: TroubleLevel
+  sounds: boolean
+  /** "TVs fixed: N", kept on the device just for fun. */
+  fixed: number
+  setKnobs: (on: boolean) => void
+  setTrouble: (t: TroubleLevel) => void
+  setSounds: (on: boolean) => void
+  addFixed: () => void
+}
+const readTrouble = (): TroubleLevel => {
+  const v = lsGet('td-retro-trouble')
+  return v === 'sometimes' || v === 'often' ? v : 'off'
+}
+export const useTvToys = create<TvToysState>((set, get) => ({
+  knobs: lsGet('td-retro-knobs') === '1',
+  trouble: readTrouble(),
+  sounds: lsGet('td-retro-sounds') !== '0',
+  fixed: Math.max(0, parseInt(lsGet('td-tv-fixed') ?? '0', 10) || 0),
+  setKnobs: (knobs) => { lsSet('td-retro-knobs', knobs ? '1' : '0'); set({ knobs }) },
+  setTrouble: (trouble) => { lsSet('td-retro-trouble', trouble); set({ trouble }) },
+  setSounds: (sounds) => { lsSet('td-retro-sounds', sounds ? '1' : '0'); set({ sounds }) },
+  addFixed: () => { const fixed = get().fixed + 1; lsSet('td-tv-fixed', String(fixed)); set({ fixed }) },
+}))
+window.addEventListener('storage', (e) => {
+  if (e.key === 'td-retro-knobs') useTvToys.setState({ knobs: e.newValue === '1' })
+  if (e.key === 'td-retro-trouble') useTvToys.setState({ trouble: readTrouble() })
+  if (e.key === 'td-retro-sounds') useTvToys.setState({ sounds: e.newValue !== '0' })
+})

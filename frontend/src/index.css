@@ -361,6 +361,91 @@ html.light {
   90% { transform: skewX(-2deg) translateX(1%); }
   100% { transform: none; }
 }
+/* TV trouble: faults set data-fault on .retro-screen; --fault-sev (0-1) is the distance from the sweet spot. */
+.retro-screen[data-fault='roll'] .retro-picture {
+  animation: retro-roll var(--roll-dur, 3s) linear infinite;
+}
+.retro-screen[data-fault='roll'] .retro-picture::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 8%;
+  background: #111;
+  border-bottom: 2px solid #777;
+}
+.retro-screen[data-fault='tear'] .retro-picture {
+  animation: retro-tear 0.5s steps(1) infinite;
+}
+.retro-screen[data-fault='snow'] .retro-picture {
+  opacity: calc(1 - 0.4 * var(--fault-sev, 1));
+}
+.retro-screen[data-fault='snow'] .retro-noise {
+  opacity: calc(0.8 * var(--fault-sev, 1));
+}
+.retro-screen[data-fault='shrink'] .retro-picture {
+  transform: scale(0.85);
+  opacity: 0.6;
+  transition: transform 0.3s, opacity 0.3s;
+}
+.retro-screen[data-whack] {
+  animation: retro-whack 0.3s steps(6) 1;
+}
+@keyframes retro-roll {
+  0% { transform: translateY(0); }
+  100% { transform: translateY(100%); }
+}
+@keyframes retro-tear {
+  0% { transform: skewX(calc(-9deg * var(--fault-sev, 1))) translateX(calc(5% * var(--fault-sev, 1))); }
+  25% { transform: skewX(calc(-6deg * var(--fault-sev, 1))) translateX(calc(2% * var(--fault-sev, 1))); }
+  50% { transform: skewX(calc(-10deg * var(--fault-sev, 1))) translateX(calc(6% * var(--fault-sev, 1))); }
+  75% { transform: skewX(calc(-4deg * var(--fault-sev, 1))) translateX(calc(1% * var(--fault-sev, 1))); }
+}
+@keyframes retro-whack {
+  0% { translate: 0 0; }
+  16% { translate: -3% 1.5%; }
+  33% { translate: 3% -1.5%; }
+  50% { translate: -2% -1%; }
+  66% { translate: 2% 1%; }
+  83% { translate: -1% 0; }
+  100% { translate: 0 0; }
+}
+@keyframes retro-whack-pulse {
+  0%, 100% { opacity: 1; }
+  40% { opacity: 0.55; }
+}
+
+/* The 80s TV panel in fullscreen: wood grain, chrome knobs, engraved labels. */
+.tv-panel {
+  background:
+    repeating-linear-gradient(92deg, rgb(0 0 0 / 0.16) 0 2px, transparent 2px 7px),
+    linear-gradient(180deg, #6b4a2b, #3f2a16 60%, #2b1c0e);
+  border-top: 3px solid #1b1208;
+  box-shadow: 0 -6px 18px rgb(0 0 0 / 0.5);
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+.tv-knob {
+  background: radial-gradient(circle at 30% 25%, #fff, #c9ccd1 35%, #6d7178 75%, #3a3c40);
+  box-shadow: 0 2px 4px rgb(0 0 0 / 0.7), inset 0 0 0 2px rgb(255 255 255 / 0.25);
+}
+.tv-knob-cap {
+  transition: transform 0.12s ease-out;
+  background: repeating-conic-gradient(rgb(0 0 0 / 0.08) 0 6deg, transparent 6deg 12deg);
+}
+.tv-engrave {
+  color: #e8d3b0;
+  text-shadow: 0 -1px 0 rgb(0 0 0 / 0.8), 0 1px 0 rgb(255 255 255 / 0.15);
+}
+.tv-btn {
+  color: #e8d3b0;
+  background: linear-gradient(180deg, #4b3320, #2d1d0f);
+  border: 1px solid #1b1208;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.15);
+}
+.tv-btn:active {
+  background: #1f140a;
+}
 @media (prefers-reduced-motion: reduce) {
   .retro-noise,
   .retro-burst,
@@ -371,6 +456,13 @@ html.light {
   .retro-warm,
   .retro-picture {
     animation: none !important;
+  }
+  .retro-screen[data-whack] {
+    animation: retro-whack-pulse 0.3s 1 !important;
+  }
+  .tv-knob-cap,
+  .retro-screen[data-fault='shrink'] .retro-picture {
+    transition: none;
   }
   .retro-flicker,
   .retro-burst,

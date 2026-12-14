@@ -2,7 +2,8 @@
 
 python tools/check_retro.py --url http://127.0.0.1:8521 --password testpass123 [--shot retro.png]
 
-Also (design D checks 1-9): Classic default, presets/Custom, slider 0 removes its layer, hold slips,
+Also (design E checks 17-23: TV knobs and TV trouble; --shot-dir saves phone screenshots)
+and (design D checks 1-9): Classic default, presets/Custom, slider 0 removes its layer, hold slips,
 reduced motion, no-stream preview, <video> survives preset changes, phone layout, layer budget with 4 tiles.
 
 Covers: Appearance menu position, Theme "Match device" following prefers-color-scheme live,
@@ -140,6 +141,213 @@ def check_settings(ctx, url: str) -> None:
     print("settings: phone layout ok")
 
 
+def open_tile(page, url: str, trouble: str = "off") -> None:
+    """Fresh page with Retro + knobs, test hooks on, one tile playing."""
+    page.goto(url)
+    page.evaluate(
+        f"""() => {{ localStorage.setItem('td-retro','1'); localStorage.setItem('td-retro-knobs','1');
+        localStorage.setItem('td-retro-trouble','{trouble}'); localStorage.setItem('td-test-hooks','1'); localStorage.setItem('td-grid','both');
+        localStorage.removeItem('td-retro-fx'); localStorage.removeItem('td-watch'); sessionStorage.removeItem('td-watch') }}"""
+    )
+    page.reload()
+    page.locator("aside li", has_text="NEWS 5").first.wait_for()
+    page.locator("aside li", has_text="KDEV-HD").locator("button").first.click()
+    wait_playing(page, 1)
+
+
+def fault_state(page):
+    return page.evaluate("window.__tdFault(0)")
+
+
+def screen_fault(page):
+    return page.get_by_test_id("retro-screen").evaluate("e => e.dataset.fault || ''")
+
+
+def wait_fault(page, kind: str) -> bool:
+    page.wait_for_function(f"document.querySelector('.retro-screen').dataset.fault === '{kind}'", timeout=2000)
+    return True
+
+
+def seek_knob(page, knob, key_up: str, key_down: str, target: float, id_: str) -> None:
+    """Turn a knob with the arrow keys until the fault clears (target = sweet spot)."""
+    knob.focus()
+    for _ in range(60):
+        if not screen_fault(page):
+            return
+        cur = fault_state(page)["knobs"][id_]
+        knob.press(key_up if cur < target else key_down)
+        time.sleep(0.03)
+    raise AssertionError("fault did not clear")
+
+
+def check_knobs(ctx, url: str) -> None:
+    """Design E checks 17-19, 21, 22 (23 is a screenshot at phone size). Single tile, real stream."""
+    page = ctx.new_page()
+    reqs: list[str] = []
+    page.on("request", lambda r: reqs.append(f"{r.method} {r.url}"))
+    open_tile(page, url)
+    # 17: knobs only in fullscreen and only with the option on
+    assert page.get_by_test_id("tv-knobs").count() == 0
+    page.get_by_label("Fullscreen").click()
+    page.get_by_test_id("tv-knobs").wait_for(timeout=3000)
+    for name in ("Channel", "Volume", "V-Hold", "H-Hold"):
+        assert page.get_by_role("slider", name=name).count() == 1, name
+    assert page.get_by_test_id("tv-antenna-btn").is_visible() and page.get_by_test_id("tv-whack-btn").is_visible()
+    # 18: CHANNEL tunes the next channel and shows the OSD; VOLUME changes video.volume
+    before = page.locator("[role=group][aria-label]").first.get_attribute("aria-label")
+    page.get_by_role("slider", name="Channel").press("ArrowRight")
+    page.get_by_test_id("retro-osd").wait_for(timeout=2000)
+    page.wait_for_function(
+        "(b) => document.querySelector('[role=group][aria-label]').getAttribute('aria-label') !== b",
+        arg=before,
+        timeout=5000,
+    )
+    page.get_by_role("slider", name="Volume").press("ArrowLeft")
+    assert abs(page.evaluate("document.querySelector('video').volume") - 0.9) < 0.01
+    wait_playing(page, 1)
+    # 19: each fault, cleared the way a person would
+    page.evaluate("window.__v = document.querySelector('video'); window.__t0 = window.__v.currentTime")
+    streams_before = [r for r in reqs if r.startswith("POST") and "/api/streams" in r]
+    lists_before = {r for r in reqs if ".m3u8" in r}
+    f = page.evaluate("window.__tdForceFault(0, 'roll')")
+    assert f and wait_fault(page, "roll")
+    seek_knob(page, page.get_by_role("slider", name="V-Hold"), "ArrowRight", "ArrowLeft", f["sweet"], "v")
+    assert page.get_by_test_id("retro-osd-note").inner_text() == "PICTURE OK"
+    f = page.evaluate("window.__tdForceFault(0, 'tear')")
+    assert f and wait_fault(page, "tear")
+    seek_knob(page, page.get_by_role("slider", name="H-Hold"), "ArrowRight", "ArrowLeft", f["sweet"], "h")
+    f = page.evaluate("window.__tdForceFault(0, 'snow')")
+    assert f and wait_fault(page, "snow")
+    page.get_by_test_id("tv-antenna-btn").click()
+    tray = page.get_by_test_id("tv-antenna")
+    box = tray.bounding_box()
+    noise = page.get_by_test_id("retro-noise")
+    op = lambda: float(noise.evaluate("e => getComputedStyle(e).opacity"))  # noqa: E731
+    far = op()
+    assert far > 0.3, far
+    start = fault_state(page)["knobs"]["a"]
+    mid = start + (f["sweet"] - start) * 0.6
+    page.mouse.move(box["x"] + 5, box["y"] + 5)
+    page.mouse.move(box["x"] + box["width"] * start / 100, box["y"] + box["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(box["x"] + box["width"] * mid / 100, box["y"] + box["height"] / 2, steps=5)
+    time.sleep(0.2)
+    assert op() < far, (op(), far, start, mid, fault_state(page)["knobs"], box)
+    page.mouse.move(box["x"] + box["width"] * f["sweet"] / 100, box["y"] + box["height"] / 2, steps=5)
+    page.mouse.up()
+    page.wait_for_function("!document.querySelector('.retro-screen').dataset.fault", timeout=2000)
+    page.evaluate("window.__tdForceFault(0, 'shrink')")
+    assert wait_fault(page, "shrink")
+    for _ in range(3):
+        if not screen_fault(page):
+            break
+        page.get_by_test_id("tv-whack-btn").click()
+        time.sleep(0.45)
+    assert not screen_fault(page), "shrink must clear within 3 whacks"
+    # 22: none of that touched the stream
+    assert page.evaluate("window.__v === document.querySelector('video') && window.__v.currentTime > window.__t0")
+    assert not [r for r in reqs if r.startswith("POST") and "/api/streams" in r][len(streams_before) :]
+    assert {r for r in reqs if ".m3u8" in r} == lists_before
+    print("knobs: fullscreen panel, channel/volume, four faults and fixes, stream untouched ok")
+    # outside fullscreen: no panel, a Fix TV chip on the faulty tile
+    page.evaluate("document.exitFullscreen()")
+    page.get_by_test_id("tv-knobs").wait_for(state="detached", timeout=3000)
+    page.evaluate("window.__tdForceFault(0, 'snow')")
+    page.get_by_test_id("fix-tv-chip").click()
+    assert page.get_by_test_id("fix-tv-actions").is_visible()
+    page.evaluate("window.__tdFixFault(0)")
+    # option off: no panel in fullscreen
+    page.evaluate("localStorage.setItem('td-retro-knobs','0')")
+    page.reload()
+    wait_playing(page, 1)
+    page.get_by_label("Fullscreen").click()
+    time.sleep(0.5)
+    assert page.get_by_test_id("tv-knobs").count() == 0
+    page.evaluate("document.exitFullscreen()")
+    # 21: reduced motion: only snow and shrink, and the whack is not a transform animation
+    page.evaluate("localStorage.setItem('td-retro-knobs','1')")
+    page.reload()
+    wait_playing(page, 1)
+    page.emulate_media(reduced_motion="reduce")
+    time.sleep(0.4)
+    assert page.evaluate("window.__tdForceFault(0, 'roll')") is None
+    assert page.evaluate("window.__tdForceFault(0, 'tear')") is None
+    assert page.evaluate("window.__tdForceFault(0, 'snow')")
+    page.evaluate("window.__tdFixFault(0)")
+    time.sleep(0.3)
+    assert page.evaluate("window.__tdForceFault(0, 'shrink')")
+    page.get_by_label("Fullscreen").click()
+    page.get_by_test_id("tv-whack-btn").click()
+    anim = page.get_by_test_id("retro-screen").evaluate("e => getComputedStyle(e).animationName")
+    assert anim in ("retro-whack-pulse", "none"), anim
+    print("reduced-motion faults ok")
+    page.close()
+
+
+def check_trouble_schedule(ctx, url: str) -> None:
+    """Check 20 on a mocked clock: Off means none in 30 min; Often means >= ~1 min apart, never in the first 60 s."""
+    for level in ("off", "often"):
+        page = ctx.new_page()
+        page.clock.install()
+        open_tile(page, url, level)
+        page.evaluate(
+            """() => { window.__starts = []; window.__t0 = Date.now(); const s = document.querySelector('.retro-screen');
+            new MutationObserver(() => { if (s.dataset.fault) { window.__starts.push(Date.now() - window.__t0); window.__tdFixFault(0) } })
+            .observe(s, {attributes: true, attributeFilter: ['data-fault']}) }"""
+        )
+        for _ in range(180):  # 30 min in 10 s steps
+            page.clock.run_for(10_000)
+        starts = page.evaluate("window.__starts")
+        if level == "off":
+            assert not starts, starts
+        else:
+            assert len(starts) >= 3, starts
+            assert starts[0] >= 60_000, starts
+            assert all(b - a >= 55_000 for a, b in zip(starts, starts[1:])), starts
+        page.close()
+    print("trouble schedule ok")
+
+
+def check_knobs_phone(ctx_factory, url: str, shot_dir: str | None, user: str, password: str) -> None:
+    """Check 23: iPhone-style theater mode at 390x844, two tiles: panel fits, targets >= 44 px."""
+    ctx = ctx_factory(viewport={"width": 390, "height": 844}, has_touch=True)
+    page = ctx.new_page()
+    page.add_init_script("Element.prototype.requestFullscreen = undefined")
+    login(page, url, user, password, None)
+    page.evaluate("""() => { localStorage.setItem('td-retro','1'); localStorage.setItem('td-retro-knobs','1');
+        localStorage.setItem('td-grid','on'); localStorage.removeItem('td-watch') }""")
+    page.reload()
+    page.get_by_text("KDEV-HD").first.click()  # a card in the channel grid
+    wait_playing(page, 1)
+    page.get_by_role("button", name="Channels").click()
+    page.locator("li:visible", has_text="KLAB").get_by_label("Open in a new tile").first.click()
+    wait_playing(page, 2, timeout=60)
+    page.keyboard.press("Shift+F")
+    page.get_by_test_id("tv-knobs").wait_for(timeout=3000)
+    sw = page.evaluate("[document.documentElement.scrollWidth, innerWidth]")
+    assert sw[0] <= sw[1], sw
+    panel = page.get_by_test_id("tv-knobs").bounding_box()
+    assert panel["x"] >= 0 and panel["x"] + panel["width"] <= 391, panel
+    for tid in (
+        "tv-knob-channel",
+        "tv-knob-volume",
+        "tv-knob-vhold",
+        "tv-knob-hhold",
+        "tv-antenna-btn",
+        "tv-whack-btn",
+    ):
+        bb = page.get_by_test_id(tid).bounding_box()
+        assert bb["width"] >= 44 and bb["height"] >= 44, (tid, bb)
+        assert bb["x"] >= 0 and bb["x"] + bb["width"] <= 391, (tid, bb)
+    if shot_dir:
+        for scheme in ("dark", "light"):
+            page.emulate_media(color_scheme=scheme)
+            page.screenshot(path=f"{shot_dir}/knobs-phone-{scheme}.png")
+    print("phone theater knobs ok")
+    page.evaluate("() => { localStorage.removeItem('td-watch'); sessionStorage.removeItem('td-watch') }")
+    ctx.close()
+
+
 ARGS = None
 
 
@@ -151,6 +359,7 @@ def main() -> None:
     ap.add_argument("--password", required=True)
     ap.add_argument("--chromium", default="/usr/bin/chromium")
     ap.add_argument("--shot", help="save a Retro TV screenshot here")
+    ap.add_argument("--shot-dir", help="save phone knob-panel screenshots (light and dark) in this folder")
     args = ap.parse_args()
     ARGS = args
     with sync_playwright() as p:
@@ -244,6 +453,9 @@ def main() -> None:
         print("persistence ok")
 
         check_settings(ctx, args.url)
+        check_knobs(ctx, args.url)
+        check_trouble_schedule(ctx, args.url)
+        check_knobs_phone(lambda **kw: b.new_context(**kw), args.url, args.shot_dir, args.user, args.password)
 
         # 7: the same <video> survives toggling retro and changing presets (another tab changes the settings)
         page.reload()
