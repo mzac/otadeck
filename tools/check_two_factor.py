@@ -53,14 +53,16 @@ with sync_playwright() as p:
     page.click("text=I've saved them")
 
     # Sign out, sign in with an authenticator code.
-    page.click("button:has-text('Sign out'):visible >> nth=0")
+    page.click("button[aria-haspopup=menu]:visible >> nth=0")
+    page.click("[role=menuitem]:has-text('Sign out')")
     sign_in(page, lambda: totp.at(__import__("time").time() + 30))
     page.wait_for_selector("nav >> visible=true")
     print("TOTP sign-in ok")
 
     # Recovery code.
     page.goto(args.url + "/settings/account")
-    page.click("button:has-text('Sign out'):visible >> nth=0")
+    page.click("button[aria-haspopup=menu]:visible >> nth=0")
+    page.click("[role=menuitem]:has-text('Sign out')")
     sign_in(page, recovery=codes[0])
     page.wait_for_selector("nav >> visible=true")
     print("recovery sign-in ok")

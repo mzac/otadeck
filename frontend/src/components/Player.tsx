@@ -12,6 +12,7 @@ import { canHover, toGain, VOLUME_STEP, volumeSupported } from '../lib/volume'
 import { targetLatency, useLiveSync } from '../lib/liveSync'
 import { FragSample, StatsOverlay } from './StatsOverlay'
 import { withBase } from '../base'
+import { useAuth } from '../store/auth'
 import { useRetro, useRetroFx, useRetroGl, useTvToys } from '../store/theme'
 import { RetroEffect, retroFilter, retroVars, useReducedMotion } from './RetroEffect'
 import { RetroGL, cometTileAllowed, glTileAllowed } from './RetroGL'
@@ -181,6 +182,19 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
       restartListeners.delete(restart)
     }
   }, [])
+
+  // A guest's stream can be ended by a family member needing the tuner; the picture would only stall, so ask now.
+  const isGuest = useAuth((s) => s.user?.kind === 'guest')
+  useEffect(() => {
+    if (!isGuest || !streamId) return
+    const timer = window.setInterval(async () => {
+      try {
+        const res = await api.streams()
+        if (sidRef.current === streamId && res.ended?.some((x) => x.id === streamId)) failRef.current('Stream stopped')
+      } catch { /* ignore */ }
+    }, 2000)
+    return () => window.clearInterval(timer)
+  }, [isGuest, streamId])
 
   // ── Stream session + playback ─────────────────────────────────────────────
   useEffect(() => {

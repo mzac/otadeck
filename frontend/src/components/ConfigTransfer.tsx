@@ -113,9 +113,10 @@ export function ConfigTransfer() {
             <div>Users to add: {list(preview.users.add)}</div>
             <div>Users to update: {list(preview.users.update)}</div>
             <div className={preview.users.remove.length ? 'text-danger' : ''}>Users to remove: {list(preview.users.remove)}</div>
+            {preview.users.keep.length > 0 && <div className="text-muted">Left unchanged: {list(preview.users.keep)}</div>}
             {preview.users.protected.length > 0 && <div className="text-muted">Kept as they are: {list(preview.users.protected)}</div>}
             {preview.users.new_without_password.length > 0 && (
-              <div className="text-muted">No password hash in the file: {list(preview.users.new_without_password)} get a one-time password you will see once.</div>
+              <div className="text-muted">No password hash in the file: {list(preview.users.new_without_password)} {preview.users.new_without_password.length === 1 ? 'gets' : 'get'} a one-time password you will see once.</div>
             )}
             <div>
               Settings that change:{' '}

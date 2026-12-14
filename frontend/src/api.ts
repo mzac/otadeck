@@ -81,6 +81,8 @@ export interface User {
   two_factor: boolean
   /** signed in with single sign-on */
   sso?: boolean
+  /** signed in by Home Assistant Ingress */
+  ha?: boolean
   /** an admin who must set up two-factor before using the app */
   two_factor_setup_required: boolean
   favorites: string[]

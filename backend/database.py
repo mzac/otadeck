@@ -27,12 +27,11 @@ def migrate_legacy_db(db_path: Path, legacy_name: str = config.LEGACY_DB_NAME) -
         old = Path(str(legacy) + suffix)
         if old.exists():
             old.rename(Path(str(db_path) + suffix))
-    logger.info("Renamed the old database %s to %s (OTADeck was called TunerDeck before)", legacy, db_path)
     return True
 
 
 Path(config.DATABASE_PATH).parent.mkdir(parents=True, exist_ok=True)
-migrate_legacy_db(Path(config.DATABASE_PATH))
+LEGACY_DB_RENAMED = migrate_legacy_db(Path(config.DATABASE_PATH))  # main.py logs it once logging is set up
 
 DATABASE_URL = f"sqlite+aiosqlite:///{config.DATABASE_PATH}"
 

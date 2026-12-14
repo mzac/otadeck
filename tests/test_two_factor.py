@@ -230,10 +230,27 @@ async def test_reset_own_2fa_needs_password_and_code(client):
     assert r.status_code == 200 and r.json()["two_factor"] is False
 
 
+async def require_then_drop_2fa(client):
+    """Turn the requirement on (needs 2FA on the acting admin), then drop 2FA so the admin is gated."""
+    secret, _ = await enable_2fa(client)
+    r = await client.put("/api/settings", json={"require_2fa_admins": True})
+    assert r.json()["require_2fa_admins"] is True
+    me = (await client.get("/api/auth/me")).json()["id"]
+    r = await client.post(f"/api/users/{me}/reset-2fa", json={"password": "admin", "code": code(secret, 1)})
+    assert r.status_code == 200
+
+
+async def test_require_2fa_refused_while_admin_has_none(client):
+    await login(client)
+    r = await client.put("/api/settings", json={"require_2fa_admins": True})
+    assert r.status_code == 409
+    assert (await client.put("/api/settings", json={"guest_access": False})).status_code == 200
+
+
 async def test_require_2fa_for_admins_gate(client):
     await login(client)
     await client.post("/api/users", json={"username": "kid", "password": "cartoons", "role": "viewer"})
-    assert (await client.put("/api/settings", json={"require_2fa_admins": True})).json()["require_2fa_admins"] is True
+    await require_then_drop_2fa(client)
     me = (await client.get("/api/auth/me")).json()
     assert me["two_factor_setup_required"] is True
     # Gated: the app and admin pages are refused, setup stays open.
@@ -253,7 +270,7 @@ async def test_require_2fa_for_admins_gate(client):
 
 async def test_gate_login_response_flags_setup(client):
     await login(client)
-    await client.put("/api/settings", json={"require_2fa_admins": True})
+    await require_then_drop_2fa(client)
     client.cookies.clear()
     r = await login(client)
     assert r.json()["user"]["two_factor_setup_required"] is True
@@ -341,8 +358,8 @@ async def test_upgrade_from_schema_2(tmp_path):
 
 async def test_gated_admin_with_forced_password_change_can_change_password(client):
     await login(client)
-    await client.put("/api/settings", json={"require_2fa_admins": True})
     secret, _ = await enable_2fa(client)
+    await client.put("/api/settings", json={"require_2fa_admins": True})
     r = await client.post("/api/users", json={"username": "bob", "password": "bobpass1", "role": "admin"})
     bob = r.json()["id"]
     assert (await client.put(f"/api/users/{bob}", json={"password": "temp1234"})).status_code == 200

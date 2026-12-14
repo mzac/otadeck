@@ -231,9 +231,9 @@ function AccountSection() {
           <div className="font-medium">{user?.username}</div>
           <div className="text-xs text-muted capitalize">{user?.role}</div>
         </div>
-        <button className="btn-ghost" onClick={() => setPw(true)}><KeyRound className="w-4 h-4" /> Password</button>
+        {!user?.sso && <button className="btn-ghost" onClick={() => setPw(true)}><KeyRound className="w-4 h-4" /> Password</button>}
       </div>
-      {user?.permissions.includes('account') && <TwoFactorPanel />}
+      {!user?.sso && user?.permissions.includes('account') && <TwoFactorPanel />}
       <ViewAsPanel />
       {pw && <ChangePasswordModal onClose={() => setPw(false)} />}
     </Section>

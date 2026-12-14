@@ -91,7 +91,11 @@ def load_preferences(user: User) -> dict:
 
 
 def user_out(
-    user: User, view_as: str | None = None, two_factor_setup_required: bool = False, sso: bool = False
+    user: User,
+    view_as: str | None = None,
+    two_factor_setup_required: bool = False,
+    sso: bool = False,
+    ha: bool = False,
 ) -> dict:
     """The signed-in account as the UI sees it. `role`, `is_admin` and `permissions` are the *effective*
     ones (what the server enforces right now); `real_role` is the account's own role."""
@@ -109,6 +113,7 @@ def user_out(
         "must_change_password": user.must_change_password,
         "two_factor": user.totp_enabled,
         "sso": sso,
+        "ha": ha,  # signed in by Home Assistant Ingress (no password, no sign out)
         # An admin must set up two-factor before using the app (the "Require two-factor for admins" setting).
         "two_factor_setup_required": two_factor_setup_required,
         "favorites": prefs.get("favorites", []) if p.can(FAVORITES) else [],
@@ -118,7 +123,7 @@ def user_out(
 def principal_out(principal: Principal) -> dict:
     """/me for any principal: a guest session has no account, just a name and its permissions."""
     if principal.user is not None:
-        return user_out(principal.user, principal.view_as, sso=principal.sso)
+        return user_out(principal.user, principal.view_as, sso=principal.sso, ha=bool(principal.ha_id))
     return {
         "id": None,
         "username": "Guest",

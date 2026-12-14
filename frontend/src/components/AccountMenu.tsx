@@ -103,7 +103,7 @@ export function AccountMenu() {
           ) : (
             <>
               <button role="menuitem" className={item} onClick={act(() => navigate('/settings/account'))}><UserCog className="w-4 h-4" /> Account settings</button>
-              <button role="menuitem" className={item} onClick={act(() => logout())}><LogOut className="w-4 h-4" /> Sign out</button>
+              {!user.ha && <button role="menuitem" className={item} onClick={act(() => logout())}><LogOut className="w-4 h-4" /> Sign out</button>}
             </>
           )}
         </div>

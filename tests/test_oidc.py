@@ -262,9 +262,10 @@ async def test_userinfo_fills_groups(client, idp, monkeypatch):
 
 async def test_sso_admin_skips_two_factor_requirement(client, idp, monkeypatch):
     use_env(monkeypatch, admin_groups="tv-admins")
-    await login(client)
-    await client.put("/api/settings", json={"require_2fa_admins": True})
-    client.cookies.clear()
+    from backend.settings_store import save_settings
+
+    async with AsyncSessionLocal() as db:
+        await save_settings(db, {"require_2fa_admins": True})
     await begin(client, idp, "alice")
     assert (await me(client))["two_factor_setup_required"] is False
     assert (await client.get("/api/settings")).status_code == 200

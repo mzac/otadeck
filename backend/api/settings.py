@@ -53,9 +53,14 @@ async def update_settings(
     body: SettingsUpdate,
     db: AsyncSession = Depends(get_db),
     manager: StreamManager = Depends(get_streams),
-    _admin: Principal = Depends(require_admin),
+    admin: Principal = Depends(require_admin),
 ):
     updates = body.model_dump(exclude_none=True)
+    if updates.get("require_2fa_admins") and not (await load_settings(db)).require_2fa_admins:
+        me = admin.user
+        # (an SSO / Home Assistant session leaves the second factor to the provider, so it is never gated)
+        if me is not None and not admin.sso and not admin.ha_id and not me.totp_enabled:
+            raise HTTPException(status_code=409, detail="Set up two-factor on your own account first, then require it.")
     if "hdhomerun_host" in updates:
         updates["hdhomerun_host"] = updates["hdhomerun_host"].strip()
     for entry in [

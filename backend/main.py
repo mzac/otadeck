@@ -29,12 +29,22 @@ from backend.api import tv as tv_api
 from backend.api import twofactor as twofactor_api
 from backend.api import users as users_api
 from backend.auth import hash_password
-from backend.database import AsyncSessionLocal, init_db
+from backend.database import AsyncSessionLocal, LEGACY_DB_RENAMED, init_db
 from backend.hdhomerun.streams import StreamManager
 from backend.models import Setting, User
 
 logging.basicConfig(level=config.LOG_LEVEL, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+for _noisy in ("aiosqlite", "sqlalchemy"):
+    # At DEBUG (and for SQLAlchemy already at INFO) these log every SQL statement with its parameters
+    # (playlist keys, password hashes), so they stay quiet whatever LOG_LEVEL is.
+    logging.getLogger(_noisy).setLevel(max(logging.WARNING, logging.getLogger().level))
 logger = logging.getLogger("otadeck")
+if LEGACY_DB_RENAMED:
+    logger.info(
+        "Renamed the old database %s to %s (OTADeck was called TunerDeck before)",
+        config.LEGACY_DB_NAME,
+        Path(config.DATABASE_PATH).name,
+    )
 
 
 class _RedactPlaylistKeys(logging.Filter):
