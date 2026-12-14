@@ -83,6 +83,8 @@ def _m4_oidc_identities(conn) -> None:
         "CONSTRAINT uq_oidc_issuer_subject UNIQUE (issuer, subject))"
     )
     conn.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_oidc_identities_user_id ON oidc_identities (user_id)")
+    # foreign keys are off in SQLite, so clear any identity whose user is gone
+    conn.exec_driver_sql("DELETE FROM oidc_identities WHERE user_id NOT IN (SELECT id FROM users)")
 
 
 # Ordered; migration N is MIGRATIONS[N - 1]. Append only, never reorder. Each must be idempotent.

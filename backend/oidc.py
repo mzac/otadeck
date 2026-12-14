@@ -461,6 +461,9 @@ async def resolve_user(db: AsyncSession, s: OidcSettings, claims: dict) -> User:
         await db.execute(select(OidcIdentity).where(OidcIdentity.issuer == issuer, OidcIdentity.subject == subject))
     ).scalar_one_or_none()
     user = await db.get(User, identity.user_id) if identity else None
+    if identity is not None and user is None:
+        await db.delete(identity)  # orphan from a deleted user: never follow it
+        await db.flush()
     if user is None:
         user = await _link_or_create(db, s, issuer, subject, wanted)
     if not user.is_active:

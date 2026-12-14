@@ -379,3 +379,23 @@ async def test_upgrade_from_schema_3_adds_identities(tmp_path):
     assert len(folders) == 1 and _user_version(folders[0] / "tunerdeck.db") == 3
     _py(tmp_path, BOOT)  # a second start changes nothing
     assert len(list((tmp_path / "backups").glob("pre-upgrade-*"))) == 1
+
+
+async def test_deleted_user_identity_not_inherited(client, idp, monkeypatch):
+    use_env(monkeypatch, admin_groups="tv-admins")
+    await begin(client, idp, "alice", groups="tv-admins")
+    bob_id = None
+    client.cookies.clear()
+    await begin(client, idp, "bob")
+    bob_id = (await me(client))["id"]
+    client.cookies.clear()
+    await begin(client, idp, "alice", groups="tv-admins")
+    assert (await client.delete(f"/api/users/{bob_id}")).status_code == 204
+    r = await client.post("/api/users", json={"username": "dave", "password": "dave-pass-123", "role": "viewer"})
+    assert r.status_code in (200, 201), r.text
+    async with AsyncSessionLocal() as db:
+        assert not (await db.execute(select(OidcIdentity).where(OidcIdentity.subject == "sub-bob"))).first()
+    client.cookies.clear()
+    await begin(client, idp, "bob")
+    who = await me(client)
+    assert who["username"] != "dave"

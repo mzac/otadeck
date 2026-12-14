@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import logging
@@ -16,7 +16,7 @@ from backend.auth import create_access_token, hash_password, require_admin, set_
 from backend.database import get_db
 from backend.deps import get_streams
 from backend.hdhomerun.streams import StreamManager
-from backend.models import User
+from backend.models import OidcIdentity, User
 from backend.permissions import Principal
 
 logger = logging.getLogger("tunerdeck.audit")
@@ -122,6 +122,9 @@ async def delete_user(
     if user.is_admin and user.is_active and await _active_admin_count(db) <= 1:
         raise HTTPException(status_code=409, detail="Can't remove the last admin")
     username = user.username
+    # SQLite foreign keys are off, so ON DELETE CASCADE never runs: drop the SSO identities ourselves,
+    # or the next user to get this id would inherit the deleted person's provider login.
+    await db.execute(delete(OidcIdentity).where(OidcIdentity.user_id == user.id))
     await db.delete(user)
     await db.commit()
     await manager.stop_user(username)
