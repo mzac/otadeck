@@ -244,7 +244,7 @@ const TOPICS: Topic[] = [
           ★ Favorites filter and the theme and Retro TV mode, are remembered separately on each device.
         </Q>
         <Q q="Sign out, password and theme">
-          The round button at the top right (your initials) opens a menu with your name, <Key>Account settings</Key> (password and
+          The round person button at the top right opens a menu with your name, <Key>Account settings</Key> (password and
           two-factor) and <Key>Sign out</Key>. Guests see <Key>Sign in</Key> instead. While an admin is using View as, the menu also
           has <Key>Exit view as</Key>. The sun/moon button just to its left switches between light and dark.
         </Q>

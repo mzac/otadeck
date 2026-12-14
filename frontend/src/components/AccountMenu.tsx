@@ -11,12 +11,6 @@ function colourFor(name: string) {
   return COLOURS[h % COLOURS.length]
 }
 
-function initials(name: string) {
-  const parts = name.trim().split(/[\s._-]+/).filter(Boolean)
-  const s = parts.length > 1 ? parts[0][0] + parts[1][0] : (parts[0] ?? '?').slice(0, 2)
-  return s.toUpperCase()
-}
-
 /** Round avatar button at the top right with a small menu: who you are, account settings, sign out. */
 export function AccountMenu() {
   const user = useAuth((s) => s.user)
@@ -81,7 +75,7 @@ export function AccountMenu() {
         className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold text-white bg-surface-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
         style={bg}
       >
-        {isGuest ? <UserRound className="w-4 h-4" aria-hidden /> : initials(user.username)}
+        <UserRound className="w-4 h-4" aria-hidden />
       </button>
       {open && (
         <div

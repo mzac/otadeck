@@ -43,7 +43,7 @@ export function RecentChips() {
   }
   return (
     <div data-testid="recent-chips">
-      <div className="flex items-baseline justify-between gap-2 mb-2">
+      <div className="flex items-baseline gap-3 mb-2">
         <div className="text-xs uppercase tracking-wide text-muted">Recently watched</div>
         {list.length > 1 && (
           <button
