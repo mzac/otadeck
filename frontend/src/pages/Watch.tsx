@@ -233,7 +233,7 @@ export function WatchPage() {
   // Keep the stream counter fresh.
   useEffect(() => {
     refreshStreams()
-    const id = window.setInterval(refreshStreams, 10_000)
+    const id = window.setInterval(() => { if (!useTv.getState().sseConnected) refreshStreams() }, 10_000)
     return () => window.clearInterval(id)
   }, [refreshStreams, tiles.length])
 

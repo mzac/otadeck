@@ -6,6 +6,8 @@ import { useTv } from '../store/tv'
 import { MAX_TILES, useWatch } from '../store/watch'
 import { fmtDuration, fmtTime, nowUnix } from '../lib/time'
 import { ChannelLogo } from '../components/ChannelLogo'
+import { LiveBadge } from '../components/LiveBadge'
+import { dimProps, useLive } from '../lib/live'
 import { Dialog } from '../components/Dialog'
 import { useFavorites } from '../lib/favorites'
 
@@ -27,6 +29,7 @@ interface Detail { prog: Program; channel: string; channelName: string; logo?: s
 
 export function GuidePage() {
   const { guide, channels, guideUnavailable, mergeGuide } = useTv()
+  const live = useLive()
   const { tune, add, tiles, favoritesOnly, setFavoritesOnly } = useWatch()
   const { favorites, toggle: toggleFav, canFavorite } = useFavorites()
   const navigate = useNavigate()
@@ -192,18 +195,25 @@ export function GuidePage() {
           {rows.map((g) => {
             const canWatch = watchable.has(g.GuideNumber)
             const fav = favorites.has(g.GuideNumber)
+            const info = live(g.GuideNumber)
+            const dim = dimProps(info)
             return (
               <div key={g.GuideNumber} className="flex border-b border-surface-4" style={{ height: ROW_H }}>
                 <div className="sticky left-0 z-10 flex-shrink-0 flex bg-surface-1 border-r border-surface-4" style={{ width: CH_W }}>
                   <button
-                    className="flex-1 min-w-0 flex items-center gap-2 pl-2 text-left hover:bg-surface-3 disabled:hover:bg-surface-1"
+                    className={`flex-1 min-w-0 flex items-center gap-2 pl-2 text-left hover:bg-surface-3 disabled:hover:bg-surface-1 ${dim.className}`}
                     onClick={() => canWatch && watch(g.GuideNumber)}
                     disabled={!canWatch}
-                    title={canWatch ? `Watch ${g.GuideName}` : undefined}
+                    title={info.dimmed ? info.note : canWatch ? `Watch ${g.GuideName}` : undefined}
+                    aria-description={dim['aria-description']}
+                    data-live-dimmed={info.dimmed || undefined}
                   >
                     {!narrow && <ChannelLogo src={g.ImageURL} />}
                     <div className="min-w-0">
-                      <div className="font-mono text-[10px] text-muted">{g.GuideNumber}</div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-mono text-[10px] text-muted">{g.GuideNumber}</span>
+                        <LiveBadge info={info} short={narrow} />
+                      </div>
                       <div className="text-xs font-medium truncate">{g.GuideName}</div>
                     </div>
                   </button>

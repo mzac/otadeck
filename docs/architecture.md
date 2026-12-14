@@ -172,6 +172,10 @@ busy". x264 runs with `-threads FFMPEG_THREADS` (default 2).
 (cached 3 s), so the header can say how many tuners are free on the device
 including TVs and other apps; `tuners_in_use` stays TunerDeck's own count.
 
+## Live updates (SSE)
+
+`GET /api/events` (any signed-in principal) is a server-sent-events stream: `retry: 3000`, then an `event: streams` with `{channels: {number: viewers}, tuners_in_use, limit, tuners_free}` on connect and after every start/stop/join/leave (debounced 300 ms), and a `: heartbeat` comment every 15 s. Counts only, no usernames, IPs or devices (`tuners_free` only with the device-info permission). `StreamManager.notify()` wakes every open connection (`manager.watchers`); a principal may hold at most 6 connections (429 beyond). The frontend opens one `EventSource` per tab (`lib/events.ts`, backoff 1-30 s) and falls back to polling `/api/streams` while it is down. The badge and dimming rule is `lib/live.ts` + `components/LiveBadge.tsx`, shared by the channel list and guide.
+
 ## ATSC 3.0
 
 ATSC 3.0 (NextGen TV) channels carry HEVC video and AC-4 audio. ffmpeg identifies

@@ -35,6 +35,7 @@
 - **Use it in other apps.** Personal M3U playlists (all channels or favorites), an XMLTV guide and per-channel links for VLC, Kodi, TiviMate, Jellyfin and other IPTV players. Choose original quality (no CPU) or a smaller transcode.
 - **Update notices.** Admins see when a new TunerDeck release or HDHomeRun firmware is out, and can install the firmware from TunerDeck.
 - **Built-in help.** A searchable Help page covers everything from first steps to error messages.
+- **Live updates.** Channels someone is watching show a red *N watching* badge in the list and guide, the header tuner counter updates by itself, and when all tuners are busy the other channels fade out. Counts only, never who.
 - **Shares the tuners fairly.** A tuner limit across all devices (by default every tuner you have), and streams nobody is watching stop automatically.
 - **Several HDHomeRuns, one pool.** List more than one device and TunerDeck merges their channels and uses all their tuners, picking the device with the most free tuners and falling back to another when one is busy or switched off.
 - **One small container** for Docker or Kubernetes. Runs as non-root, stores its data in SQLite, and needs no external database.

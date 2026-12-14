@@ -1045,6 +1045,20 @@ class StreamManager:
         self._reaper: asyncio.Task | None = None
         # Viewers ended on purpose for their owner to be told why: id -> (owner, reason, when). Short-lived.
         self.ended: dict[str, tuple[str, str, float]] = {}
+        # Open live-update (SSE) connections: each waits on its own event, set whenever viewers start/stop/join/leave.
+        self.watchers: set[asyncio.Event] = set()
+        self.watcher_counts: dict[str, int] = {}
+
+    def notify(self) -> None:
+        for ev in self.watchers:
+            ev.set()
+
+    def channel_viewers(self) -> dict[str, int]:
+        """Channel number -> how many viewers it has right now (counts only, no names)."""
+        counts: dict[str, int] = {}
+        for v in self.viewers.values():
+            counts[v.channel] = counts.get(v.channel, 0) + 1
+        return counts
 
     # ── lifecycle ─────────────────────────────────────────────────────────────
 
@@ -1170,11 +1184,13 @@ class StreamManager:
     def _on_source_closed(self, source: ChannelSource) -> None:
         if self.sources.get(source.channel) is source:
             del self.sources[source.channel]
+        self.notify()
 
     def _on_encoder_closed(self, enc: HlsEncoder) -> None:
         key = (enc.channel, enc.quality)
         if self.encoders.get(key) is enc:
             del self.encoders[key]
+        self.notify()
 
     def _evict_idle(self) -> bool:
         """Free a tuner held only by lingering (unused) encoders/sources. True if one was freed."""
@@ -1390,6 +1406,7 @@ class StreamManager:
             )
             enc.add_viewer(viewer.id)
             self.viewers[viewer.id] = viewer
+            self.notify()
             logger.info("Viewer %s: %s joined ch %s (%s)", viewer.id[:8], username, channel, quality)
             return viewer
 
@@ -1429,6 +1446,7 @@ class StreamManager:
                 audio_unsupported=UNDECODABLE_AUDIO.get(audio_codec.lower().replace("-", "")) if transcoded else None,
             )
             self.viewers[viewer.id] = viewer
+            self.notify()
             logger.info("Direct viewer %s: %s joined ch %s (%s)", viewer.id[:8], username, channel, quality)
             return viewer
 
@@ -1439,6 +1457,7 @@ class StreamManager:
         viewer = self.viewers.pop(vid, None)
         if viewer is None:
             return False
+        self.notify()
         viewer.cancel.set()
         if viewer.sub is not None:
             viewer.sub.close()

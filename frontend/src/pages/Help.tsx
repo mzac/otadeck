@@ -77,7 +77,7 @@ const TOPICS: Topic[] = [
     id: 'watch',
     title: 'Watching TV',
     icon: MonitorPlay,
-    keywords: 'play tile multi four 4 grid sound audio mute unmute pause resume live go live stop fullscreen theater shift rearrange drag swap quality data gear settings menu stats nerds move reorder',
+    keywords: 'watching viewers live badge dimmed busy play tile multi four 4 grid sound audio mute unmute pause resume live go live stop fullscreen theater shift rearrange drag swap quality data gear settings menu stats nerds move reorder',
     body: (
       <div className="space-y-4">
         <Q q="Change channel">Tap another channel in the list. It replaces the highlighted tile.</Q>
@@ -91,6 +91,12 @@ const TOPICS: Topic[] = [
         <Q q="Catch up to live">
           A red <Key>● LIVE</Key> means you're watching live. When you're behind, it turns into <Key>Go live · -20s</Key>; tap
           it to jump to the live picture.
+        </Q>
+        <Q q="See what others are watching">
+          Channels someone is watching show a red <Key>● 2 watching</Key> in the channel list and the guide, and the tuner counter in the
+          header updates by itself, no reload needed. Anyone can join a channel that is already playing without using another tuner.
+          When every tuner is busy, the other channels fade out: only channels already playing can be watched until someone stops.
+          You only ever see how many are watching, never who.
         </Q>
         <Q q="Stop">
           Tap the ✕ in the top-right corner of a tile to stop it and free the tuner for someone else. With several tiles open, <Key>Stop all</Key> closes
