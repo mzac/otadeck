@@ -135,7 +135,7 @@ Open http://localhost:8080 (admin / admin).
 
 ### Upgrading from TunerDeck 0.1.0
 
-OTADeck was called TunerDeck up to 0.1.0. Nothing is lost (see the [1.0.0 upgrade notes](CHANGELOG.md)): change the image name to `ghcr.io/mzac/otadeck:latest` and recreate the container. Your existing volume can stay named `tunerdeck-data`, and the database file `tunerdeck.db` is renamed to `otadeck.db` automatically on first start. Passwords, 2FA codes and sessions keep working. If you keep pulling `ghcr.io/mzac/tunerdeck:latest` (the legacy image name, still published for the 1.x series), you get the same updates. `TUNERDECK_VERSION` is still read when `OTADECK_VERSION` is not set.
+OTADeck was called TunerDeck up to 0.1.0. Nothing is lost (see the [1.0.0 upgrade notes](CHANGELOG.md)): change the image name to `ghcr.io/mzac/otadeck:latest` and recreate the container. Your existing volume can stay named `tunerdeck-data`, and the database file `tunerdeck.db` is renamed to `otadeck.db` automatically on first start. Passwords, 2FA codes and sessions keep working. The old image `ghcr.io/mzac/tunerdeck` is no longer published, so the image name must change. `TUNERDECK_VERSION` is still read when `OTADECK_VERSION` is not set.
 
 ## Using it
 

@@ -5,7 +5,7 @@ All notable changes are documented here. This project follows [Semantic Versioni
 ## [1.0.0] - 2026-12-14
 
 ### Upgrade notes (from 0.1.0)
-- **TunerDeck is now OTADeck.** Change the image to `ghcr.io/mzac/otadeck:latest` and recreate the container. The old image name `ghcr.io/mzac/tunerdeck` keeps receiving the same tags for the 1.x series.
+- **TunerDeck is now OTADeck.** Change the image to `ghcr.io/mzac/otadeck:latest` and recreate the container. The old image `ghcr.io/mzac/tunerdeck` is no longer published.
 - **Your data volume can stay named `tunerdeck-data`.** On first start `tunerdeck.db` is renamed to `otadeck.db`; passwords, 2FA codes, favorites and settings carry over. Old `tunerdeck-backup-*.zip` files still restore, and `TUNERDECK_VERSION` is still read.
 - **`MAX_TRANSCODES` is now automatic**: one ffmpeg transcode per tuner, so every tuner can be watched in a browser. Set a number only to protect a small CPU (`0` = unlimited).
 - **The database now has a schema version, and OTADeck backs up before changing it.** Before any upgrade that changes the database, it copies the database and login secret to `/data/backups/pre-upgrade-<version>-<time>/` (newest 5 kept). Downgrading across a schema change is not supported: restore the matching backup folder instead.
@@ -15,7 +15,7 @@ All notable changes are documented here. This project follows [Semantic Versioni
 ### Renamed to OTADeck
 - **TunerDeck is now OTADeck** (another, earlier product already uses the name). The repository is `github.com/mzac/otadeck` (old links redirect), the image `ghcr.io/mzac/otadeck`, downloads are named `otadeck-backup-*.zip`, `otadeck.m3u` and `otadeck-config-*.json`, and the authenticator-app label is "OTADeck".
 - **Upgrading**: change the image name to `ghcr.io/mzac/otadeck:latest` and recreate the container; your volume can stay named `tunerdeck-data`. `tunerdeck.db` is renamed to `otadeck.db` automatically on first start (`DATABASE_PATH` still overrides). Passwords, sessions, 2FA secrets and recovery codes keep working (key derivation labels are unchanged). Old `tunerdeck-backup-*.zip` backups and `tunerdeck-config` exports still restore/import. `TUNERDECK_VERSION` is still read when `OTADECK_VERSION` is unset. Browser storage keys are unchanged.
-- The same image tags are also published to `ghcr.io/mzac/tunerdeck` (legacy image name, for upgrades from 0.1.0) for the 1.x series.
+- The old image `ghcr.io/mzac/tunerdeck` is retired: images are published only as `ghcr.io/mzac/otadeck`.
 - 0.1.0 has no update notice, so there is nothing to redirect there; the update check in this version asks `repos/mzac/otadeck` and follows redirects.
 
 ### Added

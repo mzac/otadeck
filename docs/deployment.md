@@ -188,7 +188,7 @@ docker exec otadeck python -m backend.cli create-user alice 'pass123' --role vie
 
 ## Upgrading
 
-**From TunerDeck (0.1.0)**: the product is now called OTADeck. Change the image to `ghcr.io/mzac/otadeck:latest` and recreate the container. The existing volume can stay named `tunerdeck-data` (only the image name needs to change). On first start `tunerdeck.db` (with its `-wal`/`-shm` files) is renamed to `otadeck.db`; with `DATABASE_PATH` set, nothing is renamed. Backups named `tunerdeck-backup-*.zip` (with `tunerdeck.db` inside) still restore, and `TUNERDECK_VERSION` is still read as a fallback for `OTADECK_VERSION`. The same tags are also published to the legacy image `ghcr.io/mzac/tunerdeck` for the 1.x series, so an unchanged `tunerdeck:latest` keeps updating. To go back to 0.1.0, rename `otadeck.db` to `tunerdeck.db` (downgrading across schema changes is not supported anyway).
+**From TunerDeck (0.1.0)**: the product is now called OTADeck. Change the image to `ghcr.io/mzac/otadeck:latest` and recreate the container. The existing volume can stay named `tunerdeck-data` (only the image name needs to change). On first start `tunerdeck.db` (with its `-wal`/`-shm` files) is renamed to `otadeck.db`; with `DATABASE_PATH` set, nothing is renamed. Backups named `tunerdeck-backup-*.zip` (with `tunerdeck.db` inside) still restore, and `TUNERDECK_VERSION` is still read as a fallback for `OTADECK_VERSION`. The old image `ghcr.io/mzac/tunerdeck` is no longer published, so the image name must change. To go back to 0.1.0, rename `otadeck.db` to `tunerdeck.db` (downgrading across schema changes is not supported anyway).
 
 Pull the new image and recreate the container (`docker compose pull && docker compose up -d`). Your data is kept.
 
