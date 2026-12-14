@@ -10,7 +10,7 @@ set by an environment variable is read-only in the UI.
 
 | Variable | UI | Default | Description |
 |---|---|---|---|
-| `HDHOMERUN_HOST` | ✅ | — | IP/hostname of the HDHomeRun, or a **comma-separated list** for several: `192.168.1.100,192.168.1.101:8080`. Each entry is `host` or `host:port`. TunerDeck uses all their tuners as one pool. Use **Settings → Find my HDHomeRuns** if you don't know them. Pinned by the variable = read-only in the UI |
+| `HDHOMERUN_HOST` | ✅ | — | IP/hostname of the HDHomeRun, or a **comma-separated list** for several: `192.168.1.100,192.168.1.101:8080`. Each entry is `host` or `host:port`. TunerDeck uses all their tuners as one pool. Use **Settings → HDHomeRun → Find devices** if you don't know them. Pinned by the variable = read-only in the UI |
 | `HDHOMERUN_PORT` | ✅ | `80` | HTTP API port for entries in the list that don't give one. Streams come from the URLs in each device's lineup (normally port 5004) |
 | `MAX_STREAMS` | ✅ | no cap | Optional overall cap on tuners TunerDeck may use, across **all** users and devices (1–32). Without it the limit is the total tuner count of the HDHomeRun devices that answer. Viewers of the same channel share one tuner, so this limits how many *different* channels are open. Use it to leave tuners for TVs and other apps |
 | `MAX_TRANSCODES` | | `4` | Max concurrent ffmpeg transcodes (one per channel + quality, shared by its viewers, plus each transcoded M3U stream). `0` = unlimited. When full, a viewer of a channel that already has an encoder at another quality joins it (the UI shows the quality it got); anyone else gets `429 The server is busy`. Size RAM and CPU for this number |

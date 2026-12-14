@@ -219,6 +219,7 @@ const TOPICS: Topic[] = [
     id: 'devices',
     title: 'Several HDHomeRuns',
     icon: Tv,
+    adminOnly: true,
     keywords: 'several multiple more than one second two hdhomerun devices add remove unplugged offline tuners pool share total find discover address',
     body: (
       <div className="space-y-4">
