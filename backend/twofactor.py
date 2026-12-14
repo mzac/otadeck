@@ -6,6 +6,7 @@ leaked database alone reveals nothing. Recovery codes are stored only as keyed h
 
 from __future__ import annotations
 
+import io
 import base64
 import hashlib
 import hmac
@@ -65,7 +66,11 @@ def otpauth_uri(username: str, secret: str) -> str:
 
 def qr_svg(uri: str) -> str:
     """The QR code as a self-contained SVG (rendered here, no external service)."""
-    return segno.make(uri, error="m").svg_inline(scale=5, border=3, dark="#000000", light="#ffffff", omitsize=False)
+    buf = io.BytesIO()
+    segno.make(uri, error="m").save(
+        buf, kind="svg", scale=5, border=3, dark="#000000", light="#ffffff", xmldecl=False, svgns=True, nl=False
+    )
+    return buf.getvalue().decode("utf-8")
 
 
 def match_totp(secret: str, code: str, after_step: int = 0, now: float | None = None) -> int | None:

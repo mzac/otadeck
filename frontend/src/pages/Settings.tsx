@@ -799,7 +799,7 @@ function UsersSection() {
             <div className="flex-1 min-w-[8rem]">
               <span className={u.is_active ? '' : 'line-through text-muted'}>{u.username}</span>
               {self && <span className="text-xs text-muted"> (you)</span>}
-              {u.two_factor && <span className="text-xs text-accent ml-2" data-testid={`2fa-on-${u.username}`}>2FA on</span>}
+              <span className={`text-xs ml-2 ${u.two_factor ? 'text-accent' : 'text-muted'}`} data-testid={`2fa-${u.two_factor ? 'on' : 'off'}-${u.username}`}>{u.two_factor ? '2FA on' : '2FA off'}</span>
               {lock && <div className="text-xs text-muted">{self ? "You can't change your own role, disable or delete your own account." : 'The last active admin can\'t be changed.'}</div>}
             </div>
             <select
@@ -830,15 +830,11 @@ function UsersSection() {
             >
               Reset password
             </button>
-            {u.two_factor && (
+            {u.two_factor && !self && (
               <button
                 className="btn-ghost px-2 py-1 text-xs"
                 onClick={() => {
-                  if (self) {
-                    const password = window.prompt('To reset your own two-factor, enter your password:')
-                    const code = password ? window.prompt('and a current code from your authenticator app:') : null
-                    if (password && code) run(() => api.resetTwoFactor(u.id, { password, code }))
-                  } else if (window.confirm(`Turn off two-factor for ${u.username}? They can set it up again after signing in.`)) {
+                  if (window.confirm(`Turn off two-factor for ${u.username}? They can set it up again after signing in.`)) {
                     run(() => api.resetTwoFactor(u.id))
                   }
                 }}

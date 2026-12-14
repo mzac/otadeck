@@ -263,7 +263,7 @@ async def change_password(
     body: ChangePasswordRequest,
     response: Response,
     db: AsyncSession = Depends(get_db),
-    principal: Principal = Depends(require_permission(ACCOUNT)),
+    principal: Principal = Depends(require_permission(ACCOUNT, setup_ok=True)),
 ):
     user = principal.user
     if not verify_password(body.current_password, user.hashed_password):

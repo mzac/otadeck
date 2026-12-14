@@ -334,3 +334,22 @@ async def test_upgrade_from_schema_2(tmp_path):
     assert sqlite3.connect(db).execute("SELECT totp_enabled FROM users").fetchone() == (0,)
     folders = list((tmp_path / "backups").glob("pre-upgrade-2-*"))
     assert len(folders) == 1 and _user_version(folders[0] / "tunerdeck.db") == 2
+
+
+async def test_gated_admin_with_forced_password_change_can_change_password(client):
+    await login(client)
+    await client.put("/api/settings", json={"require_2fa_admins": True})
+    secret, _ = await enable_2fa(client)
+    r = await client.post("/api/users", json={"username": "bob", "password": "bobpass1", "role": "admin"})
+    bob = r.json()["id"]
+    assert (await client.put(f"/api/users/{bob}", json={"password": "temp1234"})).status_code == 200
+    client.cookies.clear()
+    r = await login(client, "bob", "temp1234")
+    assert r.json()["user"]["must_change_password"] is True
+    assert r.json()["user"]["two_factor_setup_required"] is True
+    r = await client.put("/api/auth/password", json={"current_password": "temp1234", "new_password": "newpass99"})
+    assert r.status_code == 200
+
+
+async def test_qr_svg_has_namespace():
+    assert 'xmlns="http://www.w3.org/2000/svg"' in twofactor.qr_svg("otpauth://totp/x?secret=AAAA")
