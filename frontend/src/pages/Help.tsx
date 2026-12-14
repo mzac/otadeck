@@ -130,6 +130,11 @@ const TOPICS: Topic[] = [
           Favorites belong to your account, so they follow you to every device. Other choices, such as video quality, captions, the
           ★ Favorites filter and the theme, are remembered separately on each device.
         </Q>
+        <Q q="Sign out, password and theme">
+          The round button at the top right (your initials) opens a menu with your name, <Key>Account settings</Key> (password and
+          two-factor) and <Key>Sign out</Key>. Guests see <Key>Sign in</Key> instead. While an admin is using View as, the menu also
+          has <Key>Exit view as</Key>. The sun/moon button just to its left switches between light and dark.
+        </Q>
         <Q q="Search">The channel list's search box finds channel numbers, names and shows that are on now.</Q>
       </div>
     ),

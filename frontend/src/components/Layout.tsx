@@ -7,6 +7,7 @@ import { useAuth } from '../store/auth'
 import { ChangePasswordModal } from './ChangePasswordModal'
 import { ForcedTwoFactorSetup } from './TwoFactor'
 import { Logo } from './Logo'
+import { AccountMenu } from './AccountMenu'
 import { NoteHost } from '../lib/tileLimit'
 
 const NAV = [
@@ -131,6 +132,7 @@ export function Layout() {
             <button className="icon-btn" onClick={toggle} aria-label="Toggle theme">
               {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
+            <AccountMenu />
           </div>
         </div>
       </header>

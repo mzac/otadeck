@@ -12,7 +12,6 @@ import {
   Lock,
   ListVideo,
   Loader2,
-  LogOut,
   MonitorPlay,
   Palette,
   Radar,
@@ -58,7 +57,7 @@ interface MenuItem {
 }
 
 const MENU: MenuItem[] = [
-  { id: 'account', group: 'general', label: 'Account', description: 'Password, two-factor, sign out', icon: UserRound, permission: 'account', render: () => <AccountSection /> },
+  { id: 'account', group: 'general', label: 'Account', description: 'Password, two-factor', icon: UserRound, permission: 'account', render: () => <AccountSection /> },
   { id: 'playback', group: 'general', label: 'Playback', description: 'Quality and captions on this device', icon: MonitorPlay, permission: 'preferences', render: () => <PlaybackSection /> },
   { id: 'appearance', group: 'general', label: 'Appearance', description: 'Light or dark theme on this device', icon: Palette, permission: 'preferences', render: () => <AppearanceSection /> },
   { id: 'apps', group: 'general', label: 'Other apps', description: 'Links for VLC, Kodi, TiviMate…', icon: ListVideo, permission: 'playlists', render: () => <ExternalAppsSection /> },
@@ -217,7 +216,7 @@ function ViewAsPanel() {
 }
 
 function AccountSection() {
-  const { user, logout } = useAuth()
+  const { user } = useAuth()
   const [pw, setPw] = useState(false)
   return (
     <Section title="Account">
@@ -227,7 +226,6 @@ function AccountSection() {
           <div className="text-xs text-muted capitalize">{user?.role}</div>
         </div>
         <button className="btn-ghost" onClick={() => setPw(true)}><KeyRound className="w-4 h-4" /> Password</button>
-        <button className="btn-ghost" onClick={logout}><LogOut className="w-4 h-4" /> Sign out</button>
       </div>
       {user?.permissions.includes('account') && <TwoFactorPanel />}
       <ViewAsPanel />
