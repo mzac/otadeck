@@ -191,6 +191,16 @@ def main() -> None:
 
         # Free the tuners before the phone session.
         page.evaluate("() => { localStorage.removeItem('td-watch'); sessionStorage.removeItem('td-watch') }")
+        # The page can re-open tiles while it reloads and never says goodbye when it navigates away, which
+        # would hold tuners for ~30 s and starve the phone session: stop whatever is left, wait for idle.
+        deadline = time.time() + 30
+        while time.time() < deadline:
+            state = ctx.request.get(f"{args.url}/api/streams").json()
+            for st in state.get("streams", []):
+                ctx.request.delete(f"{args.url}/api/streams/{st['id']}")
+            if not state.get("streams") and not state.get("tuners_in_use"):
+                break
+            time.sleep(1)
         page.goto("about:blank")
         ctx.close()
         time.sleep(2)
