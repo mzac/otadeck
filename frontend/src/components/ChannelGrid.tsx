@@ -1,6 +1,7 @@
-import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
-import { Search, Settings as SettingsIcon, Star, Tv } from 'lucide-react'
+import { LayoutGrid, Maximize2, Search, Settings as SettingsIcon, Star, Tv } from 'lucide-react'
+import { CARD_SIZES, useCardSize } from '../store/theme'
 import type { Channel, GuideChannel } from '../api'
 import { useAuth } from '../store/auth'
 import { useTv } from '../store/tv'
@@ -32,7 +33,7 @@ const Card = memo(function Card({ c, g, now, info, fav, canFavorite, onTune, onT
   return (
     <li data-testid="channel-card" data-channel={c.GuideNumber} data-live-dimmed={info.dimmed || undefined} title={dim.title} aria-description={dim['aria-description']} className={`relative ch-tint ${dim.className}`} style={{ ...channelStyle(c.GuideNumber), contentVisibility: 'auto', containIntrinsicSize: 'auto 96px' }}>
       <button
-        className="ch-card w-full h-24 flex items-center gap-3 p-3 pr-10 text-left rounded-lg border border-surface-4 bg-surface-2 hover:bg-surface-3 hover:border-accent/50 disabled:opacity-50 disabled:hover:bg-surface-2 disabled:hover:border-surface-4 transition-colors"
+        className="ch-card w-full min-h-24 flex items-center gap-3 p-3 pr-9 text-left rounded-lg border border-surface-4 bg-surface-2 hover:bg-surface-3 hover:border-accent/50 disabled:opacity-50 disabled:hover:bg-surface-2 disabled:hover:border-surface-4 transition-colors"
         onClick={() => onTune(c.GuideNumber)}
         disabled={!!c.DRM}
         title={c.DRM ? 'Copy-protected channel' : `Watch ${c.GuideName}`}
@@ -86,6 +87,28 @@ export function ChannelGrid({ hideToolbar = false }: { hideToolbar?: boolean }) 
   const loading = useTv((s) => s.loading)
   const guideUnavailable = useTv((s) => s.guideUnavailable)
   const isAdmin = useAuth((s) => !!s.user?.is_admin)
+  const cardSize = useCardSize((s) => s.size)
+  const setCardSize = useCardSize((s) => s.setSize)
+  const zoom = CARD_SIZES.find((x) => x.value === cardSize)?.zoom ?? 1
+  const sizeLabel = CARD_SIZES.find((x) => x.value === cardSize)?.label ?? 'Compact'
+  const sizeSlider = (
+    <label className="hidden lg:flex items-center gap-2 text-xs text-muted" title={`Card size: ${sizeLabel}`}>
+      <LayoutGrid className="w-3.5 h-3.5" aria-hidden />
+      <span className="sr-only">Card size</span>
+      <input
+        type="range"
+        min={1}
+        max={4}
+        step={1}
+        value={cardSize}
+        onChange={(e) => setCardSize(Number(e.target.value))}
+        aria-valuetext={sizeLabel}
+        data-testid="card-size"
+        className="w-24 accent-[var(--color-accent)]"
+      />
+      <Maximize2 className="w-3.5 h-3.5" aria-hidden />
+    </label>
+  )
 
   const toggleRef = useRef(toggleFav)
   toggleRef.current = toggleFav
@@ -100,7 +123,7 @@ export function ChannelGrid({ hideToolbar = false }: { hideToolbar?: boolean }) 
   let body
   if (total === 0 && loading) {
     body = (
-      <ul className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(260px,1fr))]" data-testid="channel-skeleton">
+      <ul className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(340px,1fr))]" data-testid="channel-skeleton">
         {Array.from({ length: 12 }, (_, i) => <li key={i} className="h-24 rounded-lg bg-surface-2 border border-surface-4 animate-pulse" />)}
       </ul>
     )
@@ -125,7 +148,7 @@ export function ChannelGrid({ hideToolbar = false }: { hideToolbar?: boolean }) 
     )
   } else {
     body = (
-      <ul className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(260px,1fr))]">
+      <ul className="ch-grid grid gap-3 grid-cols-[repeat(auto-fill,minmax(340px,1fr))]" style={{ '--card-zoom': zoom } as CSSProperties}>
         {list.map((c) => (
           <Card key={c.GuideNumber} c={c} g={guideMap.get(c.GuideNumber)} now={now} info={live(c.GuideNumber)} fav={favorites.has(c.GuideNumber)} canFavorite={canFavorite} onTune={tune} onToggleFav={onToggle} />
         ))}
@@ -161,7 +184,9 @@ export function ChannelGrid({ hideToolbar = false }: { hideToolbar?: boolean }) 
           </button>
         )}
         <span className="text-xs text-muted ml-auto">{list.length} channels</span>
+        {sizeSlider}
       </div>}
+      {hideToolbar && <div className="hidden lg:flex justify-end">{sizeSlider}</div>}
       {guideUnavailable && <div className="text-xs text-muted">Guide unavailable — channels still work</div>}
       {!searching && <RecentChips />}
       {body}
@@ -173,7 +198,7 @@ export function ChannelGrid({ hideToolbar = false }: { hideToolbar?: boolean }) 
 function ProgramArt({ src }: { src: string }) {
   const [broken, setBroken] = useState(false)
   if (broken) return null
-  return <img src={src} alt="" loading="lazy" data-testid="card-art" className="h-14 sm:h-20 aspect-video flex-shrink-0 rounded-md object-cover" onError={() => setBroken(true)} />
+  return <img src={src} alt="" loading="lazy" data-testid="card-art" className="h-14 sm:h-16 aspect-video flex-shrink-0 rounded-md object-cover" onError={() => setBroken(true)} />
 }
 
 function Empty({ title, children }: { title: string; children: React.ReactNode }) {

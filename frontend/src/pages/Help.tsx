@@ -90,7 +90,7 @@ const TOPICS: Topic[] = [
         <Q q="What's on now grid and Recently watched">
           When nothing is playing, Watch shows a box for every channel with its logo, what is on now, how far through it is
           and what comes next. Tap a box to watch; tap the star to favorite. Press <Key>/</Key> to search, then <Key>Enter</Key> to
-          watch the first match. Under <Key>Recently watched</Key>, tap the small ✕ on a channel to remove it from the list.
+          watch the first match. Under <Key>Recently watched</Key>, tap the small ✕ on a channel to remove it from the list, or <Key>Clear all</Key> to empty it (with Undo). On large screens, the slider at the top right makes the cards bigger or smaller.
           Change or turn off the grid in <Key>Settings → Appearance</Key> (On, On with channel list, Large screens only, Off; per device). With the list beside the grid, the list's search box filters both, and its + button opens a channel in an extra tile. On phones and small windows the list is not shown beside the grid. Each channel has its own colour, the same in the grid and the list, so you can spot a favorite at a glance.
         </Q>
         <Q q="Pause and resume">

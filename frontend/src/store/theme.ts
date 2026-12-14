@@ -80,6 +80,26 @@ export const useGridMode = create<{ mode: GridMode; setMode: (m: GridMode) => vo
   },
 }))
 
+/** "What's on now" card size on large screens (1 = compact … 4 = extra large). Per device. */
+export const CARD_SIZES = [
+  { value: 1, label: 'Compact', zoom: 1 },
+  { value: 2, label: 'Comfortable', zoom: 1.15 },
+  { value: 3, label: 'Large', zoom: 1.3 },
+  { value: 4, label: 'Extra large', zoom: 1.5 },
+] as const
+export const useCardSize = create<{ size: number; setSize: (n: number) => void }>((set) => ({
+  size: (() => {
+    try {
+      const n = Number(localStorage.getItem('td-card-size'))
+      return n >= 1 && n <= 4 ? n : 1
+    } catch { return 1 }
+  })(),
+  setSize: (size) => {
+    try { localStorage.setItem('td-card-size', String(size)) } catch { /* ignore */ }
+    set({ size })
+  },
+}))
+
 /** Retro TV effect settings (Settings → Appearance → Customize effects). Sliders are 0–100, 0 = off. */
 export interface RetroValues {
   screen43: boolean

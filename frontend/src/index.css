@@ -439,3 +439,14 @@ html.light {
 @media (prefers-reduced-motion: reduce) {
   .td-slide-in, .td-sheet-up { animation: none; }
 }
+
+/* "What's on now" card size slider (large screens only): each card is zoomed as a whole and the
+   column width grows with it, so text, logo and show picture all scale together. */
+@media (min-width: 1024px) {
+  .ch-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(340px * var(--card-zoom, 1))), 1fr));
+  }
+  .ch-grid > li {
+    zoom: var(--card-zoom, 1);
+  }
+}

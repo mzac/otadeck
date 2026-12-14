@@ -5,6 +5,7 @@ All notable changes are documented here. This project follows [Semantic Versioni
 ## [Unreleased]
 
 ### Added
+- **Card size slider** on large screens: the "What's on now" grid has a slider (top right) from Compact to Extra large; the whole card grows, text and pictures included. Remembered per device.
 - **Recently watched → Clear all**: forget the whole list at once, with an Undo for a few seconds.
 - **Bigger show pictures**: programme details in the guide open with the show's picture across the top (with roomier spacing), and the "What's on now" grid cards show it larger, phones included.
 - **Colourful channel grid**: every channel gets its own colour (the same one in the grid and the channel list): a tinted box with a colour stripe, a matching progress bar and channel number, and, when a channel has no logo, its initials on a coloured plate. Logos are a little bigger, and a small picture of the current show appears when the guide has one.
