@@ -26,7 +26,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from backend import config
 from backend.models import User
 
-ISSUER = "TunerDeck"
+ISSUER = "OTADeck"
 STEP_SECONDS = 30
 RECOVERY_COUNT = 10
 TICKET_SECONDS = 300
@@ -40,6 +40,7 @@ def _derive(info: bytes) -> bytes:
 
 
 def _fernet() -> Fernet:
+    # do not rename: key derivation label (existing data depends on it)
     return Fernet(base64.urlsafe_b64encode(_derive(b"tunerdeck-totp-secret-v1")))
 
 
@@ -97,6 +98,7 @@ def _norm_recovery(code: str) -> str:
 
 
 def hash_recovery(code: str) -> str:
+    # do not rename: key derivation label (existing data depends on it)
     return hmac.new(_derive(b"tunerdeck-recovery-code-v1"), _norm_recovery(code).encode(), hashlib.sha256).hexdigest()
 
 

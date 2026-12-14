@@ -15,7 +15,24 @@ from backend import config
 
 logger = logging.getLogger(__name__)
 
+
+def migrate_legacy_db(db_path: Path, legacy_name: str = config.LEGACY_DB_NAME) -> bool:
+    """Upgrade from TunerDeck: rename tunerdeck.db (and -wal/-shm) next to `db_path` to its new name.
+
+    Only when the new file doesn't exist yet and the old one does. Returns True when it renamed."""
+    legacy = db_path.with_name(legacy_name)
+    if db_path.exists() or legacy == db_path or not legacy.exists():
+        return False
+    for suffix in ("", "-wal", "-shm"):
+        old = Path(str(legacy) + suffix)
+        if old.exists():
+            old.rename(Path(str(db_path) + suffix))
+    logger.info("Renamed the old database %s to %s (OTADeck was called TunerDeck before)", legacy, db_path)
+    return True
+
+
 Path(config.DATABASE_PATH).parent.mkdir(parents=True, exist_ok=True)
+migrate_legacy_db(Path(config.DATABASE_PATH))
 
 DATABASE_URL = f"sqlite+aiosqlite:///{config.DATABASE_PATH}"
 
@@ -130,8 +147,8 @@ def pre_upgrade_backup(from_version: int) -> Path:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     folder = root / f"pre-upgrade-{from_version}-{stamp}"
     folder.mkdir(parents=True)
-    backup_database(folder / "tunerdeck.db")
-    (folder / "tunerdeck.db").chmod(0o600)
+    backup_database(folder / "otadeck.db")
+    (folder / "otadeck.db").chmod(0o600)
     secret = Path(config.DATA_DIR) / ".jwt_secret"
     if secret.exists():
         shutil.copy2(secret, folder / ".jwt_secret")

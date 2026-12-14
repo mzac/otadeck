@@ -42,11 +42,11 @@ def _github(tag: str | None, calls: list | None = None) -> httpx.MockTransport:
 @pytest.mark.asyncio
 async def test_update_checker():
     calls: list = []
-    c = UpdateChecker(repo="mzac/tunerdeck", enabled=True, transport=_github("v0.2.0", calls))
+    c = UpdateChecker(repo="mzac/otadeck", enabled=True, transport=_github("v0.2.0", calls))
     s = await c.status("v0.1.0")
     assert s["update_available"] and s["latest"]["version"] == "v0.2.0"
     await c.status("v0.1.0")
-    assert calls == ["/repos/mzac/tunerdeck/releases/latest"]  # cached
+    assert calls == ["/repos/mzac/otadeck/releases/latest"]  # cached
     assert (await c.status("v0.2.0"))["update_available"] is False
 
 

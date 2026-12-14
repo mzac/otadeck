@@ -1,4 +1,4 @@
-"""Is a newer TunerDeck release out on GitHub? Cached, and never raises."""
+"""Is a newer OTADeck release out on GitHub? Cached, and never raises."""
 
 from __future__ import annotations
 
@@ -43,10 +43,10 @@ class UpdateChecker:
             return self._latest
         self._checked_at = time.monotonic()  # also rate-limits retries after a failure
         try:
-            async with httpx.AsyncClient(timeout=6.0, transport=self.transport) as client:
+            async with httpx.AsyncClient(timeout=6.0, transport=self.transport, follow_redirects=True) as client:
                 resp = await client.get(
                     f"https://api.github.com/repos/{self.repo}/releases/latest",
-                    headers={"Accept": "application/vnd.github+json", "User-Agent": "TunerDeck"},
+                    headers={"Accept": "application/vnd.github+json", "User-Agent": "OTADeck"},
                 )
             if resp.status_code != 200:
                 return self._latest

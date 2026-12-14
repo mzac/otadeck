@@ -13,7 +13,8 @@ from pathlib import Path
 from backend import config
 from backend.database import backup_database
 
-DB_NAME = "tunerdeck.db"
+DB_NAME = "otadeck.db"
+LEGACY_DB_NAME = "tunerdeck.db"  # backups made before the rename to OTADeck
 SECRET_NAME = ".jwt_secret"
 
 
@@ -26,7 +27,7 @@ def timestamp() -> str:
 
 
 def default_name() -> str:
-    return f"tunerdeck-backup-{timestamp()}.zip"
+    return f"otadeck-backup-{timestamp()}.zip"
 
 
 def create_backup(dest: Path) -> Path:
@@ -48,11 +49,12 @@ def restore_backup(src: Path) -> Path:
     (or None when there was nothing to save). The server must not be running."""
     with zipfile.ZipFile(src) as zf:
         names = set(zf.namelist())
-        if DB_NAME not in names:
-            raise ValueError(f"not a TunerDeck backup (no {DB_NAME} inside)")
+        member = DB_NAME if DB_NAME in names else LEGACY_DB_NAME if LEGACY_DB_NAME in names else None
+        if member is None:
+            raise ValueError(f"not an OTADeck backup (no {DB_NAME} inside)")
         with tempfile.TemporaryDirectory() as tmp:
-            zf.extract(DB_NAME, tmp)
-            con = sqlite3.connect(Path(tmp) / DB_NAME)
+            zf.extract(member, tmp)
+            con = sqlite3.connect(Path(tmp) / member)
             try:
                 ok = con.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
             finally:
@@ -66,7 +68,7 @@ def restore_backup(src: Path) -> Path:
             db.parent.mkdir(parents=True, exist_ok=True)
             for suffix in ("-wal", "-shm"):
                 Path(str(db) + suffix).unlink(missing_ok=True)
-            shutil.copyfile(Path(tmp) / DB_NAME, db)
+            shutil.copyfile(Path(tmp) / member, db)
         if SECRET_NAME in names:
             sp = _secret_path()
             sp.write_bytes(zf.read(SECRET_NAME))

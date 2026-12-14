@@ -23,7 +23,8 @@ from backend.models import OidcIdentity, User
 from backend.settings_store import _DEFAULTS as APP_KEYS
 from backend.settings_store import load_settings, save_settings
 
-FORMAT = "tunerdeck-config"
+FORMAT = "otadeck-config"
+LEGACY_FORMAT = "tunerdeck-config"  # files exported before the rename to OTADeck are still accepted
 VERSION = 1
 ROLES = ("admin", "viewer")
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_.@-]{1,64}$")
@@ -83,7 +84,7 @@ async def export_config(db: AsyncSession, include_password_hashes: bool = False)
 
 
 def export_filename() -> str:
-    return f"tunerdeck-config-{backup_mod.timestamp()}.json"
+    return f"otadeck-config-{backup_mod.timestamp()}.json"
 
 
 def _ver(text: str) -> tuple[int, ...] | None:
@@ -130,8 +131,8 @@ class Plan:
 
 
 def _validate(data: object) -> dict:
-    if not isinstance(data, dict) or data.get("format") != FORMAT:
-        raise ConfigError("This is not a TunerDeck config file.")
+    if not isinstance(data, dict) or data.get("format") not in (FORMAT, LEGACY_FORMAT):
+        raise ConfigError("This is not an OTADeck config file.")
     if not isinstance(data.get("users", []), list) or not isinstance(data.get("settings", {}), dict):
         raise ConfigError("The file is damaged (users or settings have the wrong shape).")
     return data
@@ -169,13 +170,13 @@ async def make_plan(
     if not isinstance(version, int) or version != VERSION:
         plan.can_apply = False
         plan.warnings.append(
-            f"This file has format version {version!r}; this TunerDeck understands version {VERSION}. "
-            "Export it again from a matching TunerDeck."
+            f"This file has format version {version!r}; this OTADeck understands version {VERSION}. "
+            "Export it again from a matching OTADeck."
         )
     theirs, ours = _ver(str(data.get("app_version", ""))), _ver(config.VERSION)
     if theirs and ours and theirs > ours:
         plan.warnings.append(
-            f"The file was exported by a newer TunerDeck ({data.get('app_version')}; this is {config.VERSION}). "
+            f"The file was exported by a newer OTADeck ({data.get('app_version')}; this is {config.VERSION}). "
             "Some settings may be ignored."
         )
 

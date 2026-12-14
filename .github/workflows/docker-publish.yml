@@ -31,7 +31,11 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v6
         with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          # The second name is the legacy image name, for upgrades from 0.1.0 (ghcr.io/mzac/tunerdeck):
+          # the same tags keep being published there for the 1.x series.
+          images: |
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+            ${{ env.REGISTRY }}/mzac/tunerdeck
           # main → :edge (never :latest, so merging work-in-progress can't reach
           # users); releases → :X.Y.Z, :X.Y, :X and :latest; pre-releases
           # (X.Y.Z-rc.N) → only their exact version tag.
