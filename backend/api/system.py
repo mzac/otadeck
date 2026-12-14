@@ -10,7 +10,7 @@ import json
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.background import BackgroundTask
@@ -23,13 +23,23 @@ from backend.database import get_db
 from backend.deps import get_pool, get_settings, get_streams
 from backend.hdhomerun.client import DeviceError
 from backend.hdhomerun.pool import DevicePool
-from backend.hdhomerun.streams import StreamManager
+from backend.hdhomerun.streams import TARGET_LATENCY_SECONDS, StreamManager
 from backend.models import User
 from backend.permissions import DEVICE_INFO, WATCH, Principal
 from backend.settings_store import AppSettings
 from backend.updates import UpdateChecker
 
 router = APIRouter(prefix="/api/system", tags=["system"])
+time_router = APIRouter(prefix="/api", tags=["system"])
+
+
+@time_router.get("/time")
+async def server_time(_user: Principal = Depends(require_permission(WATCH))):
+    """Server clock for synced playback: clients measure their offset from it (NTP style) and aim at now - target."""
+    return JSONResponse(
+        {"now_ms": time.time() * 1000, "target_latency_s": TARGET_LATENCY_SECONDS},
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 def get_update_checker(request: Request) -> UpdateChecker:

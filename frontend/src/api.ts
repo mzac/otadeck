@@ -304,6 +304,8 @@ export const api = {
   scan: (device: string) => request(`/api/tv/devices/${encodeURIComponent(device)}/scan`, json('POST')),
   installFirmware: (device: string) => request<{ ok: boolean }>(`/api/tv/devices/${encodeURIComponent(device)}/firmware/install`, json('POST')),
   version: () => request<VersionInfo>('/api/system/version'),
+  /** Server clock for synced playback, plus the shared delay behind live every viewer aims at. */
+  serverTime: () => request<{ now_ms: number; target_latency_s: number }>('/api/time'),
   diagnostics: () => request<Record<string, any>>('/api/system/diagnostics'),
 
   streams: () => request<StreamsResponse>('/api/streams'),

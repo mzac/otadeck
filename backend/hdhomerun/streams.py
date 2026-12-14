@@ -47,6 +47,9 @@ SEGMENT_SECONDS = 2
 # Segments kept on disk per encoder: 30 × 2 s = 60 s, so a paused viewer can
 # resume where they left off. ~15 MB per encoder at medium quality.
 HLS_WINDOW_SEGMENTS = 30
+# Every viewer of a channel plays this far behind the server clock (3 segments + 1 s of slack), so all browsers
+# aim at the same moment. Segments carry EXT-X-PROGRAM-DATE-TIME from the server clock.
+TARGET_LATENCY_SECONDS = 3 * SEGMENT_SECONDS + 1
 
 TS_PACKET = 188
 # How long an unused encoder stays open (and with it the channel's source) before it is closed.
@@ -215,7 +218,7 @@ def build_ffmpeg_cmd(
         "-hls_list_size",
         str(HLS_WINDOW_SEGMENTS),
         "-hls_flags",
-        "delete_segments+independent_segments+omit_endlist+temp_file",
+        "delete_segments+independent_segments+omit_endlist+temp_file+program_date_time",
         "-hls_segment_type",
         "mpegts",
         "-hls_segment_filename",

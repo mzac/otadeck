@@ -131,6 +131,7 @@ for r in (
     playlists_api.api_router,
     playlists_api.public_router,
     system_api.router,
+    system_api.time_router,
 ):
     app.include_router(r)
 

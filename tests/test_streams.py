@@ -1161,3 +1161,35 @@ async def test_one_track_channel_is_unchanged(tmp_path):
     assert v.encoder.audio_plan == [] and "TYPE=AUDIO" not in v.encoder.master_path.read_text()
     assert v.encoder.attempts == 1
     await m.shutdown()
+
+
+def test_hls_segments_carry_program_date_time(tmp_path: Path):
+    from backend.hdhomerun.streams import HLS_WINDOW_SEGMENTS, SEGMENT_SECONDS, TARGET_LATENCY_SECONDS
+
+    for audio_plan in (None, [{"index": 0, "lang": "eng"}, {"index": 1, "lang": "fre"}]):
+        cmd = build_ffmpeg_cmd("ffmpeg", tmp_path, "low", audio_plan=audio_plan)
+        assert "program_date_time" in cmd[cmd.index("-hls_flags") + 1].split("+")
+    # the shared playback target is 3 segments plus a second, and fits well inside the playlist window
+    assert TARGET_LATENCY_SECONDS == 3 * SEGMENT_SECONDS + 1
+    assert TARGET_LATENCY_SECONDS < HLS_WINDOW_SEGMENTS * SEGMENT_SECONDS
+
+
+def test_label_master_leaves_media_lines_and_pdt_alone():
+    media = "#EXTM3U\n#EXT-X-PROGRAM-DATE-TIME:2026-01-01T00:00:00.000+0000\n#EXTINF:2.0,\nseg_00001.ts\n"
+    assert label_master(media, [{"lang": "eng"}, {"lang": "fre"}]) == media
+
+
+@pytest.mark.asyncio
+async def test_time_endpoint(client):
+    from backend.hdhomerun.streams import TARGET_LATENCY_SECONDS
+
+    anon = await client.get("/api/time")
+    assert anon.status_code == 401
+    await login(client)
+    before = time.time() * 1000
+    r = await client.get("/api/time")
+    assert r.status_code == 200
+    assert r.headers["cache-control"] == "no-store"
+    body = r.json()
+    assert before - 1 <= body["now_ms"] <= time.time() * 1000 + 1
+    assert body["target_latency_s"] == TARGET_LATENCY_SECONDS == 7

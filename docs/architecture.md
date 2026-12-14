@@ -96,7 +96,7 @@ reaper** stops any session that hasn't been requested for
 -vf yadif(deint=interlaced) → scale(down to 360/540/720, keep aspect) → fps=30
 -c:v libx264 -profile main -preset veryfast -tune zerolatency, CBR-ish, GOP = 2 s
 -c:a aac 128k stereo 48 kHz
--f hls -hls_time 2 -hls_list_size 6 delete_segments+temp_file
+-f hls -hls_time 2 -hls_list_size 6 delete_segments+independent_segments+omit_endlist+temp_file+program_date_time
 ```
 
 - **Deinterlace only interlaced frames**: most ATSC/cable HD is 1080i.
@@ -104,12 +104,32 @@ reaper** stops any session that hasn't been requested for
 - **2-second keyframe interval = segment length**: every segment starts with a keyframe, so a player can join at any segment.
 - **30-segment (60 s) sliding window, deleted as it goes**: lets viewers pause and resume where they left off. It costs ~15 MB of tmpfs per stream at medium quality.
 
-Playback starts about 4–6 s behind the antenna (a 2 s segment, plus the player
-holding 2 segments). Players never skip forward on their own. After a pause,
+Playback starts about 7–9 s behind the antenna (see *Synced playback* below). Players never skip forward on their own. After a pause,
 the tile shows **Go live · -Ns**, and the viewer decides when to jump to the
 live edge. A paused tile keeps its tuner, because the player keeps refreshing
 the playlist. A pause longer than the 60 s window resumes at the oldest
 available point.
+
+## Synced playback
+
+Viewers of one channel share one encoder and the same segments, so they would only drift apart because each player
+picks its own distance from the live edge. Instead every player aims at the same wall-clock moment, like a multicast:
+
+- ffmpeg writes `EXT-X-PROGRAM-DATE-TIME` on every segment (`program_date_time`), stamped from the server clock. Only the
+  master playlist is rewritten when served (`label_master`), so the tags reach the player, audio renditions included.
+- `GET /api/time` returns `{now_ms, target_latency_s}`. The client samples it 5 times at start (lowest round trip wins,
+  NTP style: offset = server time minus the local midpoint) and again every 5 minutes, so a wrong device clock doesn't matter.
+- `TARGET_LATENCY_SECONDS = 3 × SEGMENT_SECONDS + 1` (7 s) is decided by the server and the same for everybody; no messages
+  between viewers are needed.
+- `frontend/src/lib/liveSync.ts` runs every 500 ms: error = playhead timecode (`hls.playingDate`, or Safari's
+  `getStartDate() + currentTime`) minus (server now − target). Under 40 ms: normal speed. Up to 2 s: `playbackRate`
+  1 ± min(5 %, error / 4), pitch preserved. The first alignment after joining snaps by seeking when over 300 ms off, later only over 2 s.
+  It stays idle while paused or time-shifted (a user pause latches until **Go live**, which rejoins the shared position)
+  and when the stream has no timecodes. hls.js's own catch-up is off (`liveSyncDuration` = target, `maxLiveSyncPlaybackRate` 1).
+- Gear → Stats shows a *Sync* row (`±35 ms`, or `off (paused)`). There is no setting.
+
+Expect browsers on the same network within about 50-150 ms of each other; iOS native HLS may be around 200 ms.
+Test hooks (dev builds, `?tdtest` or `localStorage td-test-hooks=1`): `window.__tdSync[tile]` and `window.__tdSyncLive(tile)`.
 
 ## Why HLS instead of WebSockets + MSE
 

@@ -9,6 +9,7 @@ import { ChannelLogo } from './ChannelLogo'
 import { CaptionOverlay } from './CaptionOverlay'
 import { ignoreKey } from '../lib/keys'
 import { canHover, toGain, VOLUME_STEP, volumeSupported } from '../lib/volume'
+import { targetLatency, useLiveSync } from '../lib/liveSync'
 import { FragSample, StatsOverlay } from './StatsOverlay'
 import { withBase } from '../base'
 import { useRetro, useRetroFx, useRetroGl, useTvToys } from '../store/theme'
@@ -138,6 +139,7 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
   const [streamQuality, setStreamQuality] = useState<string | null>(null)
   const [stats, setStats] = useState(false) // per tile, off by default, not persisted
   const frags = useRef<FragSample[]>([])
+  const sync = useLiveSync({ videoRef, hlsRef, userPaused, index })
   const [usingHls, setUsingHls] = useState(false)
   const sidRef = useRef<string | null>(null)
   const failRef = useRef<(fallback: string) => void>(() => {})
@@ -276,7 +278,9 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
           // Start near the live edge, but never auto-skip forward: after a
           // pause we resume where the viewer left off (the server keeps ~60 s).
           hls = new Hls({
-            liveSyncDurationCount: 2,
+            // Every viewer plays the same distance behind the server clock (lib/liveSync.ts nudges the speed).
+            liveSyncDuration: targetLatency(),
+            maxLiveSyncPlaybackRate: 1,
             manifestLoadingTimeOut: 35_000, // server waits up to 30 s (tuner retries)
             manifestLoadingMaxRetry: 2,
             levelLoadingMaxRetry: 4,
@@ -597,9 +601,11 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
   function goLive() {
     const v = videoRef.current
     if (!v) return
-    const edge = liveEdge(v)
-    if (edge != null) v.currentTime = edge
     userPaused.current = false
+    if (!sync.rejoin()) {
+      const edge = liveEdge(v)
+      if (edge != null) v.currentTime = edge
+    }
     v.play().catch(() => {})
   }
 
@@ -944,7 +950,7 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
       )}
 
       {stats && status === 'playing' && (
-        <StatsOverlay channel={channel} streamId={streamId} videoRef={videoRef} frags={frags} hasHls={usingHls} source={source} quality={quality} behind={behind} />
+        <StatsOverlay channel={channel} streamId={streamId} videoRef={videoRef} frags={frags} hasHls={usingHls} source={source} quality={quality} behind={behind} sync={sync.read} />
       )}
 
       {volPill !== null && !(retro && fx.osd) && (

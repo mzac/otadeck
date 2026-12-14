@@ -85,7 +85,7 @@ const TOPICS: Topic[] = [
     id: 'watch',
     title: 'Watching TV',
     icon: MonitorPlay,
-    keywords: 'knobs whack rabbit ears antenna trouble hold watching viewers live badge dimmed busy play tile multi four 4 grid sound audio mute unmute volume louder quieter slider keys arrow pause resume live go live stop fullscreen theater shift rearrange drag swap quality data gear settings menu stats nerds move reorder theme dark light retro crt tv appearance',
+    keywords: 'sync synced step delay knobs whack rabbit ears antenna trouble hold watching viewers live badge dimmed busy play tile multi four 4 grid sound audio mute unmute volume louder quieter slider keys arrow pause resume live go live stop fullscreen theater shift rearrange drag swap quality data gear settings menu stats nerds move reorder theme dark light retro crt tv appearance',
     body: (
       <div className="space-y-4">
         <Q q="Change channel">Tap another channel in the list. It replaces the highlighted tile.</Q>
@@ -105,6 +105,12 @@ const TOPICS: Topic[] = [
         <Q q="Catch up to live">
           A red <Key>● LIVE</Key> means you're watching live. When you're behind, it turns into <Key>Go live · -20s</Key>; tap
           it to jump to the live picture.
+        </Q>
+        <Q q="Several screens play in step">
+          Everyone watching the same channel sees the same moment, within a fraction of a second, so a goal doesn't reach the
+          kitchen before the living room. TunerDeck does it by nudging playback speed by a few percent (you won't hear it) and
+          plays about 7 seconds behind the antenna to leave room for that. If you pause a tile it stays behind until you tap{' '}
+          <Key>Go live</Key>, which rejoins the shared picture. Gear → <i>Stats</i> shows how close this tile is.
         </Q>
         <Q q="See what others are watching">
           Channels someone is watching show a red <Key>● 2 watching</Key> in the channel list and the guide, and the tuner counter in the

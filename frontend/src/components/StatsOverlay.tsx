@@ -1,4 +1,5 @@
 import { RefObject, useEffect, useRef, useState } from 'react'
+import type { SyncInfo } from '../lib/liveSync'
 import { api, Quality, SourceInfo, Tuner } from '../api'
 
 /** One received HLS fragment: when it finished loading and how big it was. */
@@ -15,6 +16,7 @@ interface Props {
   source: SourceInfo | null
   quality?: Quality
   behind: number
+  sync?: () => SyncInfo
 }
 
 interface Live {
@@ -57,7 +59,8 @@ function Row({ k, v }: { k: string; v: string }) {
 }
 
 /** "Stats for nerds" — only mounted while open, so all polling stops on close. */
-export function StatsOverlay({ channel, streamId, videoRef, frags, hasHls, source, quality, behind }: Props) {
+export function StatsOverlay({ channel, streamId, videoRef, frags, hasHls, source, quality, behind, sync }: Props) {
+  const [syncInfo, setSyncInfo] = useState<SyncInfo | null>(null)
   const [live, setLive] = useState<Live | null>(null)
   const [tuner, setTuner] = useState<Tuner | null>(null)
   const [tunerErr, setTunerErr] = useState(false)
@@ -87,6 +90,7 @@ export function StatsOverlay({ channel, streamId, videoRef, frags, hasHls, sourc
         const recent = (frags.current ?? []).filter((f) => now - f.t <= WINDOW_MS)
         if (recent.length) kbps = (recent.reduce((s, f) => s + f.bytes, 0) * 8) / WINDOW_MS
       }
+      if (sync) setSyncInfo({ ...sync() })
       setLive({
         res: v.videoWidth ? `${v.videoWidth}×${v.videoHeight}` : '–',
         fps,
@@ -99,7 +103,7 @@ export function StatsOverlay({ channel, streamId, videoRef, frags, hasHls, sourc
     tick()
     const id = window.setInterval(tick, 1000)
     return () => window.clearInterval(id)
-  }, [videoRef, frags, hasHls])
+  }, [videoRef, frags, hasHls, sync])
 
   useEffect(() => {
     let stopped = false
@@ -139,6 +143,16 @@ export function StatsOverlay({ channel, streamId, videoRef, frags, hasHls, sourc
         {hasHls && <Row k="Bitrate" v={bitrate ?? '–'} />}
         <Row k="Buffer" v={`${(live?.buffer ?? 0).toFixed(1)}s`} />
         <Row k="Behind" v={`${behind.toFixed(1)}s`} />
+        {sync && (
+          <Row
+            k="Sync"
+            v={
+              syncInfo?.errorMs != null
+                ? `±${Math.round(Math.abs(syncInfo.errorMs))} ms`
+                : syncInfo?.idle === 'shifted' ? 'off (paused)' : syncInfo?.idle === 'nopdt' ? 'off (no timecodes)' : '…'
+            }
+          />
+        )}
         <Row k="Frames" v={`${live?.decoded ?? 0} (${live?.dropped ?? 0} dropped)`} />
         <Row k="Quality" v={quality ?? 'default'} />
       </div>
