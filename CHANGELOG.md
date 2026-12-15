@@ -2,7 +2,7 @@
 
 All notable changes are documented here. This project follows [Semantic Versioning](https://semver.org/).
 
-## [1.1.0] - 2026-12-15
+## [1.0.1] - 2026-12-15
 
 ### Added
 - **6 and 9 players per screen** (#12). On large screens with a mouse (window at least 1280 px wide), **Settings → Appearance → Players per screen** offers 4 (default), 6 (3×2) or 9 (3×3), per device. Works in multi-view fullscreen and theater mode. Tiles from the fifth on start at Low quality, also after a channel change (change it from the tile's gear menu). Number keys **1–9** select tiles. Tuners, the transcode limit and guest limits still apply.
