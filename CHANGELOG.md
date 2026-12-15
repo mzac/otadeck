@@ -2,6 +2,11 @@
 
 All notable changes are documented here. This project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- The volume slider now pops up above the speaker button instead of sliding out sideways, so the mute button no longer moves away when you hover it (most noticeable in fullscreen).
+
 ## [1.0.0] - 2026-12-14
 
 ### Upgrade notes (from 0.1.0)

@@ -1088,7 +1088,7 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
         {!noAudio && (
           <div
             ref={volBox}
-            className="flex items-center"
+            className="relative flex items-center"
             onPointerEnter={() => hoverSlider && setVolOpen(true)}
             onPointerLeave={() => !volDrag.current && setVolOpen(false)}
           >
@@ -1110,6 +1110,14 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
               {muted || volume === 0 ? <VolumeX className="w-5 h-5" /> : volume < 50 ? <Volume1 className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
             </CtrlButton>
             {hoverSlider && (
+              // Pops up above the speaker (absolute, so the buttons never move); pb-2 bridges the gap so the pointer
+              // can travel from the button to the slider without leaving the hover area.
+              <div
+                className={`absolute bottom-full left-1/2 -translate-x-1/2 pb-2 transition-opacity duration-150 ${
+                  volOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                }`}
+              >
+                <div className="rounded-full bg-black/70 px-2 py-3 flex">
               <input
                 type="range"
                 min={0}
@@ -1119,10 +1127,8 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
                 aria-label="Volume"
                 aria-valuetext={`${muted ? 0 : volume}%`}
                 data-testid="volume-slider"
-                className={`h-1 rounded-full cursor-pointer accent-accent transition-[width,opacity,margin] duration-150 ${
-                  volOpen ? 'w-20 opacity-100 mx-1.5' : 'w-0 opacity-0 pointer-events-none'
-                } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
-                style={{ accentColor: 'var(--color-accent)' }}
+                className="w-4 h-24 cursor-pointer accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                style={{ accentColor: 'var(--color-accent)', writingMode: 'vertical-lr', direction: 'rtl' }}
                 onClick={(e) => e.stopPropagation()}
                 onFocus={() => setVolOpen(true)}
                 onBlur={() => { volDrag.current = false; setVolOpen(false) }}
@@ -1131,6 +1137,8 @@ export function Player({ channel, channelName, guide, quality, qualityOverride, 
                 onInput={(e) => setVol(Number((e.target as HTMLInputElement).value))}
                 onChange={() => {}}
               />
+                </div>
+              </div>
             )}
           </div>
         )}
