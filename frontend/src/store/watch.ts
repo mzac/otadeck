@@ -2,9 +2,9 @@ import { create } from 'zustand'
 import { createJSONStorage, persist, StateStorage } from 'zustand/middleware'
 import { Quality } from '../api'
 import { guestTileLimit } from '../lib/tileLimit'
+import { maxTiles } from '../lib/tileCount'
 import { CaptionStyle, DEFAULT_CAPTION_STYLE, sanitizeCaptionStyle } from '../lib/captionStyle'
 
-export const MAX_TILES = 4
 export const MAX_RECENT = 6
 
 const withRecent = (recent: string[], channel: string) =>
@@ -149,7 +149,7 @@ export const useWatch = create<WatchState>()(
         // New key → the old player unmounts (stops its stream) and a new one starts.
         const key = newKey()
         set({
-          tiles: tiles.map((t) => (t.key === target.key ? { key, channel, volume: get().volume } : t)),
+          tiles: tiles.map((t, i) => (t.key === target.key ? { key, channel, volume: get().volume, ...(i >= 4 ? { quality: 'low' as const } : {}) } : t)),
           audioKey: key,
           recent: withRecent(get().recent, channel),
         })
@@ -163,11 +163,11 @@ export const useWatch = create<WatchState>()(
           set({ audioKey: existing.key, recent: withRecent(get().recent, channel) })
           return false
         }
-        if (tiles.length >= MAX_TILES) return false
+        if (tiles.length >= maxTiles()) return false
         const gl = guestTileLimit()
         if (gl !== null && tiles.length >= gl) return false
         const key = newKey()
-        set({ tiles: [...tiles, { key, channel, volume: get().volume }], audioKey: key, recent: withRecent(get().recent, channel) })
+        set({ tiles: [...tiles, { key, channel, volume: get().volume, ...(tiles.length >= 4 ? { quality: 'low' as const } : {}) }], audioKey: key, recent: withRecent(get().recent, channel) })
         return true
       },
 

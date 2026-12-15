@@ -31,6 +31,7 @@ import { useTv } from '../store/tv'
 import { CaptionMode, useWatch } from '../store/watch'
 import { CAPTION_OPTIONS, CaptionStyle, captionFontSize, captionTextStyle } from '../lib/captionStyle'
 import { GridMode, RetroSlider, RetroValues, FX_PRESETS, CameraSlider, ThemeMode, TroubleLevel, useGridMode, useRetro, useRetroFx, useRetroGl, useTheme, useTvToys } from '../store/theme'
+import { PER_SCREEN_OPTIONS, PerScreen, useBigScreen, usePerScreen } from '../lib/tileCount'
 import { RetroPreview } from '../components/RetroPreview'
 import { useReducedMotion } from '../components/RetroEffect'
 import { webglSupported } from '../components/RetroGL'
@@ -321,8 +322,21 @@ function AppearanceSection() {
   const { mode, setMode } = useTheme()
   const { retro, setRetro } = useRetro()
   const { mode: gridMode, setMode: setGridMode } = useGridMode()
+  const big = useBigScreen()
+  const perScreen = usePerScreen()
   return (
     <Section title="Appearance on this device">
+      {big && (
+        <div>
+          <label className="label" htmlFor="per-screen">Players per screen</label>
+          <select id="per-screen" className="input" value={perScreen.value} onChange={(e) => perScreen.set(Number(e.target.value) as PerScreen)}>
+            {PER_SCREEN_OPTIONS.map((n) => (
+              <option key={n} value={n}>{n === 4 ? '4 (2×2)' : n === 6 ? '6 (3×2)' : '9 (3×3)'}</option>
+            ))}
+          </select>
+          <p className="text-xs text-muted mt-1">How many channels you can watch side by side in this browser. Tiles from the fifth on start at Low quality. Still limited by your tuners and the server's transcode limit. Only offered on large screens; remembered on this device only.</p>
+        </div>
+      )}
       <div>
         <label className="label" htmlFor="theme">Theme</label>
         <select id="theme" className="input" value={mode} onChange={(e) => setMode(e.target.value as ThemeMode)}>

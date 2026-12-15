@@ -1,7 +1,8 @@
 import { Plus, Search, Star } from 'lucide-react'
 import { useChannelFilter } from '../lib/useChannelFilter'
 import { useNow } from '../lib/useNow'
-import { MAX_TILES, useWatch } from '../store/watch'
+import { useWatch } from '../store/watch'
+import { useMaxTiles } from '../lib/tileCount'
 import { currentProgram, progress } from '../lib/time'
 import { guestLimitMessage, useGuestTileLimit, useNote } from '../lib/tileLimit'
 import { channelStyle } from '../lib/channelColor'
@@ -14,7 +15,7 @@ const isAtsc3 = (c: { VideoCodec?: string; AudioCodec?: string }) =>
   c.VideoCodec?.toUpperCase() === 'HEVC' || c.AudioCodec?.toUpperCase() === 'AC4'
 
 /** Searchable channel list. Tap a row to tune the selected tile; tap + to
- *  open the channel in an extra tile (up to 4 per screen). */
+ *  open the channel in an extra tile (up to 4, 6 or 9 per screen). */
 export function ChannelList({ onPicked }: { onPicked?: () => void }) {
   const now = useNow(30_000)
   const { tiles, audioKey, tune, add } = useWatch()
@@ -22,7 +23,8 @@ export function ChannelList({ onPicked }: { onPicked?: () => void }) {
   const live = useLive()
   const playing = new Set(tiles.map((t) => t.channel))
   const selected = tiles.find((t) => t.key === audioKey)?.channel
-  const full = tiles.length >= MAX_TILES
+  const maxTiles = useMaxTiles()
+  const full = tiles.length >= maxTiles
   const guestLimit = useGuestTileLimit()
   const guestFull = guestLimit !== null && tiles.length >= guestLimit
   const showNote = useNote((s) => s.show)
@@ -99,7 +101,7 @@ export function ChannelList({ onPicked }: { onPicked?: () => void }) {
                   if (guestFull) { showNote(guestLimitMessage(guestLimit!)); return }
                   add(c.GuideNumber); onPicked?.()
                 }}
-                title={isPlaying ? 'Already on screen' : full ? `${MAX_TILES} per screen is the most` : guestFull ? guestLimitMessage(guestLimit!) : 'Open in a new tile'}
+                title={isPlaying ? 'Already on screen' : full ? `${maxTiles} per screen is the most` : guestFull ? guestLimitMessage(guestLimit!) : 'Open in a new tile'}
                 aria-label={`Open in a new tile: ${c.GuideName}`}
               >
                 <Plus className="w-5 h-5" />

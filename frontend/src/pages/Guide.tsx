@@ -4,7 +4,8 @@ import { useNavigate } from 'react-router-dom'
 import { CalendarX, Clock, Loader2, Play, Plus, Star, X } from 'lucide-react'
 import { api, Program } from '../api'
 import { useTv } from '../store/tv'
-import { MAX_TILES, useWatch } from '../store/watch'
+import { useWatch } from '../store/watch'
+import { maxTiles, useMaxTiles } from '../lib/tileCount'
 import { fmtDuration, fmtTime, nowUnix } from '../lib/time'
 import { ChannelLogo } from '../components/ChannelLogo'
 import { LiveBadge } from '../components/LiveBadge'
@@ -33,6 +34,7 @@ export function GuidePage() {
   const live = useLive()
   const { tune, add, tiles, favoritesOnly, setFavoritesOnly } = useWatch()
   const guestLimit = useGuestTileLimit()
+  const tileMax = useMaxTiles()
   const guestFull = guestLimit !== null && tiles.length >= guestLimit
   const showNote = useNote((s) => s.show)
   const { favorites, toggle: toggleFav, canFavorite } = useFavorites()
@@ -116,7 +118,7 @@ export function GuidePage() {
   }
 
   function watch(channel: string, newTile = false) {
-    if (newTile && tiles.length < MAX_TILES && (guestLimit === null || tiles.length < guestLimit)) add(channel)
+    if (newTile && tiles.length < maxTiles() && (guestLimit === null || tiles.length < guestLimit)) add(channel)
     else tune(channel)
     navigate('/')
   }
@@ -306,10 +308,10 @@ export function GuidePage() {
                 </button>
                 <button
                   className={`btn-ghost ${guestFull ? 'opacity-40' : ''}`}
-                  disabled={tiles.length >= MAX_TILES || tiles.some((t) => t.channel === detail.channel)}
+                  disabled={tiles.length >= tileMax || tiles.some((t) => t.channel === detail.channel)}
                   aria-disabled={guestFull ? true : undefined}
                   onClick={() => (guestFull ? showNote(guestLimitMessage(guestLimit!)) : watch(detail.channel, true))}
-                  title={tiles.some((t) => t.channel === detail.channel) ? 'Already on screen' : guestFull ? guestLimitMessage(guestLimit!) : 'Open in a new tile'}
+                  title={tiles.some((t) => t.channel === detail.channel) ? 'Already on screen' : tiles.length >= tileMax ? `${tileMax} per screen is the most` : guestFull ? guestLimitMessage(guestLimit!) : 'Open in a new tile'}
                 >
                   <Plus className="w-4 h-4" /> Add tile
                 </button>
