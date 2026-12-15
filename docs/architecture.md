@@ -268,7 +268,7 @@ effective limit = min(MAX_STREAMS cap (default 32 = no cap), total TunerCount of
 The limit is global across all users, because tuners are a shared physical
 resource. Failed sessions don't count toward it. The cap is optional: by default
 every tuner of every reachable device may be used. (The Watch screen still shows
-at most 4 tiles per screen; more tuners serve more people, M3U players and other browsers.)
+at most 4 tiles per screen (6 or 9 on big screens when chosen in Settings → Appearance); more tuners serve more people, M3U players and other browsers.)
 
 ### When the tuner refuses
 

@@ -85,13 +85,13 @@ const TOPICS: Topic[] = [
     id: 'watch',
     title: 'Watching TV',
     icon: MonitorPlay,
-    keywords: 'cc caption captions subtitles sap audio language sync synced step delay knobs whack rabbit ears antenna trouble hold watching viewers live badge dimmed busy play tile multi four 4 grid sound audio mute unmute volume louder quieter slider keys arrow pause resume live go live stop fullscreen theater shift rearrange drag swap quality data gear settings menu stats nerds move reorder theme dark light retro crt tv appearance',
+    keywords: 'cc caption captions subtitles sap audio language sync synced step delay knobs whack rabbit ears antenna trouble hold watching viewers live badge dimmed busy play tile multi four 4 six 6 nine 9 players per screen keyboard number keys grid sound audio mute unmute volume louder quieter slider keys arrow pause resume live go live stop fullscreen theater shift rearrange drag swap quality data gear settings menu stats nerds move reorder theme dark light retro crt tv appearance',
     body: (
       <div className="space-y-4">
         <Q q="Change channel">Tap another channel in the list. It replaces the highlighted tile.</Q>
         <Q q="Watch several channels at once">
           Tap <Key>+</Key> next to a channel to open it in a new tile: as many channels at once as you have tuners,
-          up to 4 on one screen. The highlighted tile is the one you hear: tap any tile to switch the sound to it.
+          4 on one screen, or 6 or 9 on a big screen with a mouse (Settings → Appearance → <i>Players per screen</i>). The highlighted tile is the one you hear: tap any tile to switch the sound to it.
         </Q>
         <Q q="What's on now grid and Recently watched">
           When nothing is playing, Watch shows a box for every channel with its logo, what is on now, how far through it is
@@ -159,6 +159,17 @@ const TOPICS: Topic[] = [
           track show no Audio row. In an external player, add <code>&amp;audio=spa</code> to a transcoded playlist link; the
           original-quality link keeps every track for your player to choose from.
         </Q>
+        <Q q="More players on a big screen">
+          On a large screen with a mouse (window at least 1280 pixels wide), <Key>Settings → Appearance</Key> offers{' '}
+          <i>Players per screen</i>: 4 (default), 6 (3×2) or 9 (3×3). The choice is remembered on this device only. Tiles from the
+          fifth on start at Low quality to save CPU and bandwidth; change one from its ⚙ menu. Tuners, the transcode limit and the
+          usual messages still apply. If the window gets smaller, tiles already playing keep playing, but no new ones beyond 4 can be added.
+        </Q>
+        <Q q="Keyboard shortcuts">
+          <Key>1</Key> to <Key>9</Key> select that tile (the one you hear), <Key>Shift</Key>+<Key>F</Key> full screen for all tiles,{' '}
+          <Key>PageUp</Key> / <Key>PageDown</Key> change channel, <Key>/</Key> search, and for the selected tile: <Key>Space</Key> pause,{' '}
+          <Key>m</Key> mute, <Key>f</Key> fullscreen, <Key>c</Key> captions, <Key>i</Key> stats, <Key>↑</Key> / <Key>↓</Key> volume.
+        </Q>
         <Q q="Rearrange tiles">
           On a computer, drag the grip at the top left of a tile onto another tile to swap them (the target lights up).
           On a phone, open the tile's ⚙ menu and choose <i>Move</i>. Pictures keep playing while you move them.
@@ -166,7 +177,7 @@ const TOPICS: Topic[] = [
         <Q q="Fullscreen">
           Double-click the picture, or tap ⛶, for one tile. To fill the screen with all your tiles press <i>Full screen</i>{' '}
           above them, or <Key>Shift</Key>+<Key>F</Key>: two tiles sit side by side (stacked on a tall screen), three show one
-          large and two small, four make a 2×2 grid. Esc or <i>Exit</i> goes back. iPhone can't take a whole grid
+          large and two small, four make a 2×2 grid, five or six a 3×2 grid and seven to nine a 3×3 grid. Esc or <i>Exit</i> goes back. iPhone can't take a whole grid
           fullscreen, so it opens a full-window view with the same layouts.
         </Q>
         <Q q="Dark, light or match my device">
@@ -362,7 +373,7 @@ const TOPICS: Topic[] = [
         </Q>
         <Q q="How the tuners are shared out">
           OTADeck treats all your tuners as one pool, so you can watch as many different channels at once as you have tuners
-          in total (up to 4 on one screen). The counter at the top (for example <i>5/8 tuners</i>) is the total across devices.
+          in total (4 on one screen, up to 9 on big screens). The counter at the top (for example <i>5/8 tuners</i>) is the total across devices.
           When someone opens a channel, OTADeck uses the device with the most free tuners that carries it, and tries the next
           one if that device is busy. People watching the same channel share one tuner. <Key>Active streams</Key> shows which
           device each stream is on. <Key>Tuner limit</Key> is a total across devices: leave it at the total to use every tuner,

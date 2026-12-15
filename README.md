@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>OTADeck: watch over-the-air TV from your HDHomeRun in any browser, on any device.</b><br>
-  Sign in, pick a channel, watch. Watch as many channels at once as you have tuners (four fit on one screen), with a full program guide.
+  Sign in, pick a channel, watch. Watch as many channels at once as you have tuners (four fit on one screen, six or nine on a big display), with a full program guide.
 </p>
 
 <p align="center">
@@ -24,7 +24,7 @@
 ## Features
 
 - **Live TV in the browser.** Chrome, Edge, Firefox, Opera and Safari on desktop, plus **iPhone, iPad and Android**. Nothing to install, no plugins.
-- **As many channels at once as you have tuners** (up to 4 on one screen) in an automatic grid. Tap a tile to hear it, drag tiles to rearrange them, and use **Full screen** to fill the display with all of them.
+- **As many channels at once as you have tuners** (4 on one screen, or 6 or 9 on big screens, your choice per device) in an automatic grid. Tap a tile to hear it, drag tiles to rearrange them, and use **Full screen** to fill the display with all of them.
 - **A colourful channel grid.** With nothing playing, *What's on now* shows a box per channel with its logo, the current show (with its picture), a progress bar and what is next. A slider sets the card size; phones get one column.
 - **Volume per tile**, not just mute: hover slider, mouse wheel, arrow keys, or tile **⚙ → Volume** on touch.
 - **Second audio (SAP).** Channels with more than one audio track (Spanish, French, audio description) offer all of them in the tile's **⚙ → Audio** menu, with no restart.
@@ -143,7 +143,7 @@ OTADeck was called TunerDeck up to 0.1.0. Nothing is lost (see the [1.0.0 upgrad
 |---|---|
 | Watch a channel | Tap it in the channel list (desktop: right side; phone: **Channels** button) |
 | Change channel | Tap another channel. It replaces the highlighted tile |
-| Watch several at once | Tap **+** next to a channel (up to 4 per screen, and as many as you have tuners) |
+| Watch several at once | Tap **+** next to a channel (4 per screen, or 6 or 9 on big screens; and as many as you have tuners) |
 | Choose which one you hear | Tap that tile. The highlighted tile has the sound |
 | Volume | Per tile: hover the speaker for a slider, mouse wheel, **↑/↓** or **+/-** keys; on touch, tile **⚙ → Volume** (iPhone/iPad: side buttons, OTADeck can only mute) |
 | Pause / resume | ⏸ on the tile. You resume where you paused (up to ~60 s back) |
@@ -153,7 +153,7 @@ OTADeck was called TunerDeck up to 0.1.0. Nothing is lost (see the [1.0.0 upgrad
 | Second audio (SAP) | tile **⚙ → Audio** (shown when the channel has 2+ tracks); default language in **Settings → Playback** |
 | Quality, caption track, stats, move a tile | ⚙ at the tile's bottom right (a bottom sheet on phones). Quality applies to that tile only; **Stats for nerds** is also **i** |
 | Rearrange tiles | Desktop: drag a tile's grip (top left) onto another tile to swap them. Phone: tile **⚙ → Move**. Videos keep playing while moved; the order is remembered until you close the tab |
-| Fullscreen | Double-click / the ⛶ button for one tile. **Full screen** above the tiles (or **Shift+F**) fills the screen with all 2–4 tiles. On iPhone it opens a full-window "theater" view instead; **Exit** or Esc leaves |
+| Fullscreen | Double-click / the ⛶ button for one tile. **Full screen** above the tiles (or **Shift+F**) fills the screen with all 2–9 tiles. On iPhone it opens a full-window "theater" view instead; **Exit** or Esc leaves |
 | See what's on later | **Guide** tab. Tap a show for details or to watch |
 | Save data on mobile | **Settings → Playback → Low · 360p** |
 | Favorites | ☆ next to a channel (list or guide); **★ Favorites** filters both |

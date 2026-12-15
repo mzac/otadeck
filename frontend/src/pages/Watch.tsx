@@ -185,7 +185,7 @@ export function WatchPage() {
     navigate('/', { replace: true })
   }, [wanted, channels, tune, navigate])
 
-  // Keyboard shortcuts owned by the page: 1-4, channel up/down, "/".
+  // Keyboard shortcuts owned by the page: 1-9, channel up/down, "/".
   const { favorites, canFavorite } = useFavorites()
   const favoritesOnly = useWatch((s) => s.favoritesOnly)
   // Channel up/down for the selected tile (keys, and the CHANNEL knob in fullscreen).
@@ -206,7 +206,7 @@ export function WatchPage() {
   keyRef.current = (e) => {
     if (ignoreKey(e)) return
     const k = e.key
-    if (/^[1-4]$/.test(k)) {
+    if (/^[1-9]$/.test(k)) {
       const t = tiles[Number(k) - 1]
       if (!t) return
       focus(t.key)
@@ -249,14 +249,16 @@ export function WatchPage() {
   // "On, with channel list": on large screens the sidebar stays and its search drives the grid too.
   const listBeside = showGrid && gridMode === 'both' && isLarge
 
-  // 1 tile: big. 2: side by side. 3–4: 2×2. Phones in portrait stack them.
-  const grid = n <= 1 ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'
-  const fit = n === 2 ? '' : 'lg:max-w-[calc((100dvh-7rem)*16/9)]'
+  // 1 tile: big. 2: side by side. 3–4: 2×2. 5–9 (big screens): 3 columns. Phones in portrait stack them.
+  const grid = n <= 1 ? 'grid-cols-1' : n <= 4 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-3'
+  const fit = n === 2 ? '' : n >= 5 && n <= 6 ? 'lg:max-w-[calc((100dvh-7rem)*8/3)]' : 'lg:max-w-[calc((100dvh-7rem)*16/9)]'
   // Multi-view fullscreen / theater: tiles fill the screen. 2 side by side (stacked in portrait), 3 = one large + two small, 4 = 2x2.
   const mvLayout =
     n === 2 ? 'mv-2 grid-cols-2 grid-rows-1 portrait:grid-cols-1 portrait:grid-rows-2'
     : n === 3 ? 'mv-3 grid-cols-[2fr_1fr] grid-rows-2 portrait:grid-cols-2 portrait:grid-rows-[2fr_1fr]'
-    : 'mv-4 grid-cols-2 grid-rows-2'
+    : n <= 4 ? 'mv-4 grid-cols-2 grid-rows-2'
+    : n <= 6 ? 'mv-6 grid-cols-3 grid-rows-2 portrait:grid-cols-2 portrait:grid-rows-3'
+    : 'mv-9 grid-cols-3 grid-rows-3'
   const mvShell = mv.theater ? 'fixed inset-0 z-[70] h-dvh w-screen' : 'h-full w-full'
 
   return (
@@ -275,7 +277,7 @@ export function WatchPage() {
             <Tv className="w-12 h-12" />
             <div className="text-gray-200 font-medium">Pick a channel to start watching</div>
             <div className="text-sm max-w-sm">
-              Tap a channel to watch it. Use <b className="text-gray-200">+</b> to watch more channels side by side, as many as you have tuners (up to 4 on one screen).
+              Tap a channel to watch it. Use <b className="text-gray-200">+</b> to watch more channels side by side, as many as you have tuners (4 on one screen, or 6 or 9 on big screens).
             </div>
             <button className="btn-primary lg:hidden mt-2" onClick={() => setSheet(true)}>
               <ListVideo className="w-4 h-4" /> Browse channels

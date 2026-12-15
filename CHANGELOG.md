@@ -4,6 +4,9 @@ All notable changes are documented here. This project follows [Semantic Versioni
 
 ## [Unreleased]
 
+### Added
+- **6 and 9 players per screen** (#12). On large screens with a mouse (window at least 1280 px wide), **Settings → Appearance → Players per screen** offers 4 (default), 6 (3×2) or 9 (3×3), per device. Works in multi-view fullscreen and theater mode. Tiles from the fifth on start at Low quality (change from the tile's gear menu). Number keys **1–9** select tiles. Tuners, the transcode limit and guest limits still apply.
+
 ### Fixed
 - The volume slider now pops up above the speaker button instead of sliding out sideways, so the mute button no longer moves away when you hover it (most noticeable in fullscreen).
 
