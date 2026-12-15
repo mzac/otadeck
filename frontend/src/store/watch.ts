@@ -149,7 +149,7 @@ export const useWatch = create<WatchState>()(
         // New key → the old player unmounts (stops its stream) and a new one starts.
         const key = newKey()
         set({
-          tiles: tiles.map((t) => (t.key === target.key ? { key, channel, volume: get().volume } : t)),
+          tiles: tiles.map((t, i) => (t.key === target.key ? { key, channel, volume: get().volume, ...(i >= 4 ? { quality: 'low' as const } : {}) } : t)),
           audioKey: key,
           recent: withRecent(get().recent, channel),
         })
