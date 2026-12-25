@@ -2,6 +2,11 @@
 
 All notable changes are documented here. This project follows [Semantic Versioning](https://semver.org/).
 
+## [1.0.2] - 2026-12-25
+
+### Changed
+- Dependency updates: FastAPI 0.168.1, Uvicorn 0.58.0, Typer 0.29.4 (server); React Router 7.18.8, Vite 8.4.4, lucide-react 1.93.0 (web app); Playwright 1.66.0 (tests only). No feature or database changes.
+
 ## [1.0.1] - 2026-12-15
 
 ### Added
